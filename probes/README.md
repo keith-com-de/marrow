@@ -1,6 +1,6 @@
 # Probes
 
-Throwaway programs that answered planning questions on 2026-12-30. They are not part of Marrow. `demo.py` and `keys.py` came later and are kept working, the rest is not maintained. The numbers are single runs on a busy virtual machine and show orders of magnitude, nothing finer.
+Throwaway programs that answered planning questions on 2026-12-30. They are not part of Marrow. `demo.py`, `keys.py` and `incidents` came later and are kept working, the rest is not maintained. The numbers are single runs on a busy virtual machine and show orders of magnitude, nothing finer.
 
 Machine: 6 virtual cores on an Intel i7-9700K, 10 GiB RAM, Linux 7.0, ext4, about 240 processes. Blood 0.0.27, release builds unless noted, SQLite 3.46.1 where noted.
 
@@ -80,3 +80,28 @@ Measured on 2026-12-30 with the two timelines. The view with a single one, run a
 ## demo
 
 `python3 demo.py DIR` writes an invented recording of two days. It is also a second implementation of the [format](../docs/STORAGE.md#format), written in Python.
+
+## incidents
+
+The five incidents of [test 1](../docs/MVP.md#it-works-when). **None of them has been run yet**, so whether each load is strong enough is still open.
+
+| | Load | Right answer |
+|---|---|---|
+| `compile.py` | `make` with one `gcc` per core | `cc1`, `gcc` or `make` |
+| `memory.py` | a program that wants 640 MiB in a group that may have 512 | `hungry` |
+| `container.py` | two `dd` writing synced blocks in a Docker container | `dd` or the container |
+| `shells.py` | one shell loop per core that starts `/bin/true` | the shell, short-lived programs, or their group |
+| `busy.py` | one busy loop per core | `spinner` |
+
+Without `--run` a script only prints its plan. They need Linux with systemd, a user session, and a recording of their own:
+
+```sh
+marrow record --dir ~/incidents                          # in one terminal
+python3 probes/incidents/busy.py --run --dir ~/incidents # in another, one after the other
+```
+
+Each takes about 15 minutes: 11 minutes of quiet for the comparison, 2 minutes of load, then a pause until the recorder has written. The machine is slow during the load. `container.py` keeps writing to the disk and needs `docker pull debian:stable-slim` first.
+
+They refuse to start while a recorder writes to your own history. The load runs in a control group with a limit on memory, tasks and time, and is stopped with the script. The container gets limits of its own from Docker.
+
+A script measures by itself whether a threshold was crossed for 50 seconds, and appends time, right answers and measurements to `incidents.jsonl` in the recording. `valid` is false if the load was too weak or the time before was not quiet. Such a run counts neither for nor against Marrow. Comparing this file with `marrow history --json` is not automated yet. `python3 probes/incidents/common.py` checks the shared part without any load.

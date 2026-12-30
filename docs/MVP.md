@@ -46,7 +46,7 @@ In this version spikes are found when you ask, from raw data. The numbers are fi
 | 5 | Secret in arguments and environment | found in no file, log or export |
 | 6 | Three people who do not know Marrow look for one incident each | all three find it in under a minute |
 
-The five incidents: a parallel compile, a program that uses more memory than is free, synced writes in a container, one shell loop per core starting tiny programs, one busy loop per core. Each script first checks that it really crosses a threshold on the test machine. **Finding a spike and naming its cause are scored separately,** so that a weak workload does not look like a failure, or hide one.
+The five incidents: a parallel compile, a program that uses more memory than is free, synced writes in a container, one shell loop per core starting tiny programs, one busy loop per core. Each script first checks that it really crosses a threshold on the test machine. **Finding a spike and naming its cause are scored separately,** so that a weak workload does not look like a failure, or hide one. The second one runs out of the memory of its own control group, not of the machine, because a full machine could end programs that have nothing to do with the test. The scripts are in [probes](../probes/README.md#incidents).
 
 The resource goals follow from the first measurements: a process scan took 1.6 ms, which is 0.016 % of a core every 10 seconds. The rest of the budget is for control groups, encoding and writing.
 

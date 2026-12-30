@@ -19,7 +19,7 @@ The six tests of [MVP.md](MVP.md#it-works-when):
 
 | | Test | State |
 |---|---|---|
-| 1 | Five scripted incidents | not started, the scripts do not exist yet |
+| 1 | Five scripted incidents | the [scripts](../probes/README.md#incidents) are written, none has been run yet |
 | 2 | 24 hours of recording | running on a server, a desktop has to follow |
 | 3 | Size limit | tested in memory after every write, not yet with a real process storm |
 | 4 | `kill -9`, full disk, cut-off file | full disk and cut-off file tested in memory, `kill -9` not yet |
@@ -29,7 +29,7 @@ The six tests of [MVP.md](MVP.md#it-works-when):
 **Next, in this order:**
 
 1. Evaluate the 24-hour run and publish its numbers. Settle P1 and P2 in [DECISIONS.md](DECISIONS.md#provisional). If size or load is off, that is fixed first.
-2. Write the five incident scripts, run them against Marrow, atop and below, and publish the results, also if they are bad.
+2. Run the five [incident scripts](../probes/README.md#incidents) against Marrow, atop and below, and publish the results, also if they are bad.
 3. Close the gaps in tests 3 to 5 with real processes and a real disk, and add JSON to `doctor`.
 4. Test 2 on a desktop, then test 6.
 5. Decide with the results: release 0.1, or change course as described in [MVP.md](MVP.md#when-we-stop-or-change-course).
