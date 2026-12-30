@@ -127,6 +127,8 @@ pub enum Change { Save, Start, Restart, Stop }
 
 pub struct Plan {
     pub want: Settings,
+    /// Where the recorder writes until now.
+    pub was: str,
     pub mode: Mode,
     pub changes: Vec<Change>,
     /// What a person should know before saying yes.
@@ -156,7 +158,7 @@ pub fn plan(f: Found, move want: Settings, mode: Mode, move unit: str) -> Plan f
     if moved { notes.push("What is in ${f.now.dir} stays there.") }
     if want.limit < f.now.limit && !moved { notes.push("If the history is larger than ${size(want.limit)}, the oldest part is deleted.") }
     if mode == .Manual && f.busy && !ours && save { notes.push("The recorder that runs now keeps its old settings until it is started again.") }
-    Plan { want, mode, changes, notes, unit }
+    Plan { want, was: f.now.dir.clone(), mode, changes, notes, unit }
 }
 
 pub fn Change.words(c: Change) -> str {
@@ -227,11 +229,11 @@ pub fn apply(p: Plan) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.
                 std.sys.Fs.write(path, std.bytes.of_str(text(p.want)))?
             },
             .Start | .Restart => {
-                if !marrow.service.install(p.unit)? || !recording_soon(p.want.dir) {
+                if !marrow.service.install(p.unit, p.was)? || !recording_soon(p.want.dir) {
                     fail Refused { why: "the recorder did not start. ${marrow.service.hint(std.os.target())}", code: 1 }
                 }
             },
-            .Stop => if !marrow.service.remove()? { fail Refused { why: "the recorder did not stop. ${marrow.service.hint(std.os.target())}", code: 1 } },
+            .Stop => if !marrow.service.remove(p.was)? { fail Refused { why: "the recorder did not stop. ${marrow.service.hint(std.os.target())}", code: 1 } },
         }
     }
 }

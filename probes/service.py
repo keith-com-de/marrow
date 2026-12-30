@@ -45,6 +45,8 @@ def setup(*words, code=0):
 def look():
     if windows:
         print(*call("schtasks", "/Query", "/TN", task, "/V", "/FO", "LIST"))
+        if job.exists():
+            print(*call("schtasks", "/Create", "/TN", task, "/XML", str(job), "/F"))
     elif mac:
         print(*call("launchctl", "print", f"gui/{os.getuid()}/io.github.keith-com-de.marrow"))
     else:
@@ -102,18 +104,21 @@ setup("--limit", "128MB", "--yes")
 second = recorders()
 check("a new limit reaches the recorder", len(second) == 1 and second != first)
 
-psutil.Process(second[0]).kill()
 if windows:
-    time.sleep(2)
-    print(call(marrow, "doctor")[1])
+    call("schtasks", "/End", "/TN", task)
+    time.sleep(3)
+    check("a recorder ends with its task", not recorders())
+    out = call(marrow, "doctor")[1]
+    check("doctor knows that it is stopped", "it is stopped now" in out)
     setup("--mode", "login", "--yes")
 else:
+    psutil.Process(second[0]).kill()
     for _ in range(30):
         time.sleep(1)
         if recorders():
             break
 third = recorders()
-check("a killed recorder comes back", len(third) == 1 and third != second)
+check("a stopped recorder comes back", len(third) == 1 and third != second)
 out = call(marrow, "doctor")[1]
 print(out)
 check("doctor knows that it starts by itself", "Start      by itself" in out and "stopped" not in out)

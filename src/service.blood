@@ -194,8 +194,8 @@ $place	<key>RunAtLoad</key>
 /// starts again if it ended, for Windows does not restart a program that failed.
 pub fn task(host: str, program: str, user: str) -> str {
     let again = "<Repetition><Interval>PT10M</Interval></Repetition>"
-    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>
-<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">
+    // Without a line that names the encoding, because `schtasks` refuses the one that is true.
+    "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">
   <RegistrationInfo>
     <Description>Marrow, a system monitor with memory. $MARK, which can also undo it.</Description>
   </RegistrationInfo>
@@ -226,25 +226,26 @@ pub fn task(host: str, program: str, user: str) -> str {
 "
 }
 
-/// Ends the job on macOS and Windows and waits until it is gone, at most ten seconds.
-priv fn end() needs { std.sys.Env, std.sys.Process, std.sys.Clock } {
+/// Ends the job on macOS and Windows and waits until nobody records into `dir`, at most ten
+/// seconds.
+priv fn end(dir: str) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } {
     let windows = std.os.target() is .Windows
     let job = if windows { "" } else { "${domain()}/$LABEL" }
     // Fails if it does not run, which is just as well.
     let _ = if windows { schtasks("/End", []) } else { launchctl(["bootout", job.clone()]) }
     for _ in 0..50u64 {
-        if windows && !task_runs() || !windows && launchctl(["print", job.clone()]) is .None { return }
+        if !marrow.record.is_recording(marrow.record.raw_dir(dir)) && (windows || launchctl(["print", job.clone()]) is .None) { return }
         std.sys.Clock.sleep(std.time.millis(200))
     }
 }
 
-/// Writes the job and starts it, or starts it again if it runs. False if the system refused.
-pub fn install(text: str) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+/// Writes the job and starts it, or starts it again if it records into `was`. False if the system refused.
+pub fn install(text: str, was: str) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
     let path = unit_path() ?? return false
     marrow.record.make_parent(path)?
     std.sys.Fs.write(path, std.bytes.of_str(text))?
     if std.os.target() is .Linux { return systemctl(["daemon-reload"]) && systemctl(["enable", "marrow.service"]) && systemctl(["restart", "marrow.service"]) }
-    end()
+    end(was)
     if std.os.target() is .Windows { return schtasks("/Create", ["/XML", path, "/F"]) is .Some(_) }
     let at = domain()
     // Somebody may have switched it off by name, which outlives the file.
@@ -252,14 +253,14 @@ pub fn install(text: str) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Proce
 }
 
 /// Stops the job and removes it. False if the system refused.
-pub fn remove() -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+pub fn remove(was: str) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
     let path = unit_path() ?? return false
     if std.os.target() is .Linux {
         if !systemctl(["disable", "--now", "marrow.service"]) { return false }
         std.sys.Fs.remove(path)?
         return systemctl(["daemon-reload"])
     }
-    end()
+    end(was)
     if std.os.target() is .Windows {
         if schtasks("/Delete", ["/F"]) is .None { return false }
         // The copy may be gone already.

@@ -100,6 +100,9 @@ priv fn record_until_signal(o: Options) needs { std.sys.Fs, std.sys.Clock, std.s
     let step: u64 = o.interval_s * 1_000_000_000
     let next = std.sys.Clock.now()
     let failing = false
+    // The Task Scheduler of Windows ends the console a task runs in, and the task does not hear of
+    // it. So look every second whether the console is still there.
+    let watch = std.os.target() is .Windows && std.sys.Stdio.is_tty(2)
     loop {
         if r.sample()? {
             let ok = write_block(mut r, failing)
@@ -111,7 +114,8 @@ priv fn record_until_signal(o: Options) needs { std.sys.Fs, std.sys.Clock, std.s
         // After a snapshot that took too long, the missed ones are skipped and stay a gap.
         if now > next { next = now + step }
         while now < next {
-            if std.sys.Signals.wait(signals, .Some(next - now))? is .Some(_) {
+            let pause = if watch { std.num.min(next - now, 1_000_000_000) } else { next - now }
+            if std.sys.Signals.wait(signals, .Some(pause))? is .Some(_) || watch && !std.sys.Stdio.is_tty(2) {
                 let _ = write_block(mut r, false)
                 return
             }
