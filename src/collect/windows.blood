@@ -126,12 +126,12 @@ pub fn parse_disk(b: [u8], name: str, mut names: marrow.model.Names) -> Option<m
     .Some(r)
 }
 
-/// The answer to a question and the address it was at. `room` grows if it is too small, but some
+/// The answer to a question and the address it was at. `first` grows if it is too small, but some
 /// questions also refuse a buffer that is too large.
-priv fn system_list(kind: u32, room: u64) -> Option<(std.bytes.Bytes, u64)> needs { WindowsSys } {
+priv fn system_list(kind: u32, first: u64) -> Option<(std.bytes.Bytes, u64)> needs { WindowsSys } {
     if !(std.os.target() is .Windows) { return .None }
     let heap = WindowsSys.heap()
-    let room = room
+    let room = first
     for _ in 0..8u64 {
         let at = WindowsSys.alloc(heap, 0, room)
         if at == 0 { return .None }

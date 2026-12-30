@@ -93,7 +93,7 @@ pub fn run(o: Options) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Signals,
 }
 
 priv fn record_until_signal(o: Options) needs { std.sys.Fs, std.sys.Clock, std.sys.Signals, std.sys.Stdio, marrow.collect.Kernel } fails { std.sys.IoError } {
-    let signals = std.sys.Signals.open([std.sys.Signal.Int, .Term, .Hup])?
+    let signals = std.sys.Signals.open([std.sys.Signal.Int, .Term, .Hup, .Quit])?
     defer close_signals(move signals)
     let r = Recorder.open(o, marrow.collect.Collector.new())?
     std.sys.Stdio.eprintln("marrow: recording every ${o.interval_s} s to ${o.dir}, limit ${o.limit / 1_000_000} MB")
