@@ -139,7 +139,7 @@ priv fn answer(text: str) -> u8 needs { std.sys.Stdio } {
     try { std.sys.Stdio.write_out(text)?; 0 } catch { std.sys.IoError { .. } => 1 }
 }
 
-priv fn answer_json<T: std.Json>(x: T) -> u8 needs { std.sys.Stdio } { answer("${std.json.encode(x)}\n") }
+priv fn answer_json<T: std.Json>(x: T) -> u8 needs { std.sys.Stdio } { answer("${marrow.text.clean_json(std.json.encode(x))}\n") }
 
 priv fn failed(e: std.sys.IoError) -> u8 needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("marrow: ${e.path}: ${e.kind}")

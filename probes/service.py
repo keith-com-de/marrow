@@ -158,16 +158,24 @@ exit $p.ExitCode
 """, encoding="utf-8-sig")
     (place / "inner.cmd").write_text(r"""@echo off
 cd /d "%~dp0"
-(whoami /groups | findstr /c:"S-1-5-32-544" & whoami
+call :all > out.txt 2>&1
+exit /b
+:all
+whoami /groups | findstr /c:"S-1-5-32-544" && echo is an administrator
 marrow.exe setup --mode login --limit 64MB --yes
 echo setup %errorlevel%
 schtasks /Query /TN "Marrow %USERNAME%" /XML
+echo made %errorlevel%
 marrow.exe doctor
 marrow.exe setup --mode manual --yes
-echo remove %errorlevel%) > out.txt 2>&1
+echo removed %errorlevel%
+schtasks /Query /TN "Marrow %USERNAME%"
+echo gone %errorlevel%
 """)
     print(*call("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)))
     out = (place / "out.txt").read_text(encoding="utf-8", errors="replace")
     print(out)
-    check("a user without administrator rights can make and remove the task", "Written by" in out and "remove 0" in out)
+    # The recorder does not start here: such a task runs only while its user is logged in at a screen.
+    check("a user without administrator rights can make and remove the task",
+          "is an administrator" not in out and "Written by" in out and all(w in out for w in ("made 0", "removed 0", "gone 1")))
 print("the service was installed, changed and removed")

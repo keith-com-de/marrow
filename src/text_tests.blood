@@ -41,3 +41,7 @@ test "names cannot control the terminal" {
     assert clean("evil\u{202e}txt") == "evil?txt"
     assert clean("größe 日本") == "größe 日本"
 }
+
+test "JSON carries nothing a terminal would obey" {
+    assert marrow.text.clean_json("{\"a\":\"x\u{9b}31m\u{202e}é\"}") == "{\"a\":\"x\\u009b31m\\u202eé\"}"
+}

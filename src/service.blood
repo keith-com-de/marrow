@@ -71,7 +71,8 @@ priv fn schtasks(verb: str, more: [str]) -> Option<str> needs { std.sys.Env, std
 
 /// `schtasks` answers in the language of the system, PowerShell does not.
 priv fn task_runs() -> bool needs { std.sys.Env, std.sys.Process } {
-    let ask = "(Get-ScheduledTask -TaskPath '\\' -TaskName '${task_name().replace("'", "''")}').State"
+    // PowerShell reads the name of the user itself, so nothing in it can be taken for a command.
+    let ask = "(Get-ScheduledTask -TaskPath '\\' -TaskName ('Marrow ' + $$env:USERNAME)).State"
     (run([system32("WindowsPowerShell\\v1.0\\powershell.exe"), "-NoProfile", "-NonInteractive", "-Command", ask]) ?? "").trim() == "Running"
 }
 

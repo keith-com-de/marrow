@@ -37,7 +37,7 @@ marrow setup
 
 It asks two questions and changes nothing before you say yes. `marrow setup --mode login --limit 256MB` shows the same as a preview, and `--yes` does it. `marrow setup --mode manual --yes` stops the background recorder and removes it.
 
-The history is in `~/.local/state/marrow` and the settings are in `~/.config/marrow`, on Windows in `%LOCALAPPDATA%\marrow` and `%APPDATA%\marrow`. Stop the recorder and delete both directories to remove everything.
+The history is in `~/.local/state/marrow` and the settings are in `~/.config/marrow`, on Windows in `%LOCALAPPDATA%\marrow` and `%APPDATA%\marrow`. Stop the recorder and delete both directories to remove everything. The history is readable by you only. On Windows this holds for the usual place, a directory given with `--dir` has the rights of the one above it.
 
 ![The main view: a day as ribbons of heat, below it the hour around a load spike, the program behind it, and what ran at that moment](docs/images/core.png)
 

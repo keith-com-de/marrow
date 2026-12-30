@@ -58,7 +58,22 @@ pub fn clean(name: str) -> str {
 
 /// Control characters, and characters that reorder or hide text.
 priv fn is_unsafe(c: u32) -> bool {
-    c < 0x20 || (c >= 0x7f && c < 0xa0) || (c >= 0x200b && c <= 0x200f) || (c >= 0x2028 && c <= 0x202e) || (c >= 0x2060 && c <= 0x206f) || c == 0xfeff
+    c < 0x20 || (c >= 0x7f && c < 0xa0) || c == 0x61c || (c >= 0x200b && c <= 0x200f) || (c >= 0x2028 && c <= 0x202e) || (c >= 0x2060 && c <= 0x206f) || c == 0xfeff
+}
+
+/// JSON that is safe to print. It escapes control characters only below 0x20, but a terminal obeys
+/// some above that too.
+pub fn clean_json(json: str) -> str {
+    let out = ""
+    for c in json.chars() {
+        let n: u32 = c
+        if n >= 0x7f && is_unsafe(n) {
+            let digits: view str = "0123456789abcdef"
+            out.push("\\u")
+            for k in [12u32, 8, 4, 0] { let d = ((n >> k) & 15).to_u64(); out.push(digits[d..d + 1]) }
+        } else { out.push_char(c) }
+    }
+    out
 }
 
 priv fn cleaned(name: str) -> str {
