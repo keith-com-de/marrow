@@ -12,7 +12,7 @@ We turned that around, for three reasons:
 2. **Recording shapes the data model.** Collectors written for a live view tend to throw away what history needs: raw counters, identity, gaps.
 3. **A vertical slice is cheap.** Text output is enough to test the idea.
 
-Containers move forward as well. Their figures come from control groups, which are the only complete source of disk activity without root. GPU support stays late, because it depends on vendor libraries and special hardware.
+Containers move forward as well. Their figures come from control groups, which are the best source of disk activity without root. GPU support stays late, because it depends on vendor libraries and special hardware.
 
 ## Milestones
 
@@ -20,10 +20,10 @@ Containers move forward as well. Their figures come from control groups, which a
 |---|---|---|
 | **0.1 Recorder** | record, history, `--at`, inspect, doctor, size limit | all tests in [MVP.md](MVP.md) pass |
 | **0.2 Time machine** | terminal interface: live view and timeline on one screen, process table, tree, filter, narrow and ASCII layouts | a week can be scrubbed without visible delay, and three new users find an incident without help |
-| **0.3 Long memory** | minute and quarter-hour tiers that keep culprits, compare two ranges, CSV export, `forget` | a spike from three weeks ago still names its cause, inside the same size limit |
+| **0.3 Long memory** | minute and quarter-hour data, stored incidents that keep culprits, compare two ranges, CSV export, `forget` | a spike from three weeks ago still names its cause, inside the same size limit |
 | **0.4 Fetch** | `marrow fetch`, logos, minimal and JSON output, 24-hour line | starts fast enough for a shell login, see [BENCHMARKS.md](BENCHMARKS.md) |
 | **0.5 Hardware and containers** | container names, temperatures, AMD, Intel and NVIDIA GPUs, arm64 | missing hardware or rights never break the rest |
-| **0.6 Full sight** | optional privileged helper for complete disk figures and short-lived programs | unattributed load in the shell loop test drops clearly |
+| **0.6 Full sight** | optional privileged helper for complete disk figures and short-lived programs | unexplained load in the shell loop test drops clearly |
 | **0.7 to 0.9** | themes, layout options, packages, documentation, long runs, fixes | 30 days of recording without intervention |
 | **1.0** | stable file format and command line | see below |
 | **After 1.0** | desktop application, macOS | |

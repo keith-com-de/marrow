@@ -29,7 +29,7 @@ The commands are a proposal and may change before the first release.
 
 - **The culprit survives.** Old data gets coarser, but a spike keeps the names of the programs that caused it.
 - **Private by default.** Command-line arguments and environment variables are never recorded unless you ask for it. Nothing leaves your machine.
-- **A hard size limit.** Indexes and temporary files count too.
+- **A hard size limit.** Every file Marrow writes counts.
 - **Honest gaps.** If Marrow did not see something, it says so instead of showing zero.
 - **Small.** One native binary. No server, no browser, no account.
 
@@ -52,6 +52,7 @@ The commands are a proposal and may change before the first release.
 | [Blood](docs/BLOOD.md) | Feasibility, measurements, upgrade policy |
 | [Design](docs/DESIGN.md) | Terminal and fetch mockups, colours |
 | [Benchmarks](docs/BENCHMARKS.md) | What we measure and how |
+| [Probes](probes/README.md) | The small experiments behind the first numbers |
 | [Decisions](docs/DECISIONS.md) | What is decided, what is open |
 
 ## License

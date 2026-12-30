@@ -47,7 +47,7 @@ That combination is the opening for Marrow. It is a narrow one, and it has to be
 - Three tiers: one second, one minute, one hour. Higher tiers keep sum, count, minimum, maximum and anomaly rate (`src/database/engine/README.md:27-36`).
 - Limits are 1 GiB per tier by default, about 4 GiB in total, described as a soft target (`docs/netdata-agent/sizing-netdata-agents/disk-requirements-and-retention.md:48-64`).
 - History is kept per application group, user and container. The process table is live only (`docs/functions/processes.md`).
-- Needs a browser, and is built to grow into many hosts.
+- The dashboard runs in a browser. History is also available through an HTTP interface. Built to grow into many hosts.
 
 ### sysstat and Performance Co-Pilot
 
@@ -57,9 +57,9 @@ Read from their manual pages only. `sar` keeps daily system-wide files. [Perform
 
 | | atop | below | netdata | PCP | Marrow (planned) |
 |---|---|---|---|---|---|
-| Replay in the terminal | yes | yes | no, browser | yes | yes |
+| Replay in the terminal | yes | yes | not found | yes | yes |
 | History per process | yes | yes | per group | if configured | yes |
-| Processes between samples | accounting | eBPF | partly | depends | as unattributed load, more later |
+| Processes between samples | accounting | eBPF | partly | depends | as unexplained load, more later |
 | Automatic downsampling | not found | not found | yes | separate tool | yes |
 | Keeps culprits when coarse | not found | not found | per group | not found | yes |
 | Compare two ranges | not found | not found | yes | yes | yes |
@@ -80,8 +80,8 @@ Read from their manual pages only. `sar` keeps daily system-wide files. [Perform
 ## Fetch tools
 
 - neofetch is archived. fastfetch is its de facto successor: broad, fast and actively maintained.
-- fastfetch is fast because it only runs the requested checks, reads files directly instead of starting programs, and caches package counts (`src/detection/packages/packages.c:23-40`).
-- Marrow will not beat it on coverage and should not try. The one thing fastfetch cannot show is the past: "peak in the last 24 hours, caused by X".
+- fastfetch runs only the requested checks, prefers reading files over starting programs, and caches package counts (`src/detection/packages/packages.c:23-40`). Some checks still start programs, such as desktop versions (`src/detection/de/de_linux.c`).
+- Marrow will not beat it on coverage and should not try. It has no recorder of its own, so what we can add is the past: "peak in the last 24 hours, caused by X".
 - Distribution logos are trademarks of their projects. The MIT license of a fetch tool does not settle that. We draw our own artwork and record where every logo comes from.
 
 ## Claims we must not make

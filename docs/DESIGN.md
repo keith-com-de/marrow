@@ -60,7 +60,7 @@ marrow  studio                                                        14:32:10  
 ─ what changed ──────────────────────────────────────── 14:14 to 14:50 against the hour before ─
  ▌ rustc ×6        +512% cpu   +3.1 GiB   in user.slice/build      first seen 14:14:20
  ▌ io pressure     41% some    was 1%     nvme0n1  612 MB/s write
- ▌ firefox         swapped out 1.2 GiB
+ ▌ firefox         -1.2 GiB resident memory
 ─ processes at 14:32:10 ───────────────────────────────────────── cpu ▾   312 tasks   tree off ─
      pid  name                    cpu%      mem   read/s  write/s               cgroup
    48213  rustc                   99.1     612M        0      44M               build
@@ -69,7 +69,7 @@ marrow  studio                                                        14:32:10  
  ▸ 48222  ld.lld                  88.0     1.4G      12M     210M               build
     2211  firefox                  6.2     2.1G        ·        ·               app-firefox
     1840  gnome-shell              3.1     340M        ·        ·               session
-  unattributed              21.4        short-lived processes between samples
+  unexplained               21.4        likely short-lived programs
 ────────────────────────────────────────────────────────────────────────────────────────────────
  ←→ step   ⇧←→ minute   ] next spike   space live   / filter   t tree   enter inspect    ? help
 ```
@@ -128,7 +128,7 @@ No graphs, only layers of heat and a list of events. The view for "what happened
             backup.service      cpu 380%    wrote 41 GiB    memory 6.2 GiB
             postgres            io wait 38%, normally 1%
   ● 00:31   network, 45 min
-            syncthing           received 18 GiB
+            enp5s0              received 18 GiB, program unknown
   ○ 23:20   10 min not recorded, machine asleep
 
   ↑↓ event   enter open that moment   c compare   e export                               ? help

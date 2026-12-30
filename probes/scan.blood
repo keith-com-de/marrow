@@ -1,0 +1,37 @@
+namespace scan
+
+/// Sums utime+stime ticks over every process, `n` times. Probe only.
+fn scan() -> (u64, u64) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let procs: u64 = 0
+    let ticks: u64 = 0
+    for e in std.sys.Fs.list("/proc")? {
+        let pid = std.num.parse_u64(e.name) catch { _ => continue }
+        let raw = std.sys.Fs.read("/proc/${pid}/stat") catch { _ => continue }
+        let i = raw.len()
+        while i > 0 && raw[i - 1] != ')' { i -= 1 }
+        let field: u64 = 2
+        let acc: u64 = 0
+        while i < raw.len() && field < 16 {
+            let b = raw[i]
+            if b == ' ' {
+                if field == 14 || field == 15 { ticks += acc }
+                field += 1
+                acc = 0
+            } else if b >= '0' && b <= '9' { acc = acc * 10 + (b - '0').to_u64() }
+            i += 1
+        }
+        procs += 1
+    }
+    (procs, ticks)
+}
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let a = std.os.args()
+        let n = if a.len() > 0 { std.num.parse_u64(a[0]) catch { _ => 1 } } else { 0 }
+        let last: (u64, u64) = (0, 0)
+        for _ in 0..n { last = scan()? }
+        let rss = std.perf.peak_rss_bytes() ?? 0
+        std.sys.Stdio.write_out("procs=${last.0} ticks=${last.1} peak_rss=$rss\n")?
+    }
+}

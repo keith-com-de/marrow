@@ -1,6 +1,6 @@
 # Benchmarks
 
-There are no Marrow results yet, because there is no Marrow yet. The early measurements in [BLOOD.md](BLOOD.md#measurements) and [STORAGE.md](STORAGE.md#measurements) come from throwaway programs.
+There are no Marrow results yet, because there is no Marrow yet. The early measurements in [BLOOD.md](BLOOD.md#measurements) and [STORAGE.md](STORAGE.md#measurements) come from throwaway programs. They are single runs and do not meet the rules below. Their commands and raw output are in [probes](../probes/README.md).
 
 ## Rules
 
@@ -17,7 +17,7 @@ There are no Marrow results yet, because there is no Marrow yet. The early measu
 |---|---|---|---|---|
 | 1 | Recorder CPU | CPU time over 1 h, idle and with load | < 0.1 % of one core at 10 s | atop, below |
 | 2 | Recorder memory | peak and proportional memory after 24 h | < 10 MB | atop, below |
-| 3 | Wakeups | context switches per minute | one per sample plus one per write | atop, below |
+| 3 | Wakeups | timer wakeups per minute from kernel tracing, context switches as a side value | one timer wakeup per sample | atop, below |
 | 4 | Disk per day | directory size after 24 h | measured first, goal after 0.1 | atop, below |
 | 5 | Written per day | `write_bytes` of the process | < 20 MB on a quiet desktop | atop, below |
 | 6 | Query time | last hour, day, week and one program, cold and warm cache | < 100 ms warm for a day | atop, below |

@@ -6,53 +6,22 @@ Can Marrow be written in Blood today? We read Blood 0.0.27 (commit `635fdfc`) an
 
 ## Measurements
 
-One machine: 6-core virtual machine on an Intel i7-9700K, 10 GiB RAM, Linux 7.0, ext4, about 240 processes, other services running. These are feasibility checks with throwaway code, not benchmarks of Marrow.
+Single runs on one busy virtual machine with throwaway code. They answer "is this possible at all", nothing finer. Commands, raw output and source are in [probes](../probes/README.md).
 
 | Question | Result |
 |---|---|
-| Full scan: read `/proc/PID/stat` of 237 processes | 1.6 ms CPU, 2.0 MB peak memory (200 scans in 0.31 s) |
+| Read `/proc/PID/stat` of 237 processes | 1.6 ms CPU per scan, 2.0 MB peak memory |
 | Binary size of that program | 265 KB, dynamically linked to glibc only |
 | Start and exit | 0.68 ms median, `/bin/true` 0.56 ms |
 | Release build | 1.6 s |
-| `bpm`, an existing Blood process monitor, 1.5 s refresh, 140×40 | 0.40 % of one core, 4.1 MB memory |
-| `bpm` with nothing to refresh for 20 s | 0.00 % CPU, 0 context switches, 0 bytes of output |
+| `bpm`, an existing Blood process monitor, 1.5 s refresh, 140×40 | 0.4 % of one core, 4.1 MB memory |
+| `bpm` waiting for its next refresh, 40 s | no CPU tick, no context switch, no output |
 | `bpm` binary, start | 1.6 MB, 0.77 ms for `--help` |
-| htop 1.5 s refresh, same terminal size, for orientation | 0.76 % of one core, 6.8 MB memory |
+| htop, 1.5 s refresh, for orientation | 0.9 % of one core, 6.8 MB memory |
 
 The htop row is not a comparison of quality. The two programs show different things.
 
-History storage was measured separately, see [STORAGE.md](STORAGE.md#measurements).
-
-<details>
-<summary>Source of the scan program</summary>
-
-```blood
-fn scan() -> (u64, u64) needs { std.sys.Fs } fails { std.sys.IoError } {
-    let procs: u64 = 0
-    let ticks: u64 = 0
-    for e in std.sys.Fs.list("/proc")? {
-        let pid = std.num.parse_u64(e.name) catch { _ => continue }
-        let raw = std.sys.Fs.read("/proc/${pid}/stat") catch { _ => continue }
-        let i = raw.len()
-        while i > 0 && raw[i - 1] != ')' { i -= 1 }
-        let field: u64 = 2
-        let acc: u64 = 0
-        while i < raw.len() && field < 16 {
-            let b = raw[i]
-            if b == ' ' {
-                if field == 14 || field == 15 { ticks += acc }
-                field += 1
-                acc = 0
-            } else if b >= '0' && b <= '9' { acc = acc * 10 + (b - '0').to_u64() }
-            i += 1
-        }
-        procs += 1
-    }
-    (procs, ticks)
-}
-```
-
-</details>
+History storage was measured separately, see [STORAGE.md](STORAGE.md#measurements). The one warning sign was there: the SQLite package adds 5 MB and almost two minutes to a release build.
 
 ## What Blood gives us
 
@@ -60,8 +29,8 @@ References are paths in the Blood repository at `v0.0.27`.
 
 | Need | Status | Where |
 |---|---|---|
-| Read `/proc` files that report size 0, reuse buffers | native, tested by us | `std/sys/fs.blood:127-131` |
-| Open relative to a directory, read directories in chunks | native | `std/os/fd/dir.blood`, `std/os/fd/dirent.blood` |
+| Read `/proc` files that report size 0 | native, tested by us | `std/sys/fs.blood:127-131` |
+| Reuse buffers between reads (`read_into`), open relative to a directory, read directories in chunks | native, untested | `std/sys/fs.blood:131`, `std/os/fd/dir.blood`, `std/os/fd/dirent.blood` |
 | Memory safety without garbage collection, scratch memory per sample | native | `docs/guide/ownership.md`, `std/mem.blood` |
 | Wait for a timer or a signal without polling | native, `signalfd` and `epoll` | `std/sys/signals.blood`, `std/sys/poll.blood` |
 | Append, `fdatasync`, atomic rename, file locks | native, append and sync tested by us | `std/sys/fs.blood` |
@@ -84,7 +53,7 @@ Details that will bite:
 - `put_braille` only draws Braille when the glyph policy is `Octant`. Otherwise it falls back to quadrants or ASCII (`pkg/terminal/subcell.blood:105-112`). We choose the glyph set ourselves.
 - `Vec.get` copies. Views and indexing do not.
 - Deferred cleanup does not run after a trap. The recorder must survive a crash at any point.
-- `needs` and package capabilities let us prove that Marrow has no network access. We should use that and advertise it.
+- Package capabilities let us build Marrow without network access. This holds for Blood code only, C code is not sandboxed. Unix sockets count as network, so looking up container names through Docker would need that permission. See open decision O7 in [DECISIONS.md](DECISIONS.md#open).
 
 ## Native desktop interface
 
@@ -126,16 +95,16 @@ It shares no widgets with the terminal package. We therefore share data and logi
 
 ## Feasibility checks
 
-Done, with the results above: process scan, binary size and start, idle terminal program, block store in SQLite format, block store in plain segments.
+Done, with the results above: process scan, binary size and start, idle terminal program, block store in SQLite format, block store in plain segments, size of process history.
 
 Next, in order of how much they could change the plan:
 
 | | Question | Passes when |
 |---|---|---|
 | 1 | Does a day of real recording stay small and name the culprit? | 24 h of real data fits the budget in STORAGE.md, and scripted spikes are attributed |
-| 2 | How much load do short-lived processes hide without root? | the unattributed share is measured for a compile, a shell loop and a container start |
+| 2 | How much load do short-lived processes hide without root? | the unexplained share is measured for a compile, a shell loop and a container start |
 | 3 | Does the recorder survive `kill -9`, a full disk and a torn write? | every closed block stays readable, nothing else is lost |
-| 4 | Is the sampler quiet? | one wakeup per sample, stops within 100 ms of SIGTERM |
+| 4 | Is the sampler quiet, and can it read both boot clocks? | one timer wakeup per sample, stops within 100 ms of SIGTERM, sleep is recognised |
 | 5 | Can the terminal view scrub through a week? | a step is drawn within 50 ms at the 95th percentile |
 | 6 | Is the terminal restored after signals, and do glyphs work in tmux and on the Linux console? | checked through a pseudo-terminal and by eye |
 | 7 | Do `statvfs`, `/proc/self/auxv` and user lookup work on x86-64 and arm64? | same results as `df`, `getconf` and `id` |

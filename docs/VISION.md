@@ -4,9 +4,9 @@
 
 ## The problem
 
-A slow computer is usually noticed after the fact. By the time you open a monitor, the process has finished, the memory is free and the fan is quiet. Live monitors keep a few minutes of graph at best, and only while they are open.
+A slow computer is usually noticed after the fact. By the time you open a monitor, the process has finished, the memory is free and the fan is quiet. Live monitors keep their graphs in memory, and only while they are open.
 
-Tools that do keep history exist, but they were built for servers. They run as root, store full command lines, and expect you to know which day file to open.
+Tools that do keep history exist, but they grew up on servers. Their services run as root, atop and below store command-line arguments, and none of them tells you after a month which program caused a spike. [RESEARCH.md](RESEARCH.md) has the details.
 
 ## What Marrow is
 
@@ -32,7 +32,7 @@ System administrators with fleets are not the target. They are well served by Ne
 - **Useful without root.** Whatever needs more rights is optional, and the interface says what is missing.
 - **Local.** No network access, no telemetry, no account.
 - **Bounded.** Disk, memory and CPU have limits that are tested.
-- **Truthful.** Gaps, estimates and unattributed load are shown as such.
+- **Truthful.** Gaps, estimates and unexplained load are shown as such.
 - **Private.** What is not recorded cannot leak.
 
 ## What Marrow is not

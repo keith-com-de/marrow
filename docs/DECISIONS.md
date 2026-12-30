@@ -12,7 +12,7 @@ Newest last. A decision can be changed by a new entry that says why.
 
 **D4. Works as a normal user.** (2026-12-30) Rights are optional extras. Disk use of other users' processes is therefore shown per service or container, not per process.
 
-**D5. Control groups belong to the first version.** (2026-12-30) They are the only complete source of disk activity without root. cgroup v2 only, as on all current distributions.
+**D5. Control groups belong to the first version.** (2026-12-30) They are the best source of disk activity without root, with known limits listed in [ARCHITECTURE.md](ARCHITECTURE.md#where-the-numbers-come-from). cgroup v2 only.
 
 **D6. No arguments, no environment.** (2026-12-30) Not recorded by default. atop and below do record arguments. [STORAGE.md](STORAGE.md#privacy)
 
@@ -22,9 +22,11 @@ Newest last. A decision can be changed by a new entry that says why.
 
 **D9. No shared view layer for terminal and window.** (2026-12-30) Blood's two packages have no common widgets, and inventing a layer now would be guesswork.
 
+**D10. Coarse data is written while recording.** (2026-12-30) The first draft compacted fine data later. That cannot keep the true top programs, and needs temporary files and careful replacement. Separate append-only series avoid both. [STORAGE.md](STORAGE.md#keeping-the-culprit)
+
 ## Provisional
 
-**P1. Plain segment files instead of SQLite.** Measured advantage in memory, writes, binary size and build time. Final after 24 hours of real recording. The fallback is SQLite with the same compressed blocks. [STORAGE.md](STORAGE.md)
+**P1. Plain segment files instead of SQLite.** Measured advantage in memory, binary size and build time. CPU and writes would be acceptable with either. Final after 24 hours of real recording. The fallback is SQLite with the same compressed blocks. [STORAGE.md](STORAGE.md)
 
 **P2. 10 second interval, 256 MB limit.** Final after the first long run.
 
@@ -46,11 +48,12 @@ Newest last. A decision can be changed by a new entry that says why.
 | | Question | Suggestion | Needed by |
 |---|---|---|---|
 | O1 | **License** | Apache-2.0: permissive, with a patent clause, compatible with code from Blood (MIT) and below | before the first code |
-| O2 | Privileged helper: process accounting, kernel process events or eBPF | decide after measuring how much load stays unattributed | 0.6, earlier if the MVP test fails |
+| O2 | Privileged helper: process accounting, kernel process events or eBPF | decide after measuring how much load stays unexplained | 0.6, earlier if the MVP test fails |
 | O3 | Recorder on by default after installation | no, one clear command to turn it on | 0.1 |
 | O4 | Follow a program across restarts by name, by group or both | both, name first | 0.1 |
 | O5 | Fetch directly after 0.1 for more visibility | possible, does not block anything | after 0.1 |
 | O6 | Distribution logos | own artwork, trademark rules checked one by one | 0.4 |
+| O7 | Container names need the Docker socket, which Blood counts as network access | keep the main program without network rights and put the lookup into a small separate helper | 0.5 |
 
 ## Risks
 
@@ -59,7 +62,7 @@ Newest last. A decision can be changed by a new entry that says why.
 | Blood breaks things between releases | certain | medium | pin, wrapper modules, upgrades alone |
 | Compiler or runtime bug in a long-running recorder | likely | high | 24 hour and 30 day runs, crash-safe files, systemd restart |
 | Blood is abandoned or changes direction | possible | very high | documented file format, small code base, no hard dependency on its packages in `model` |
-| Short-lived programs stay invisible without root | certain | high | show as unattributed, control group totals, optional helper |
+| Short-lived programs stay invisible without root | certain | high | show as unexplained, control group totals, optional helper |
 | Not different enough from below | possible | high | run the same tests on below, publish, change course if needed |
 | Wrong culprit is blamed | possible | high | show the rule and the numbers, never claim a cause |
 | Private data in recordings | possible | high | collect less, private files, secret test |

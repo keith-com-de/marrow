@@ -1,0 +1,30 @@
+namespace sqlite_blocks
+
+/// Bounded block store in SQLite format. Probe only, not product code.
+/// Arguments: path, iterations, blocks to keep, delete every N iterations, synchronous mode.
+fn work(path: str, n: i64, keep: i64, every: i64, mode: str) needs { std.sys.Fs } fails { bsqlite.Error } {
+    let db = bsqlite.Database.open_rw(path)?
+    defer bsqlite.Database.close(move db)
+    let _ = db.exec("PRAGMA journal_mode=WAL")?
+    let _ = db.exec("PRAGMA synchronous=${mode}")?
+    let _ = db.exec("CREATE TABLE IF NOT EXISTS block(tier INTEGER, t0 INTEGER, data BLOB, PRIMARY KEY(tier, t0)) WITHOUT ROWID")?
+    let data: Vec<u8> = Vec.filled(512, 0)
+    for i in 0..n {
+        for j in 0..512u64 { data[j] = ((i.to_u64() * 31 + j * 17) % 251).to_u8() }
+        let row: Vec<bsqlite.OwnedVal> = [bsqlite.OwnedVal.Int(0), bsqlite.OwnedVal.Int(i), bsqlite.OwnedVal.blob(data)]
+        let _ = db.exec_params("INSERT INTO block VALUES(?,?,?)", row.view_of())?
+        if i % every == 0 {
+            let old: Vec<bsqlite.OwnedVal> = [bsqlite.OwnedVal.Int(i - keep)]
+            let _ = db.exec_params("DELETE FROM block WHERE tier=0 AND t0<=?", old.view_of())?
+        }
+    }
+}
+
+pub fn main() fails { bsqlite.Error, std.sys.IoError } {
+    provide { std.sys.Host } {
+        let a = std.os.args()
+        work(a[0], std.num.parse_i64(a[1]) catch { _ => 1 }, std.num.parse_i64(a[2]) catch { _ => 1 }, std.num.parse_i64(a[3]) catch { _ => 1 }, a[4])?
+        let rss = std.perf.peak_rss_bytes() ?? 0
+        std.sys.Stdio.write_out("peak_rss=$rss\n${std.sys.Fs.read_text("/proc/self/io") catch { _ => "" }}")?
+    }
+}

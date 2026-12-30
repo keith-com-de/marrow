@@ -26,22 +26,25 @@ Without downsampling, 256 MB hold however many days they hold. Measuring that nu
 
 Plain rules, no learning:
 
-- CPU above 80 % of all cores, or memory pressure or I/O pressure above 10 %, for at least 30 seconds
+- CPU above 80 % of all cores for at least 30 seconds
+- or memory or I/O pressure above 10 % for at least 30 seconds, meaning the kernel's `some` value: at least one task was waiting. We calculate it from the running total, not from the kernel's own averages
 - neighbouring spikes less than a minute apart are one spike
 - the culprits are the programs and groups with the largest increase over the ten minutes before
 
-The numbers are first guesses. They get tuned with recorded data, and the output always shows which rule matched.
+In this version spikes are found when you ask, from raw data. The numbers are first guesses. They get tuned with recorded data, and the output always shows which rule matched.
 
 ## It works when
 
 | | Test | Goal |
 |---|---|---|
-| 1 | Five scripted incidents at known times: a compile, a memory hog, a disk writer in a container, a shell loop with thousands of tiny programs, a busy loop | the right culprit is first in `marrow history` for at least four, and the shell loop is shown as unattributed load rather than blamed on something else |
+| 1 | Five scripted incidents at known times, see below | every one is found, the right culprit is first for at least four, and the shell loops are shown as unexplained load or as their group, never blamed on another program |
 | 2 | Recorder over 24 hours on a desktop and a server | under 0.1 % of one core and under 10 MB of memory |
 | 3 | Size limit during a process storm | never exceeded, measured after every write |
 | 4 | `kill -9`, full disk, cut-off file | at most one minute lost, everything else readable |
 | 5 | Secret in arguments and environment | found in no file, log or export |
 | 6 | Three people who do not know Marrow look for one incident each | all three find it in under a minute |
+
+The five incidents: a parallel compile, a program that uses more memory than is free, synced writes in a container, one shell loop per core starting tiny programs, one busy loop per core. Each script first checks that it really crosses a threshold on the test machine. **Finding a spike and naming its cause are scored separately,** so that a weak workload does not look like a failure, or hide one.
 
 The resource goals follow from the first measurements: a process scan took 1.6 ms, which is 0.016 % of a core every 10 seconds. The rest of the budget is for control groups, encoding and writing.
 
@@ -51,4 +54,4 @@ The resource goals follow from the first measurements: a process scan took 1.6 m
 - **A quiet desktop needs more than 20 MB per day.** Then the encoding is wrong and comes first.
 - **below with its default settings answers all six tests as well.** Then the honest result is to improve below, or to narrow Marrow to what remains.
 
-Test 1 and test 6 are run with atop and below too, and the results are published.
+Test 1 and test 6 are run with atop and below too, with their defaults, and the results are published.

@@ -1,92 +1,115 @@
 # Storage
 
-**Proposal:** write-once segment files with compressed blocks, no database engine. The decision becomes final after a 24-hour recording confirms it (check 1 in [BLOOD.md](BLOOD.md#feasibility-checks)).
+**Proposal:** append-only segment files with compressed blocks, no database engine. The decision becomes final after a 24-hour recording confirms it (check 1 in [BLOOD.md](BLOOD.md#feasibility-checks)).
 
 ## What the data looks like
 
-We sampled 236 processes on a quiet server 21 times, 3 seconds apart.
+We sampled 234 processes on a quiet server for one minute, every 2.5 seconds.
 
-- 22 processes changed between two samples on average. 14 used CPU time.
-- 47 processes appeared in one minute.
+- 21 processes changed between two samples on average.
+- 63 processes appeared within the minute.
 - Writes are a steady trickle. Reads are rare and always ask for a time range.
-- Nothing is ever updated. Old data is only made coarser or deleted.
+- Nothing is ever updated. Old data is only deleted.
 
 ## Measurements
 
-The same 20 samples, encoded four ways:
+Single runs of throwaway programs. Commands, raw output and source are in [probes](../probes/README.md).
+
+The same 24 samples with all names, parents, arrivals and exits:
 
 | Encoding | Bytes | Relative |
 |---|---:|---:|
-| Fixed rows, all processes | 181,792 | 101 |
-| SQLite, one row per changed process | 24,576 | 14 |
-| Differences as variable-length integers, changed processes only | 4,291 | 2.4 |
-| The same, compressed with Deflate | 1,806 | 1 |
+| Fixed rows | 409,368 | 25 |
+| SQLite, one row per process | 176,128 | 11 |
+| SQLite, one row per changed process | 49,152 | 3 |
+| Compressed blocks of six samples | 16,212 | 1 |
 
-This sample is far too short to predict megabytes per day. It shows the order: encoding matters more than the container around it.
+A block of six samples took about 4 KB. One such block per minute would be roughly 6 MB per day for processes. That is a rough idea, not a forecast: a busy desktop changes more, and system and group data come on top.
 
-So the real question is where to put blocks. We wrote 10,000 blocks of 512 bytes and kept only the newest:
+Compressed blocks clearly win. The next question is what to put them in. 3,000 blocks of 512 bytes, each synced to disk, old ones deleted in batches:
 
-| | bsqlite (pure Blood) | SQLite 3.46 in C | Plain segments |
-|---|---:|---:|---:|
-| Peak memory | 25.0 MB | not comparable, ran inside Python | 2.0 MB |
-| CPU time | 8.5 s | 0.75 s | 0.67 s |
-| Written to disk per block | 18 KB | 19 KB | 4.6 KB |
-| Synced after every block | no (`synchronous=NORMAL`) | no (`synchronous=NORMAL`) | yes (`fdatasync`) |
-| Release binary | 5.3 MB | needs a C library | 0.28 MB |
-| Release build | 111 s | not measured | 1.1 s |
+| | bsqlite (SQLite format, pure Blood) | Plain segments |
+|---|---:|---:|
+| Peak memory | 18.5 MB | 2.0 MB |
+| CPU time | 0.48 s | 0.18 s |
+| Written to disk per block | 13.8 KB | 4.6 KB |
+| Release binary | 5.3 MB | 0.28 MB |
+| Release build | 111 s | 1.1 s |
 
-Blood 0.0.27, same machine as in [BLOOD.md](BLOOD.md#measurements), one run each. With a 256 KB cache and earlier checkpoints, bsqlite needed 13.5 MB in a development build. Files written by bsqlite passed the integrity check of the C library.
+At one block per minute, CPU time and writes are small either way. **Memory, binary size and build time are the real difference.** With bsqlite, the recorder would miss its 10 MB memory goal before doing any work.
 
 ## Options
 
 | | For | Against |
 |---|---|---|
-| **SQLite rows** | queries for free, known everywhere | largest on disk, most writes |
-| **SQLite with compressed blocks** | safe updates and deletes, one file | memory, writes, binary size and build time above, for features we would not use |
-| **Fixed ring buffer in one file** | size is exact, simple | blocks vary in size, overwriting in place makes crashes hard to survive |
-| **Plain segments** | smallest cost, crash safety is easy to reason about, deleting is removing a file | we write the reader, the index and the recovery ourselves |
+| **SQLite rows** | queries for free, known everywhere | three times the size of blocks in our sample |
+| **SQLite with compressed blocks** | atomic changes, solved recovery, one file | memory, binary size and build time above, for features we barely use |
+| **Fixed ring buffer in one file** | size is exact | blocks vary in size, overwriting in place makes crashes hard to survive |
+| **Plain segments** | smallest cost, deleting is removing a file | reader, recovery and retention are our own code |
 | **Own storage engine** | none we can measure | a project of its own |
 
-The segments are a file format, not a database. There is no query language, no update in place, no transaction and no cache. atop and below have used append-only files for years. If we ever need one of those features, we switch to SQLite with compressed blocks instead of building it.
+Segments are a file format, not a database. There is no query language, no update, no transaction and no cache. atop and below have used append-only files for years. **If we find ourselves building one of those features, we switch to SQLite with the same compressed blocks.**
 
 ## Format
 
 One directory, `~/.local/state/marrow`, mode 0700, files 0600.
 
 ```
-raw/      one sample every 10 s
-minute/   one bucket per minute
-quarter/  one bucket per 15 minutes
+raw/         one sample every 10 s
+minute/      one bucket per minute         (from version 0.3)
+quarter/     one bucket per 15 minutes     (from version 0.3)
+incidents/   load spikes                   (from version 0.3)
 ```
 
-A segment covers a fixed span of time and is a list of blocks:
+Each is its own series of segment files, and each segment is a list of blocks:
 
 ```
 segment   magic, format version, boot id, start time
-block     length, CRC32C, time range, sample count, compressed payload
+block     length, CRC32C, time range, count, compressed payload
 block     ...
 ```
 
-- A block holds one minute. The first sample in it is complete and the others are differences, so every block can be read alone.
-- Names, users and groups are written once per segment and referenced by number.
-- All integers are little-endian with explicit widths, or variable-length. Golden files pin the format.
-- Readers find a time by file name, then by walking block headers. An index is added only if measurements ask for one.
-- Every sample carries two clocks: wall time for display, and time since boot for durations. Clock changes and sleep become visible gaps.
+- **A block can be read alone.** The first sample in it is complete, the others are differences. Names and groups are written in the block that uses them.
+- A raw block holds one minute, a minute block one hour, a quarter block one day. Unfinished coarse buckets are recalculated from raw data after a restart.
+- The rate of the first sample needs the block before it. If that is gone, it is a gap.
+- All integers are variable-length or little-endian with explicit widths. Golden files pin the format.
+- A reader finds a time by file name, then walks the block headers. An index is added only if measurements ask for one.
+- A block closes early at 1 MB and a segment at 4 MB. If a single sample would be larger, the busiest processes are kept, the rest is counted, and the sample is marked as incomplete.
 
-**One writer.** The recorder holds a lock on the directory. Readers need no lock, because blocks never change. They can start before, during or after recording.
+**Clocks.** Every sample stores wall time, time since boot including sleep, and time since boot without sleep. The difference between the last two is sleep. A jump of the first against the second is a clock change. Anything else is an unexplained gap.
 
-**Crashes.** At most the current minute is lost. On start the recorder checks the last block and cuts the file at the first bad checksum. A coarser segment is written to a temporary file, synced and renamed before its source is deleted.
+**One writer.** The recorder holds a lock on the directory. It only ever appends to files and deletes whole ones.
+
+**Readers need no lock,** under these rules:
+
+- A block counts only if it is complete and its checksum matches. A bad or half-written end means "end of file".
+- A file that disappears while listing has expired. A file already open stays readable.
+- Where several series cover the same time, the finest one wins. Totals never add two series.
+
+**Crashes.** At most the current minute is lost. On start, the recorder cuts the active file after the last valid block. New files become durable by syncing the file and its directory.
 
 ## Keeping the culprit
 
 Averages hide spikes. A minimum and maximum show that there was one. Neither tells you who it was.
 
-Every coarse bucket therefore keeps:
+**Coarse data is written while recording, not made from fine data later.** The recorder adds every raw sample to the open minute, quarter and incident. When one ends, it is appended to its own series. Nothing is ever rewritten or replaced, so there is no compaction step that could lose data.
 
-- for the system: average, maximum and the time of the maximum of each value
-- for CPU, memory, disk read and disk write: the top five processes and the top five groups, with identity, share and peak
-- everything else as one "other" row, so that the parts still add up
-- how many samples were expected and how many were seen
+This also avoids a trap: the five biggest programs of a quarter-hour cannot be worked out from the five biggest of each minute. One that ranks sixth every minute may win overall.
+
+A bucket keeps:
+
+- for each system value: minimum, average weighted by time, maximum and the moment of the maximum
+- the five processes and five groups with the highest total, and the five at the moment of the maximum, for CPU, disk read, disk write and memory
+- covered seconds and the list of gaps
+
+An incident keeps what caused it to be reported: start, end, rule, the ten minutes before, and the programs and groups with the largest increase. **Incidents are what lets a spike from last month still name its cause,** even if a steady program used more in total.
+
+Sums stay separate, because they mean different things:
+
+- Processes and groups are two views of the same load and are never added together.
+- Groups are counted without their children, so nothing counts twice.
+- "Other" exists only for CPU time and disk. Shared memory makes process memory impossible to add up.
+- What could not be read is "unknown", not "other".
 
 A process is identified by boot, process number and start time. To follow a program across restarts, `inspect` groups by program name and control group.
 
@@ -94,27 +117,35 @@ A process is identified by boot, process number and start time. To follow a prog
 
 Provisional defaults:
 
-| Tier | Resolution | Kept for | Share of the limit |
-|---|---|---|---|
-| raw | 10 s | 2 days | 50 % |
-| minute | 1 min | 14 days | 30 % |
-| quarter | 15 min | 1 year | 20 % |
+| Series | Resolution | Kept for | Share of the limit |
+|---|---|---|---:|
+| raw | 10 s | 7 days | 60 % |
+| minute | 1 min | 30 days | 20 % |
+| quarter | 15 min | 1 year | 10 % |
+| incidents | | 1 year | 5 % |
+| reserve | | | 5 % |
 
-The limit is **256 MB** in total, whichever comes first, size or age. It covers segments, temporary files and the active file. The recorder checks before it writes. If a block would not fit, it deletes the oldest segment first. If it cannot delete, it stops recording and says so. The test fills the store with a process storm and checks the directory size after every write.
+In versions before 0.3, raw data may use everything except the reserve.
+
+The limit is **256 MB**, whichever comes first, size or age. It means the total length of all files in the directory, including the active ones. Before every write the recorder deletes the oldest segments until the new block fits. If it cannot, it stops recording and says so. No temporary files are needed.
+
+One exception is outside our control: a file that is deleted while someone still reads it takes up space until it is closed. Our own readers close files after each query.
+
+The test fills the store with a process storm and checks the total after every write.
 
 ## Privacy
 
 | Recorded by default | Never recorded by default |
 |---|---|
-| process name (`comm`, up to 15 characters) | command-line arguments |
+| process name (`comm`, up to 15 bytes) | command-line arguments |
 | numeric user id | environment variables |
 | control group path | working directory, open files |
 | CPU, memory, disk, thread counts | network addresses, window titles |
 
 - Names and control group paths can still be telling. `marrow forget` for a time range or a program is planned with the long history.
 - Arguments can be switched on per program name later, if people need it. There is no global switch planned.
-- A test starts a process with a known secret in its arguments and environment, then searches every file, log and export for it.
+- A test starts a process with a known secret in its arguments and environment. It decodes every block and searches the result, all logs and all exports. It also checks that the recorder never opens `cmdline` or `environ`.
 
 ## Export
 
-JSON Lines and CSV with stable field names, units in the name (`rss_bytes`, `cpu_seconds`) and gaps marked. Export is the supported way to use the data elsewhere. The segment format may change before 1.0, and each release reads the format of the one before it.
+JSON Lines and CSV with stable field names, units in the name (`rss_bytes`, `cpu_seconds`) and gaps marked. Names that are not valid UTF-8 are escaped. Export is the supported way to use the data elsewhere. The segment format may change before 1.0, and each release reads the format of the one before it.

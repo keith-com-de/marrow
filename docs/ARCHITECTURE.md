@@ -21,7 +21,7 @@ Planned structure. Nothing here is implemented.
 
 Two ideas carry the design:
 
-1. **A snapshot is a snapshot.** A live reading and one from last Tuesday have the same type. Every view works for both.
+1. **A snapshot is a snapshot.** A live reading and a raw one from yesterday have the same type, and every view works for both. When only coarse data is left, the view shows a bucket and says so.
 2. **Files are the only connection.** The recorder writes, everything else reads. No socket, no protocol, no shared memory. If the recorder is not running, the live view still works, because it collects for itself.
 
 The price of the second idea is that the last minute of recorded history may not be on disk yet. The live view fills it from its own samples while it is open. Otherwise it is shown as pending.
@@ -33,8 +33,8 @@ The price of the second idea is that the last minute of recorded history may not
 | `os` | system calls, C interface, clocks, signals | know what a metric is |
 | `collect` | turns `/proc`, `/sys` and control groups into snapshots of raw counters | compute rates, keep history |
 | `model` | snapshot, identity, units, rates, process tree, culprit ranking | read files, draw |
-| `store` | segments, blocks, tiers, limits, recovery | know where data came from |
-| `record` | sampling loop, compaction, service behaviour | talk to user interfaces |
+| `store` | segments, blocks, limits, recovery | know where data came from |
+| `record` | sampling loop, coarse buckets, incidents, service behaviour | talk to user interfaces |
 | `timeline` | time cursor, range queries, live and stored data as one series | know about cells or pixels |
 | `term` | the only user of Blood's `terminal` and `tui` packages, themes, graphs | read data |
 | `tui` | screens and keys | read files |
@@ -43,7 +43,7 @@ The price of the second idea is that the last minute of recorded history may not
 
 These are modules in one Blood package, not ten packages. They get split only when a second program needs them. `model` has no access to the file system or the clock, so all calculations can be tested with plain data.
 
-There is no event bus, plugin system or query language. An "event system" was considered. Load spikes are found by scanning a time range, which needs no extra machinery.
+There is no event bus, plugin system or query language. An "event system" was considered and dropped. Load spikes are found by one function in `model` that runs over a series of snapshots, during recording or when reading.
 
 ## Data model
 
@@ -58,8 +58,8 @@ Snapshot
 
 - **Counters stay raw.** Rates are computed when reading, by one function for live and history. A first sample, a counter running backwards or a new boot gives a gap.
 - **Identity** is boot id, process number and start time. Process numbers alone are reused by Linux.
-- **Values** are known, not permitted, not supported or missed. None of these is zero.
-- **Unattributed load** is system CPU minus the sum of all processes. It is mostly short-lived programs, and it gets its own row.
+- **Values** are known, not permitted, not supported or missed. Unknown is never shown as zero.
+- **Unexplained load** is busy CPU time minus steal, interrupts and the sum of all processes over the same interval. Short-lived programs are one reason, uneven sampling is another. It gets its own row, is never negative and is never blamed on a program.
 
 ## Where the numbers come from
 
@@ -71,15 +71,17 @@ Snapshot
 | Disks | `/proc/diskstats` | yes |
 | Networks | `/proc/net/dev` | yes |
 | Temperatures | `/sys/class/hwmon` | usually |
-| Process CPU, memory, threads, parent | `/proc/PID/stat` | yes |
-| Process disk use | `/proc/PID/io` | **own processes only** |
-| Service and container CPU, memory, disk | cgroup v2 | yes |
-| Container names | Docker or Podman | needs access to their socket |
+| Process CPU, memory, threads, parent | `/proc/PID/stat` | yes, unless `/proc` is mounted with `hidepid` |
+| Process disk use | `/proc/PID/io` | **mostly own processes only** |
+| Service and container CPU, memory, disk | cgroup v2 | usually, if the controllers are enabled |
+| Container names | Docker or Podman | needs access to their socket, see O7 |
 | File system space | `statvfs` | yes |
 | AMD and Intel GPU | `/sys/class/drm`, `/proc/PID/fdinfo` | partly |
 | NVIDIA GPU | NVML, loaded if present | usually |
 
-On our test machine an ordinary user could read `/proc/PID/io` for 32 of 238 processes. The disk counters of every Docker container were readable through cgroups. **So the question "which container causes constant disk traffic" is answered by cgroups, without root and without the Docker socket.** Only the friendly name needs more. This is why groups are part of the first version and not a late extension.
+On our test machine an ordinary user could read `/proc/PID/io` for 32 of 238 processes. The disk counters of every Docker container were readable through cgroups. **So cgroups can usually answer "which container causes constant disk traffic" without root and without the Docker socket.** Only the friendly name needs more. This is why groups are part of the first version and not a late extension.
+
+It is the best source we have, not a perfect one. Delayed writes on file systems without cgroup support are charged to the root group, and files shared between groups can be charged to the wrong one. The difference to the disk total is shown as unknown. The table describes a typical system. `marrow doctor` tests what is really readable on yours.
 
 Definitions, fixed once for all views:
 
@@ -92,7 +94,7 @@ Definitions, fixed once for all views:
 
 `marrow record` runs in the foreground. A systemd user service starts it. There is no self-made daemon mode.
 
-Every 10 seconds it wakes, reads, encodes and sleeps. Once a minute it writes one block and syncs. Once an hour it compacts. It waits for its timer and signals in one place and has no worker threads. If a sample takes too long, the next one is skipped and marked.
+Every 10 seconds it wakes, reads, encodes and sleeps. Once a minute it writes one block and syncs. From 0.3 on it also appends finished coarse buckets and incidents, see [STORAGE.md](STORAGE.md#keeping-the-culprit). It waits for its timer and signals in one place and has no worker threads. If a sample takes too long, the next one is skipped and marked.
 
 A user service sees everything in the table above marked "yes". A system service with more rights is a later option for complete disk figures and short-lived processes. Process accounting, the kernel's process events and eBPF all need privileges. Which of them is worth it depends on feasibility check 2.
 
@@ -110,7 +112,7 @@ It uses `tui.Runtime` with one canvas, like Blood's own `bpm`. The view redraws 
 
 - `model`, `store` and `timeline` must not import anything from `term`. A check enforces this.
 - Time and zoom live in `timeline` as whole numbers. Cells and pixels are the business of each view.
-- Range queries take a number of points and keep minimum, maximum and gaps, so a graph can be 80 or 3,000 points wide.
+- Range queries return a type of their own, not snapshots. They take a number of points and keep minimum, maximum and gaps, so a graph can be 80 or 3,000 points wide.
 - Colours have role names such as "load" or "muted", not terminal codes.
 - The desktop version is a separate binary. The command line tool never links graphics libraries.
 
@@ -123,6 +125,6 @@ Nothing more is needed now. Blood's terminal and window packages share no widget
 ## Security
 
 - Process names are chosen by programs and may contain terminal control characters. They are cleaned before display and escaped in exports.
-- No network capability in the package manifest.
+- No network capability in the main package. See O7 for the one feature that would need it.
 - Files belong to the user and are not readable by others.
 - Damaged or malicious segment files must lead to an error, never a crash. The reader is fuzz-tested.
