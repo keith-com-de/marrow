@@ -91,7 +91,7 @@ Measured on 2026-12-30 with the two timelines. The view with a single one, run a
 
 ## desk.ps1
 
-`$env:CI = 'true'; probes\desk.ps1 MARROW.EXE` makes an ordinary account on a throwaway Windows machine, signs it in at a screen through remote desktop and installs there with and without "Run as administrator", with typed answers and the virus scanner on. Then it signs out and in again, and tries the account of somebody else, which has to fail with a reason. The machines of GitHub run everything as the built-in administrator, for whom Windows makes exceptions, so the other tests cannot see such problems. A tester found the last one on 2026-12-30.
+`$env:CI = 'true'; probes\desk.ps1 MARROW.EXE` makes an ordinary account on a throwaway Windows machine, signs it in at a screen through remote desktop and installs there with and without "Run as administrator", with typed answers and the virus scanner on. Then it signs out and in again, and tries the account of somebody else, which has to fail with a reason. The machines of GitHub run everything as the built-in administrator, for whom Windows makes exceptions, so the other tests cannot see such problems. The first testers found three of them on 2026-12-30.
 
 ## screens.py
 

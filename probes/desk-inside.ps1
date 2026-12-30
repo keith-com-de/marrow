@@ -15,7 +15,25 @@ $m = "$env:LOCALAPPDATA\Programs\Marrow\marrow.exe"
             & $m doctor
             & $m setup --mode manual --yes
             "removing ended with $LASTEXITCODE"
+            # What is left here is what the ordinary window finds.
+            & $m setup --mode login --limit 64MB --yes
         }
+        'old' {
+            # A task the way version 0.1.0-alpha.1 made it in such a window.
+            $x = "$lab\old.xml"
+            (Get-Content "$env:APPDATA\marrow\task.xml") -notmatch 'SecurityDescriptor' | Set-Content $x -Encoding unicode
+            $name = "Marrow $env:USERDOMAIN $env:USERNAME"
+            schtasks /End /TN $name
+            Start-Sleep 4
+            schtasks /Delete /TN $name /F
+            schtasks /Create /TN $name /XML $x
+        }
+        'stuck' {
+            cmd /c "marrow setup --limit 128MB --yes 2>&1"
+            Start-Sleep 5
+            marrow doctor
+        }
+        'free' { & $m setup --mode manual --yes; & $m doctor }
         'low' { & "$lab\venv\Scripts\python.exe" "$lab\desk-type.py" $line }
         'other' {
             try { Invoke-Expression $line } catch { "$_" }

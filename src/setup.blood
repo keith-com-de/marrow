@@ -231,7 +231,7 @@ pub fn own_unit() -> str needs { std.sys.Env, std.sys.Process } fails { Refused 
         if p != "" && !marrow.service.plain_path(on, p) { fail Refused { why: "a service cannot use the path $p. Move it to a full path without ${if on is .Linux { "spaces and quotes" } else { "special characters" }}", code: 3 } }
     }
     let user = if on is .Windows { "${std.sys.Env.var("USERDOMAIN") ?? ""}\\${std.sys.Env.var("USERNAME") ?? ""}" } else { "" }
-    marrow.service.unit(on, program, if config == "" { .None } else { .Some(config) }, user)
+    marrow.service.unit(on, program, if config == "" { .None } else { .Some(config) }, marrow.service.Account { name: user, sid: if on is .Windows { marrow.service.account_sid() } else { "" } })
 }
 
 /// Makes it so. The settings are saved first, because the recorder reads them when it starts.
@@ -245,7 +245,7 @@ pub fn apply(p: Plan) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.
             },
             .Start | .Restart => {
                 if !marrow.service.install(p.unit, p.was)? {
-                    fail Refused { why: "the system did not accept the job that starts the recorder. ${marrow.service.hint(std.os.target())}", code: 1 }
+                    fail Refused { why: "the system did not accept the job that starts the recorder. ${marrow.service.refusal(std.os.target())}${marrow.service.hint(std.os.target())}", code: 1 }
                 }
                 if !recording_soon(p) {
                     fail Refused { why: "the recorder did not start. ${marrow.service.reason(marrow.service.last_result())}${marrow.service.hint(std.os.target())}", code: 1 }

@@ -105,6 +105,25 @@ pub fn lingers() -> bool needs { std.sys.Fs, std.sys.Env } {
     std.sys.Fs.exists("/var/lib/systemd/linger/$user") catch { std.sys.IoError { .. } => false }
 }
 
+/// An account on Windows: `computer\\name` and its number, empty if that is not known.
+pub struct Account { pub name: str, pub sid: str }
+
+/// The number of this account on Windows.
+pub fn account_sid() -> str needs { std.sys.Env, std.sys.Process } {
+    // "computer\name","S-1-5-21-..."
+    let parts = (run([system32("whoami.exe"), "/user", "/fo", "csv", "/nh"]) ?? "").trim().split("\"")
+    if parts.len() < 4 { return "" }
+    let sid = parts[3]
+    if !sid.starts_with("S-1-") { return "" }
+    for i in 4..sid.len() { let b = sid.byte(i); if b != '-' && (b < '0' || b > '9') { return "" } }
+    sid.clone()
+}
+
+/// Why the system may have refused the job, with a space at the end.
+pub fn refusal(on: std.os.Os) -> str {
+    if on is .Windows { "If Marrow was set up in a window with administrator rights before, undo that first in such a window, with `marrow setup --mode manual --yes`. " } else { "" }
+}
+
 /// What Windows says about the last run of the task, empty elsewhere.
 pub fn last_result() -> str needs { std.sys.Env, std.sys.Process } {
     if !(std.os.target() is .Windows) { return "" }
@@ -168,11 +187,11 @@ priv fn xml(s: str) -> str {
 }
 
 /// The job that runs `program`. `config` is given if the settings are not in the usual place,
-/// because a job does not see the environment of the shell. `user` is the account on Windows.
-pub fn unit(on: std.os.Os, program: str, config: Option<str>, user: str) -> str needs { std.sys.Env } {
+/// because a job does not see the environment of the shell. `who` is only used on Windows.
+pub fn unit(on: std.os.Os, program: str, config: Option<str>, who: Account) -> str needs { std.sys.Env } {
     match on {
         .MacOs => agent(program, config),
-        .Windows => task(system32("conhost.exe"), program, user),
+        .Windows => task(system32("conhost.exe"), program, who),
         .Linux | .Wasm => systemd(program, config),
     }
 }
@@ -229,20 +248,24 @@ $place	<key>RunAtLoad</key>
 /// A task has no way to run a console program without a window, so the console host of Windows
 /// runs it without one. The task starts when it is made and at every login. Every ten minutes it
 /// starts again if it ended, for Windows does not restart a program that failed.
-pub fn task(host: str, program: str, user: str) -> str {
+///
+/// A task made in a window with administrator rights could not be changed in an ordinary one, so it
+/// says itself who may: the system, administrators and the user, if the number is known.
+pub fn task(host: str, program: str, who: Account) -> str {
+    let rights = if who.sid == "" { "" } else { "\n    <SecurityDescriptor>D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;${who.sid})</SecurityDescriptor>" }
     let again = "<Repetition><Interval>PT10M</Interval></Repetition>"
     // Without a line that names the encoding, because `schtasks` refuses the usual one.
     "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">
   <RegistrationInfo>
-    <Description>Marrow, a system monitor with memory. $MARK, which can also undo it.</Description>
+    <Description>Marrow, a system monitor with memory. $MARK, which can also undo it.</Description>$rights
   </RegistrationInfo>
   <Triggers>
     <RegistrationTrigger>$again</RegistrationTrigger>
-    <LogonTrigger>$again<UserId>${xml(user)}</UserId></LogonTrigger>
+    <LogonTrigger>$again<UserId>${xml(who.name)}</UserId></LogonTrigger>
   </Triggers>
   <Principals>
     <Principal id=\"Author\">
-      <UserId>${xml(user)}</UserId>
+      <UserId>${xml(who.name)}</UserId>
       <LogonType>InteractiveToken</LogonType>
       <RunLevel>LeastPrivilege</RunLevel>
     </Principal>
@@ -284,7 +307,12 @@ pub fn install(text: str, was: str) -> bool needs { std.sys.Fs, std.sys.Env, std
     std.sys.Fs.write(path, std.bytes.of_str(text))?
     if std.os.target() is .Linux { return systemctl(["daemon-reload"]) && systemctl(["enable", "marrow.service"]) && systemctl(["restart", "marrow.service"]) }
     if !end(was) { return false }
-    if std.os.target() is .Windows { return schtasks("/Create", ["/XML", path, "/F"]) is .Some(_) }
+    if std.os.target() is .Windows {
+        if schtasks("/Create", ["/XML", path, "/F"]) is .Some(_) { return true }
+        // Better the old one than none.
+        let _ = schtasks("/Run", [])
+        return false
+    }
     let at = domain()
     // Somebody may have switched it off by name, which outlives the file.
     launchctl(["enable", "$at/$LABEL"]) is .Some(_) && launchctl(["bootstrap", at, path]) is .Some(_)

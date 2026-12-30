@@ -65,7 +65,7 @@ check 'the recorder runs' ($t -match 'Recorder +running' -and $t -match 'setup e
 check 'it can be removed' ($t -match 'removing ended with 0')
 
 $t = inside low Limited
-show 'an ordinary window with typed answers' $t
+show 'an ordinary window with typed answers, over what the administrator left' $t
 check 'it has ordinary rights' ($t -match 'S-1-16-8192')
 check 'the answers start the recorder' ($t -match 'Marrow is recording')
 check 'the command works in the same window' ($t -match 'here: marrow ')
@@ -83,6 +83,14 @@ sign_in
 $t = inside later Limited
 show 'after signing in again' $t
 check 'the recorder runs again and the history is there' ($t -match 'Recorder +running' -and $t -match 'snapshots')
+
+$null = inside old Highest
+$t = inside stuck Limited
+show 'over a task that only an administrator may change' $t
+check 'it says how to go on and the old recorder still runs' ($t -match 'undo that first' -and $t -match 'Recorder +running')
+$t = inside free Highest
+show 'undone as administrator' $t
+check 'then it is gone' ($t -match 'Done\.' -and $t -match 'Recorder +not running')
 
 $who = New-Object System.Management.Automation.PSCredential('.\chef', $secret)
 Start-Process powershell.exe "-NoProfile -ExecutionPolicy Bypass -File $lab\desk-inside.ps1 other" -Credential $who -LoadUserProfile -WorkingDirectory $lab

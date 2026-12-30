@@ -73,7 +73,7 @@ The programs are not signed by Apple or Microsoft, because that costs money ever
 
 On Windows the background task starts Marrow through `conhost.exe --headless`, so that no window stays open. Some security software for companies reports that, because malware does it too.
 
-Windows starts that task only for the account that is signed in at the screen. If "Run as administrator" asks for the password of another account, everything would end up there, so the script refuses to install.
+Windows starts that task only for the account that is signed in at the screen. If "Run as administrator" asks for the password of another account, everything would end up there, so the script refuses to install. If setup says that the system did not accept the job, it was made with administrator rights by version 0.1.0-alpha.1. Undo it once in such a window with `marrow setup --mode manual --yes`, then install in an ordinary one.
 
 ## Removing it
 

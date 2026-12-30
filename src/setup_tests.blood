@@ -150,7 +150,9 @@ test "each system gets its own job" {
     assert a.contains("<array><string>/&#228; &#38; &#60;b&#62;/m</string><string>record</string></array>")
     assert a.contains("<key>XDG_CONFIG_HOME</key><string>/c</string>")
     assert !marrow.service.agent("/m", .None).contains("XDG_CONFIG_HOME")
-    let t = marrow.service.task("C:\\conhost.exe", "C:\\a & b\\m.exe", "PC\\me")
+    let t = marrow.service.task("C:\\conhost.exe", "C:\\a & b\\m.exe", marrow.service.Account { name: "PC\\me", sid: "S-1-5-21-7" })
+    assert t.contains("(A;;FA;;;S-1-5-21-7)</SecurityDescriptor>\n  </RegistrationInfo>")
+    assert !marrow.service.task("h", "m", marrow.service.Account { name: "u", sid: "" }).contains("SecurityDescriptor")
     assert t.contains("<Arguments>--headless \"C:\\a &#38; b\\m.exe\" record</Arguments>")
     assert t.contains("<UserId>PC\\me</UserId></LogonTrigger>")
 }

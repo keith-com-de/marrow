@@ -54,6 +54,8 @@ Newest last. A decision can be changed by a new entry that says why.
 
 **D25. The installer changes the `Path` on Windows, but no shell profile elsewhere.** (2026-12-30) It only showed the command at first, and the first testers did not find `marrow` afterwards. The `Path` of a user is one value with one meaning. On Linux and macOS there are many profiles, and the directory is often there already.
 
+**D26. A task on Windows says who may change it.** (2026-12-30) Made in a window with administrator rights, it could not be changed or removed in an ordinary one. So it names the system, administrators and its user. Nobody else gets rights through it.
+
 ## Provisional
 
 **P1. Plain segment files instead of SQLite.** Measured advantage in memory, binary size and build time. CPU and writes would be acceptable with either. Final after 24 hours of real recording. The fallback is SQLite with the same compressed blocks. [STORAGE.md](STORAGE.md)

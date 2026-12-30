@@ -112,6 +112,8 @@ priv fn setup_steps(f: SetupFlags) -> u8 needs { std.sys.Fs, std.sys.Clock, std.
         }
         want = w
         mode = m
+        // What a recorder has to say about itself depends on the answers.
+        found = marrow.setup.find(want)?
     }
     let unit = if mode == .Login { marrow.setup.own_unit()? } else { "" }
     let plan = marrow.setup.plan(found, move want, mode, move unit)?
