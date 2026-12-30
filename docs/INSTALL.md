@@ -12,13 +12,13 @@ Linux on x86-64 with glibc 2.34 or newer, and macOS 15 or newer on Apple silicon
 curl -fsSL https://github.com/keith-com-de/marrow/releases/download/v0.1.0-alpha.1/install.sh | sh
 ```
 
-Windows on x86-64, in PowerShell:
+Windows on x86-64, in an ordinary PowerShell window, **not** as administrator:
 
 ```powershell
 irm https://github.com/keith-com-de/marrow/releases/download/v0.1.0-alpha.1/install.ps1 | iex
 ```
 
-The script downloads one program, compares its SHA-256 and puts it into `~/.local/bin` or `%LOCALAPPDATA%\Programs\Marrow`. It needs no administrator rights and does not change your `PATH`, but says what to do if the directory is missing there. Then it runs `marrow setup`, which asks how much to keep and whether to record in the background. Nothing is recorded before you say yes.
+The script downloads one program, compares its SHA-256 and puts it into `~/.local/bin` or `%LOCALAPPDATA%\Programs\Marrow`. It needs no administrator rights. On Windows it adds that directory to your own `Path`. On Linux and macOS it changes no files of your shell, but says what to do if the directory is missing there. Then it runs `marrow setup`, which asks how much to keep and whether to record in the background. Nothing is recorded before you say yes.
 
 To update, run the line of the newer version. `marrow setup` then offers to restart the recorder with the new version.
 
@@ -73,6 +73,8 @@ The programs are not signed by Apple or Microsoft, because that costs money ever
 
 On Windows the background task starts Marrow through `conhost.exe --headless`, so that no window stays open. Some security software for companies reports that, because malware does it too.
 
+Windows starts that task only for the account that is signed in at the screen. If "Run as administrator" asks for the password of another account, everything would end up there, so the script refuses to install.
+
 ## Removing it
 
 First stop the recorder and remove its job:
@@ -89,4 +91,4 @@ Then delete the program and the settings, and the history if you no longer want 
 | Settings | `~/.config/marrow` | `%APPDATA%\marrow` |
 | History | `~/.local/state/marrow` | `%LOCALAPPDATA%\marrow` |
 
-If `marrow setup` was given another directory for the history, it is there. `marrow doctor` shows it.
+If `marrow setup` was given another directory for the history, it is there. `marrow doctor` shows it. On Windows the directory of the program is also in your `Path`, under "Edit environment variables for your account".

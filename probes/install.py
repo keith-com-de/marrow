@@ -4,7 +4,8 @@
     python3 probes/install.py MARROW
 
 The home directory is a temporary one and the questions of `marrow setup` are answered with q, so
-nothing on this machine changes. Runs on Linux, macOS and Windows.
+nothing on this machine changes, except on Windows, where the Path of the user gets one more
+directory. Runs on Linux, macOS and Windows.
 """
 import functools, http.server, os, pathlib, shutil, subprocess, sys, tempfile, threading, time
 
@@ -64,7 +65,13 @@ for shell in ["powershell", "pwsh"] if windows else ["sh"]:
     r = install(shell)
     check(f"{shell} installs", r.returncode == 0 and left() == [to.name] and version in r.stdout)
     check("without a terminal it says how to go on", "Nothing was started" in r.stdout and "setup" in r.stdout)
-    check("it says that the shell will not find it", str(to.parent) in r.stdout.split("Installed", 1)[1].split("\n", 1)[1])
+    if windows:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
+            path = winreg.QueryValueEx(key, "Path")[0].split(";")
+        check("the directory is in the Path once", path.count(str(to.parent)) == 1)
+    else:
+        check("it says that the shell will not find it", str(to.parent) in r.stdout.split("Installed", 1)[1].split("\n", 1)[1])
 
 runs = subprocess.Popen([to, "record", "--dir", str(home / "history")], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 time.sleep(2)

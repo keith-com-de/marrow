@@ -244,8 +244,11 @@ pub fn apply(p: Plan) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.
                 std.sys.Fs.write(path, std.bytes.of_str(text(p.want)))?
             },
             .Start | .Restart => {
-                if !marrow.service.install(p.unit, p.was)? || !recording_soon(p) {
-                    fail Refused { why: "the recorder did not start. ${marrow.service.hint(std.os.target())}", code: 1 }
+                if !marrow.service.install(p.unit, p.was)? {
+                    fail Refused { why: "the system did not accept the job that starts the recorder. ${marrow.service.hint(std.os.target())}", code: 1 }
+                }
+                if !recording_soon(p) {
+                    fail Refused { why: "the recorder did not start. ${marrow.service.reason(marrow.service.last_result())}${marrow.service.hint(std.os.target())}", code: 1 }
                 }
             },
             .Stop => if !marrow.service.remove(p.was)? { fail Refused { why: "the recorder did not stop. ${marrow.service.hint(std.os.target())}", code: 1 } },

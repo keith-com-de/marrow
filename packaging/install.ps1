@@ -19,6 +19,16 @@ function Install-Marrow {
     $cpu = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
     if ($cpu -ne 'AMD64') { throw "marrow: there is no program for Windows on $cpu, only for x86-64" }
 
+    # With somebody else's administrator account everything would end up there, and Windows would never
+    # start the recorder. The desktop of this session tells who is at the screen.
+    $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $session = (Get-Process -Id $PID).SessionId
+    $screen = Get-CimInstance Win32_Process -Filter "Name='explorer.exe' AND SessionId=$session" -ErrorAction SilentlyContinue |
+        ForEach-Object { (Invoke-CimMethod $_ -MethodName GetOwnerSid -ErrorAction SilentlyContinue).Sid } | Where-Object { $_ }
+    if ($screen -and $screen -notcontains $me) {
+        throw "marrow: this window belongs to the account $env:USERNAME, but somebody else is signed in at the screen. Open PowerShell without 'Run as administrator' and run the same line there. Nothing was installed"
+    }
+
     New-Item -ItemType Directory -Force $dir | Out-Null
     try {
         Invoke-WebRequest $url -OutFile $new -UseBasicParsing
@@ -35,10 +45,17 @@ function Install-Marrow {
     Remove-Item $old -ErrorAction SilentlyContinue
     Write-Host "Installed $version as $to"
 
-    if (($env:Path -split ';') -notcontains $dir) {
-        Write-Host "`nWindows does not look into $dir yet. To change that for new windows, run"
-        Write-Host "  [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ';$dir', 'User')"
+    # The Path of this user, read and written as it is, because it may contain names such as %USERPROFILE%.
+    $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+    $path = [string]$key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+    if (($path -split ';') -notcontains $dir) {
+        $key.SetValue('Path', (@($path.TrimEnd(';'), $dir) | Where-Object { $_ }) -join ';', 'ExpandString')
+        # Setting any variable this way tells the other programs. This one does not exist.
+        [Environment]::SetEnvironmentVariable('MARROW_NOTHING', $null, 'User')
+        Write-Host 'Added that directory to your Path, so marrow works in every new window'
     }
+    $key.Close()
+    if (($env:Path -split ';') -notcontains $dir) { $env:Path += ";$dir" }
     if (-not $env:MARROW_NO_SETUP -and -not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected) {
         Write-Host ''
         & $to setup

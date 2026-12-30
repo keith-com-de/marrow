@@ -126,6 +126,10 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then py="$RUNNER_TEMP/venv/Scripts/python.exe" program=marrow.exe; fi
           if [ "$RUNNER_OS" = Linux ]; then sudo loginctl enable-linger "$USER"; sleep 2; fi
           "$py" probes/service.py "$program"
+      - name: Install as an ordinary person at a screen
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.os == 'Windows' }}
+        shell: powershell
+        run: .\probes\desk.ps1 marrow.exe
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: program-${{ matrix.program }}

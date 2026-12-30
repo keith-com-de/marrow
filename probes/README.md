@@ -87,7 +87,11 @@ Measured on 2026-12-30 with the two timelines. The view with a single one, run a
 
 ## install.py
 
-`python3 install.py MARROW` serves a program and the filled installers from a web server on this machine and installs them into a temporary home directory: first time, update during a recording, damaged and missing download, script that breaks off. On Linux and macOS also the questions in a pseudo terminal. It changes nothing else, so it can run anywhere.
+`python3 install.py MARROW` serves a program and the filled installers from a web server on this machine and installs them into a temporary home directory: first time, update during a recording, damaged and missing download, script that breaks off. On Linux and macOS also the questions in a pseudo terminal. On Windows it also adds a directory to the `Path` of the user. It changes nothing else.
+
+## desk.ps1
+
+`$env:CI = 'true'; probes\desk.ps1 MARROW.EXE` makes an ordinary account on a throwaway Windows machine, signs it in at a screen through remote desktop and installs there with and without "Run as administrator", with typed answers and the virus scanner on. Then it signs out and in again, and tries the account of somebody else, which has to fail with a reason. The machines of GitHub run everything as the built-in administrator, for whom Windows makes exceptions, so the other tests cannot see such problems. A tester found the last one on 2026-12-30.
 
 ## screens.py
 

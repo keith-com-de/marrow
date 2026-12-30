@@ -105,6 +105,25 @@ pub fn lingers() -> bool needs { std.sys.Fs, std.sys.Env } {
     std.sys.Fs.exists("/var/lib/systemd/linger/$user") catch { std.sys.IoError { .. } => false }
 }
 
+/// What Windows says about the last run of the task, empty elsewhere.
+pub fn last_result() -> str needs { std.sys.Env, std.sys.Process } {
+    if !(std.os.target() is .Windows) { return "" }
+    let ask = "(Get-ScheduledTaskInfo -TaskPath '\\' -TaskName ('Marrow ' + $$env:USERDOMAIN + ' ' + $$env:USERNAME)).LastTaskResult"
+    (run([system32("WindowsPowerShell\\v1.0\\powershell.exe"), "-NoProfile", "-NonInteractive", "-Command", ask]) ?? "").trim()
+}
+
+/// The same in words, with a space at the end.
+pub fn reason(result: str) -> str {
+    match result {
+        "" => "",
+        // SCHED_S_TASK_HAS_NOT_RUN: the task waits for its user to sign in.
+        "267011" => "Windows made the task but does not run it. This happens if this window belongs to another account than the one at the screen, for example after \"Run as administrator\". Install Marrow again in an ordinary window. ",
+        // SCHED_S_TASK_RUNNING
+        "267009" => "Windows runs the task, but nothing was recorded within ten seconds. ",
+        _ => "Windows ran the task, and it ended with ${marrow.text.clean(result)}. ",
+    }
+}
+
 /// Where to look if the job does not do what it should.
 pub fn hint(on: std.os.Os) -> str {
     match on {

@@ -52,6 +52,8 @@ Newest last. A decision can be changed by a new entry that says why.
 
 **D24. The Windows task keeps `conhost.exe --headless`.** (2026-12-30) It keeps a window from opening. Microsoft does not document the switch, and public detection rules of Elastic, Splunk and Sigma look for it, which [INSTALL.md](INSTALL.md#checking-it-first) says too. A second program without a console can replace it later. This settles O9 for now.
 
+**D25. The installer changes the `Path` on Windows, but no shell profile elsewhere.** (2026-12-30) It only showed the command at first, and the first testers did not find `marrow` afterwards. The `Path` of a user is one value with one meaning. On Linux and macOS there are many profiles, and the directory is often there already.
+
 ## Provisional
 
 **P1. Plain segment files instead of SQLite.** Measured advantage in memory, binary size and build time. CPU and writes would be acceptable with either. Final after 24 hours of real recording. The fallback is SQLite with the same compressed blocks. [STORAGE.md](STORAGE.md)

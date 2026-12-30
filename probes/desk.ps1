@@ -1,0 +1,96 @@
+# Installs Marrow the way a person at an ordinary Windows computer does. Only for throwaway machines:
+# it makes accounts, allows remote desktop and signs one of the accounts in at a screen.
+#
+#     $env:CI = 'true'; probes\desk.ps1 MARROW.EXE
+#
+# The machines of continuous integration run everything as the built-in administrator, for whom
+# Windows makes exceptions. Here an ordinary account installs, with and without "Run as
+# administrator", types the answers, signs out and in again. Somebody else's account has to fail.
+param($marrow, $python = 'python')
+$ErrorActionPreference = 'Stop'
+if ($env:CI -ne 'true') { throw 'this makes accounts on this machine, see the first lines' }
+$lab = 'C:\marrow-desk'
+$script:bad = 0
+
+function check($what, $ok) {
+    if ($ok) { "ok   $what" } else { $script:bad++; "BAD  $what" }
+}
+# Runs a part of desk-inside.ps1 in the session of the person and returns what it said.
+function inside($part, $level) {
+    $a = New-ScheduledTaskAction -Execute powershell.exe -Argument "-NoProfile -ExecutionPolicy Bypass -File $lab\desk-inside.ps1 $part"
+    $p = New-ScheduledTaskPrincipal -UserId "$env:COMPUTERNAME\daniel" -LogonType Interactive -RunLevel $level
+    Register-ScheduledTask "desk $part" -Action $a -Principal $p | Out-Null
+    Start-ScheduledTask "desk $part"
+    said $part
+}
+function said($part) {
+    for ($i = 0; $i -lt 120 -and -not (Test-Path "$lab\$part.done"); $i++) { Start-Sleep 1 }
+    if (Test-Path "$lab\$part.txt") { Get-Content "$lab\$part.txt" -Raw -Encoding utf8 } else { 'nothing came back' }
+}
+function show($part, $text) { "`n######## $part"; ($text -split "`r?`n" | Where-Object { $_.Trim() } | ForEach-Object { "   | $_" }) }
+function sign_in {
+    Start-Process mstsc '/v:127.0.0.2 /w:1024 /h:700'
+    for ($i = 0; $i -lt 60 -and -not (Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" | Where-Object { (Invoke-CimMethod $_ -MethodName GetOwner).User -eq 'daniel' }); $i++) { Start-Sleep 1 }
+    Start-Sleep 5
+}
+
+New-Item -ItemType Directory -Force "$lab\files" | Out-Null
+icacls $lab /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null
+Copy-Item "$PSScriptRoot\desk-inside.ps1", "$PSScriptRoot\desk-type.py" $lab
+foreach ($n in 'marrow-linux-x64', 'marrow-macos-arm64', 'marrow-windows-x64.exe') { Copy-Item $marrow "$lab\files\$n" }
+& $python "$PSScriptRoot\..\packaging\release.py" "$lab\files" test http://127.0.0.1:8123
+& $python -m venv "$lab\venv"
+& "$lab\venv\Scripts\python.exe" -m pip -q install pywinpty==3.1.2
+$server = Start-Process $python "-m http.server 8123 --bind 127.0.0.1 --directory $lab\files" -PassThru -WindowStyle Hidden
+
+try { Set-MpPreference -DisableRealtimeMonitoring $false } catch { }
+$word = 'Pr0be-' + [guid]::NewGuid().ToString().Substring(0, 12)
+$secret = ConvertTo-SecureString $word -AsPlainText -Force
+foreach ($n in 'daniel', 'chef') {
+    New-LocalUser $n -Password $secret | Out-Null
+    Add-LocalGroupMember -SID S-1-5-32-544 -Member $n
+}
+Set-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server' fDenyTSConnections 0
+$client = 'HKCU:\Software\Microsoft\Terminal Server Client'
+New-Item $client -Force | Out-Null
+Set-ItemProperty $client AuthenticationLevelOverride 0
+cmdkey /generic:TERMSRV/127.0.0.2 /user:daniel /pass:$word | Out-Null
+sign_in
+"virus scanner: $((Get-MpComputerStatus).RealTimeProtectionEnabled)"
+
+$t = inside high Highest
+show 'Run as administrator, the same account' $t
+check 'it really has more rights' ($t -match 'S-1-16-12288')
+check 'the recorder runs' ($t -match 'Recorder +running' -and $t -match 'setup ended with 0')
+check 'it can be removed' ($t -match 'removing ended with 0')
+
+$t = inside low Limited
+show 'an ordinary window with typed answers' $t
+check 'it has ordinary rights' ($t -match 'S-1-16-8192')
+check 'the answers start the recorder' ($t -match 'Marrow is recording')
+check 'the command works in the same window' ($t -match 'here: marrow ')
+
+$t = inside again Limited
+show 'a new window' $t
+check 'the command is found and the recorder runs' ($t -match 'Recorder +running')
+
+$session = (Get-Process explorer -IncludeUserName | Where-Object { $_.UserName -like '*\daniel' }).SessionId
+logoff $session
+Start-Sleep 8
+check 'the recorder ends at sign-out' (-not (Get-Process marrow -ErrorAction SilentlyContinue))
+Get-Process mstsc -ErrorAction SilentlyContinue | Stop-Process
+sign_in
+$t = inside later Limited
+show 'after signing in again' $t
+check 'the recorder runs again and the history is there' ($t -match 'Recorder +running' -and $t -match 'snapshots')
+
+$who = New-Object System.Management.Automation.PSCredential('.\chef', $secret)
+Start-Process powershell.exe "-NoProfile -ExecutionPolicy Bypass -File $lab\desk-inside.ps1 other" -Credential $who -LoadUserProfile -WorkingDirectory $lab
+$t = said other
+show 'the account of somebody else' $t
+check 'the installer refuses and says why' ($t -match 'somebody else is signed in' -and $t -match 'installed: False')
+check 'setup says why the recorder does not start' ($t -match 'belongs to another account')
+
+Stop-Process $server
+if ($script:bad) { "$script:bad differences"; exit 1 }
+'an ordinary user can install Marrow'

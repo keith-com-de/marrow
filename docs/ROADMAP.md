@@ -14,7 +14,7 @@ As of 2026-12-30. **No milestone is done.** There is a test version, 0.1.0-alpha
 | Terminal view | live and past on one screen, a far and a near timeline, details of a program in wide windows, day and month overview, one program over time, sorting, filter, mouse, narrow and ASCII layouts | process tree, trial with new users, a week of real data |
 | Window | [prototype](../desktop/README.md) with graphs, spikes and process table | everything else, on purpose |
 | macOS and Windows | recording, answers, terminal view and background job. Continuous integration compares the numbers with `psutil` and installs, changes and removes the job | long runs, somebody using it, a restart after a crash on Windows, which can take ten minutes and is not tested |
-| Installer, releases | scripts of one line, [a page](INSTALL.md) for people and coding agents, and a workflow that drafts a release from a tag. Continuous integration installs from a local web server on all three systems | trials on ordinary computers, above all Windows and macOS |
+| Installer, releases | scripts of one line, [a page](INSTALL.md) for people and coding agents, and a workflow that drafts a release from a tag. Continuous integration installs from a local web server on all three systems, on Windows also as an ordinary account at a screen | trials on ordinary computers, above all Windows and macOS |
 | Long memory, fetch, GPU, temperatures, container names | | not started |
 
 The six tests of [MVP.md](MVP.md#it-works-when):

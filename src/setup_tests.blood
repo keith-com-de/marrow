@@ -154,3 +154,9 @@ test "each system gets its own job" {
     assert t.contains("<Arguments>--headless \"C:\\a &#38; b\\m.exe\" record</Arguments>")
     assert t.contains("<UserId>PC\\me</UserId></LogonTrigger>")
 }
+
+test "a recorder that does not start has a reason" {
+    assert marrow.service.reason("") == ""
+    assert marrow.service.reason("267011").contains("another account")
+    assert marrow.service.reason("2147942402").contains("ended with 2147942402")
+}
