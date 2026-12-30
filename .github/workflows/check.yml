@@ -29,6 +29,8 @@ jobs:
       - run: blood lint
       - run: blood test
       - run: blood build
+      - name: Check the window prototype
+        run: desktop/build.sh check
       - name: Record this machine for a few seconds
         run: |
           timeout --preserve-status -s TERM 5 ./marrow record --interval 1 --dir "$RUNNER_TEMP/history"

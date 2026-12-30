@@ -2,3 +2,5 @@
 /.blood/
 /.projectatlas/
 *.local.md
+/desktop/src/shared/
+/desktop/marrow-window

@@ -1,0 +1,140 @@
+/// Opens the window, reads the history and follows the machine.
+namespace marrow.desktop
+
+const WIDTH: f32 = 1280.0
+const HEIGHT: f32 = 820.0
+const LIVE_NS: u64 = 2_000_000_000
+
+priv struct Source {
+    priv raw: str,
+    priv live: marrow.collect.Collector,
+    priv last: marrow.model.Snapshot,
+    priv shown: Option<i64>,
+    priv noted: Option<i64>,
+}
+
+priv fn wall() -> i64 needs { std.sys.Clock } { std.sys.Clock.wall().ns / 1_000_000 }
+
+priv fn Source.sample(mut s: Source, mut a: App) needs { std.sys.Fs, std.sys.Clock } {
+    let now = s.live.snapshot() catch { std.sys.IoError { .. } => return }
+    let f = marrow.model.frame_between(s.last, now, s.live.names)
+    s.last = now
+    a.now_ms = f.point.wall_ms
+    if f.point.span_ms == 0 { return }
+    a.points.push(f.point)
+    a.spikes = marrow.timeline.spikes(a.points)
+    if a.is_live() {
+        s.shown = .None
+        a.frame = .Some(f)
+        a.names = s.live.names.clone()
+        a.arrange()
+    }
+}
+
+/// Reads what the window needs and does not have. Returns true if something is new.
+priv fn Source.fill(mut s: Source, mut a: App) -> bool needs { std.sys.Fs, std.sys.Clock } {
+    // Back to the present: the processes of the past must not stay on the screen.
+    if a.is_live() && s.shown is .Some(_) {
+        s.shown = .None
+        s.sample(mut a)
+        return true
+    }
+    if a.cursor is .Some(t) && s.shown != .Some(t) {
+        s.shown = .Some(t)
+        match marrow.timeline.frame_at(s.raw, t) ?? .None {
+            .Some(m) => { a.frame = .Some(m.frame.clone()); a.names = m.names.clone() },
+            .None => { a.frame = .None },
+        }
+        a.arrange()
+        return true
+    }
+    let at = if a.is_live() { a.now_ms / 60_000 * 60_000 } else { a.moment() }
+    if s.noted != .Some(at) {
+        s.noted = .Some(at)
+        s.explain(mut a, at)
+        return true
+    }
+    for i in 0..std.num.min(a.spikes.len(), 40) {
+        let k = a.spikes[a.spikes.len() - 1 - i]
+        if a.causes.get_view(k.from_ms) is .Some(_) { continue }
+        a.causes.insert(k.from_ms, s.cause_of(k))
+        return true
+    }
+    false
+}
+
+priv fn Source.explain(s: Source, mut a: App, at: i64) needs { std.sys.Fs } {
+    let (from, to, kind): (i64, i64, marrow.timeline.Kind) = match a.spike_at(at) { .Some(k) => (k.from_ms, k.to_ms, k.kind), .None => (at - 60_000, at, .Cpu) }
+    a.notes_title = if to - from <= 60_000 { "the minute before, against the ten minutes earlier" } else { "${a.when(from, "%H:%M")} to ${a.clock(to, "%H:%M")}, against the ten minutes before" }
+    a.notes = []
+    let c = marrow.timeline.cause(s.raw, from, to) catch { std.sys.IoError { .. } => return }
+    for x in marrow.timeline.culprits(c, kind, 3) {
+        a.notes.push(Note { title: marrow.show.title(x, c.names), figures: marrow.show.figures(x), group: if x.now.is_group || x.now.group == 0 { "" } else { marrow.text.group(c.names.list[x.now.group.to_u64()]) } })
+    }
+}
+
+priv fn Source.cause_of(s: Source, k: marrow.timeline.Spike) -> str needs { std.sys.Fs } {
+    let c = marrow.timeline.cause(s.raw, k.from_ms, k.to_ms) catch { std.sys.IoError { .. } => return "cannot be read" }
+    for x in marrow.timeline.culprits(c, k.kind, 1) { return "${marrow.show.title(x, c.names)}   ${marrow.show.figures(x)}" }
+    if c.unexplained - c.unexplained_before >= 200 { return "programs that ran only briefly" }
+    "no program stands out"
+}
+
+priv fn window(dir: str, back_ms: Option<i64>) -> u8 needs { ui.WindowHost, std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdio } {
+    let a = App.new()
+    a.now_ms = wall()
+    a.zone_ms = (std.sys.Clock.zone_offset(std.sys.Clock.wall()) ?? 0) * 1000
+    a.host = std.sys.Env.var("MARROW_HOST") ?? (std.text.from_utf8_slice((std.sys.Fs.read("/proc/sys/kernel/hostname") ?? []).view_of()) ?? "").trim()
+    let s = Source { raw: "$dir/raw", live: marrow.collect.Collector.new(), last: marrow.model.Snapshot {}, shown: .None, noted: .None }
+    a.points = marrow.timeline.points(s.raw, 0, std.i64.MAX) ?? []
+    a.spikes = marrow.timeline.spikes(a.points)
+    s.sample(mut a)
+    if back_ms is .Some(ms) { a.span_ms = 32_400_000; a.go(a.now_ms - ms) }
+
+    let sh = ui.Window.open(WIDTH, HEIGHT, "Marrow", ui.tokens.Theme.Dark, ui.SurfaceMode.Standard {})
+    if !sh.is_open() {
+        std.sys.Stdio.eprintln("marrow: no window could be opened, is there a display and a Vulkan driver?")
+        return 2
+    }
+    // Before the first picture everything is read, so that it is complete.
+    while s.fill(mut a) {}
+    let w = ui.Scene.open<Msg>(1024, WIDTH, HEIGHT)
+    let ev: buf<ui.engine.HostEvent> = std.buf.filled<ui.engine.HostEvent>(16, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
+    // Only used for finding the place of a click in a text field, of which there is none.
+    let text = ui.OutlineText {}
+    let next = std.perf.now_ns() + LIVE_NS / 4
+    let open = true
+    while open {
+        let kind = w.step_host_with(a, mut sh, draw)
+        if !(kind is ui.engine.FrameKind.Idle) { let _ = sh.present(mut w, kind, w.wants_frame()) }
+        open = {
+            let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut ev, 0, 16)
+            sh.poll_inputs_with(50, mut into, mut w, mut a, text, draw) { mut a, move m, move c =>
+                if !a.apply(m) { c.quit() }
+                move c
+            }
+        }
+        if s.fill(mut a) { w.invalidate() }
+        if std.perf.now_ns() >= next {
+            s.sample(mut a)
+            w.invalidate()
+            next = std.perf.now_ns() + LIVE_NS
+        }
+    }
+    sh.close()
+    0
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdio } {
+    provide { ui.WindowHost } {
+        let args = std.os.args()
+        let dir = "${std.sys.state_dir() ?? "."}/marrow"
+        let back: Option<i64> = .None
+        for i in 0..args.len() {
+            if args[i] == "--dir" && i + 1 < args.len() { dir = args[i + 1].clone() }
+            // Minutes to look back at the start.
+            if args[i] == "--back" && i + 1 < args.len() { back = .Some((std.num.parse_i64(args[i + 1]) ?? 0) * 60_000) }
+        }
+        window(dir, back)
+    }
+}

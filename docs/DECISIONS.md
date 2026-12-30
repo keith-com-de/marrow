@@ -36,6 +36,8 @@ Newest last. A decision can be changed by a new entry that says why.
 
 **D16. The terminal view was built before the end of 0.1.** (2026-12-30) While the first 24-hour recording runs, there was time for it. The order of the remaining tests does not change: 0.1 is done when they pass.
 
+**D17. A window prototype lives in `desktop/`, as its own package.** (2026-12-30) It tests the framework early and is not a release target, D8 still holds. Blood packages may not link to files outside of themselves, so its build script copies the shared modules. If it stays, the modules become a package of their own.
+
 ## Provisional
 
 **P1. Plain segment files instead of SQLite.** Measured advantage in memory, binary size and build time. CPU and writes would be acceptable with either. Final after 24 hours of real recording. The fallback is SQLite with the same compressed blocks. [STORAGE.md](STORAGE.md)

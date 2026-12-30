@@ -38,7 +38,7 @@ Containers move forward as well. Their figures come from control groups, which a
 - The JSON output and the command line do not break.
 - Blood has a stability promise, or we have carried at least three compiler upgrades without trouble and decide knowingly.
 
-The desktop application comes after 1.0, because Blood's window framework needs time and because it adds nothing to the question of whether history is useful.
+The desktop application comes after 1.0, because Blood's window framework needs time and because it adds nothing to the question of whether history is useful. A [prototype](../desktop/README.md) exists to test the framework.
 
 ## First steps
 

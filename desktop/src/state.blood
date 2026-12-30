@@ -1,0 +1,158 @@
+/// What the window shows and what every input does to it. Nothing here reads files or clocks.
+namespace marrow.desktop
+
+@derive(Copy)
+pub enum Msg {
+    /// The pointer went down or was dragged over the graphs: a moment, in thousandths of the width.
+    At(i64),
+    /// The pointer moves over the graphs. Below zero it has left.
+    Hover(i64),
+    /// Wheel over the graphs: how much closer, in thousandths, and around which place.
+    Zoom(i64, i64),
+    Pan(i64),
+    Step(i64),
+    Spike(bool),
+    /// Opens a spike of the list.
+    Open(i64),
+    Live,
+    Sort(marrow.show.Sort),
+    Quit,
+}
+
+pub struct Note { pub title: str, pub figures: str, pub group: str = "" }
+
+const SPAN_MIN: i64 = 120_000
+const SPAN_MAX: i64 = 2_592_000_000
+
+pub struct App {
+    pub host: str = "",
+    pub now_ms: i64 = 0,
+    pub zone_ms: i64 = 0,
+    pub points: Vec<marrow.model.Point> = [],
+    pub spikes: Vec<marrow.timeline.Spike> = [],
+    /// `None` follows the present.
+    pub cursor: Option<i64> = .None,
+    pub edge_ms: i64 = 0,
+    pub span_ms: i64 = 10_800_000,
+    /// Place of the pointer over the graphs in thousandths of their width, below zero if it is elsewhere.
+    pub hover: i64 = -1,
+    pub sort: marrow.show.Sort = .Cpu,
+    pub frame: Option<marrow.model.Frame> = .None,
+    pub names: marrow.model.Names,
+    pub order: Vec<u64> = [],
+    pub notes: Vec<Note> = [],
+    pub notes_title: str = "",
+    pub causes: Map<i64, str>,
+}
+
+pub fn App.new() -> App { App { names: marrow.model.Names.new(), causes: Map.new() } }
+
+pub fn App.is_live(a: App) -> bool { a.cursor is .None }
+pub fn App.moment(a: App) -> i64 { if a.cursor is .Some(t) { t } else { a.now_ms } }
+pub fn App.end(a: App) -> i64 { if a.cursor is .None { a.now_ms } else { a.edge_ms } }
+pub fn App.start(a: App) -> i64 { a.end() - a.span_ms }
+/// The moment at a place on the graphs.
+pub fn App.time_at(a: App, place: i64) -> i64 { a.start() + a.span_ms * place / 1000 }
+
+/// The last point at or before `ms`.
+pub fn App.point_before(a: App, ms: i64) -> Option<u64> {
+    let low: u64 = 0
+    let high = a.points.len()
+    while low < high {
+        let mid = (low + high) / 2
+        if a.points[mid].wall_ms <= ms { low = mid + 1 } else { high = mid }
+    }
+    if low == 0 { .None } else { .Some(low - 1) }
+}
+
+pub fn App.spike_at(a: App, ms: i64) -> Option<marrow.timeline.Spike> {
+    for s in a.spikes { if s.from_ms < ms && ms <= s.to_ms { return .Some(s) } }
+    .None
+}
+
+pub fn App.arrange(mut a: App) {
+    let order: Vec<u64> = []
+    if a.frame is .Some(f) {
+        for i in 0..f.processes.len() { order.push(i) }
+        let list: view Vec<marrow.model.Usage> = f.processes
+        let names: view Vec<str> = a.names.list
+        let by = a.sort
+        order.sort_by { x, y => marrow.show.compare(list[x], list[y], by, names) }
+    }
+    a.order = order
+}
+
+pub fn App.go(mut a: App, ms: i64) {
+    let i = a.point_before(ms) ?? { if a.points.len() == 0 { return }; 0 }
+    let to = a.points[i].wall_ms
+    if a.cursor is .None { a.edge_ms = a.now_ms }
+    a.cursor = .Some(to)
+    if to > a.edge_ms { a.edge_ms = std.num.min(to + a.span_ms / 10, a.now_ms) }
+    if to < a.edge_ms - a.span_ms { a.edge_ms = std.num.min(to + a.span_ms / 2, a.now_ms) }
+}
+
+priv fn App.zoom(mut a: App, closer: i64, place: i64) {
+    let fixed = a.time_at(place)
+    let span = std.num.min(std.num.max(a.span_ms * 1000 / std.num.max(1000 + closer, 100), SPAN_MIN), SPAN_MAX)
+    // The moment under the pointer stays under the pointer. Live, the present stays at the edge.
+    a.edge_ms = std.num.min(fixed + span * (1000 - place) / 1000, a.now_ms)
+    a.span_ms = span
+}
+
+priv fn App.jump(mut a: App, forward: bool) {
+    let from = a.moment()
+    let to: Option<i64> = .None
+    for s in a.spikes {
+        let at = (s.from_ms + s.to_ms) / 2
+        if forward { if at > from + 5_000 && to is .None { to = .Some(at) } }
+        else if s.to_ms < from { to = .Some(at) }
+    }
+    if to is .Some(t) { a.go(t) } else if forward { a.cursor = .None }
+}
+
+/// Returns false when the window should close.
+pub fn App.apply(mut a: App, m: Msg) -> bool {
+    // After a jump the figures belong to the new moment and no longer to the resting pointer.
+    if m is .Step(_) || m is .Spike(_) || m is .Open(_) || m is .Live { a.hover = -1 }
+    match m {
+        .At(place) => a.go(a.time_at(place)),
+        .Hover(place) => { a.hover = place },
+        .Zoom(closer, place) => a.zoom(closer, place),
+        .Pan(part) => {
+            if a.cursor is .None { a.go(a.now_ms) }
+            a.edge_ms = std.num.min(a.edge_ms + a.span_ms * part / 1000, a.now_ms)
+        },
+        .Step(n) => {
+            let from = a.moment()
+            let to = from + a.span_ms * n / 200
+            let i = a.point_before(from) ?? return true
+            if n > 0 {
+                if i + 1 >= a.points.len() { a.cursor = .None } else { a.go(std.num.max(to, a.points[i + 1].wall_ms)) }
+            } else if i > 0 { a.go(std.num.min(to, a.points[i - 1].wall_ms)) }
+        },
+        .Spike(forward) => a.jump(forward),
+        .Open(t) => a.go(t),
+        .Live => { a.cursor = .None },
+        .Sort(by) => { a.sort = by; a.arrange() },
+        .Quit => return false,
+    }
+    true
+}
+
+/// The highest value in each of `n` equal parts of the visible time, -1 where nothing was recorded.
+pub fn App.columns(a: App, n: u64, pick: (marrow.model.Point) -> i64) -> Vec<i64> {
+    let out: Vec<i64> = Vec.filled(n, -1)
+    let start = a.start()
+    let i = a.point_before(start) ?? 0
+    while i < a.points.len() {
+        let p = a.points[i]
+        i += 1
+        if p.wall_ms - p.span_ms >= a.end() { break }
+        if p.wall_ms <= start || p.span_ms <= 0 { continue }
+        let v = pick(p)
+        let from = std.num.max(p.wall_ms - p.span_ms - start, 0) * n.to_i64() / a.span_ms
+        let to = (std.num.min(p.wall_ms - start, a.span_ms) * n.to_i64() - 1) / a.span_ms
+        for k in from..=to { if k >= 0 && k.to_u64() < n { out[k.to_u64()] = std.num.max(out[k.to_u64()], v) } }
+    }
+    out
+}

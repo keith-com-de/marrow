@@ -1,0 +1,340 @@
+/// The picture. Bone is structure and text, red is load, as in the terminal.
+namespace marrow.desktop
+
+const GROUND: u32 = 0x141011
+const PANEL: u32 = 0x1b1617
+const LINE: u32 = 0x2c2526
+const BONE: u32 = 0xf0efef
+const TEXT: u32 = 0xcac8c6
+const MUTED: u32 = 0xa9a6a5
+const FAINT: u32 = 0x878483
+const GLOW: u32 = 0xff5442
+
+const RAMP: [u32; 5] = [0x5e4b4b, 0x8c1a22, 0xc4182a, 0xee3530, 0xff7a5a]
+const CALM: [u32; 5] = [0x4d4746, 0x6b6564, 0x8a8483, 0xa9a6a5, 0xff5442]
+
+const PAD: f32 = 24.0
+const SIDE: f32 = 64.0
+/// Points of the window for one column of a graph.
+const COLUMN: f32 = 2.0
+
+priv fn rgb(c: u32) -> ui.Color { ui.Color.from_rgb(c, 1.0) }
+
+/// The colour for a load in thousandths.
+priv fn heat(load: i64, calm: bool) -> ui.Color {
+    let v = std.num.min(std.num.max(load, 0), 999)
+    let i = (v / 250).to_u64()
+    let r = if calm { CALM } else { RAMP }
+    ui.Color.mix_srgb(rgb(r[i]), rgb(r[i + 1]), (v % 250).to_f32() / 250.0)
+}
+
+@derive(Copy)
+priv struct Styles {
+    title: ui.StyleId, big: ui.StyleId, big_hot: ui.StyleId, text: ui.StyleId, strong: ui.StyleId, muted: ui.StyleId, faint: ui.StyleId,
+    hot: ui.StyleId, number: ui.StyleId, number_faint: ui.StyleId, number_strong: ui.StyleId, number_hot: ui.StyleId, head: ui.StyleId, head_on: ui.StyleId,
+}
+
+priv fn ink(mut v: ui.View<Msg>, c: u32, size: f32, face: u8, right: bool) -> ui.StyleId {
+    v.style(ui.Style { color: .Some(rgb(c)), font: ui.Font { size_pt: size, face, explicit_face: true, align: if right { .Right } else { .Left } } })
+}
+
+priv fn styles(mut v: ui.View<Msg>) -> Styles {
+    Styles {
+        title: ink(mut v, BONE, 17.0, ui.FACE_SEMIBOLD, false),
+        big: ink(mut v, BONE, 17.0, ui.FACE_SEMIBOLD, true), big_hot: ink(mut v, GLOW, 17.0, ui.FACE_SEMIBOLD, true),
+        text: ink(mut v, TEXT, 13.0, ui.FACE_REGULAR, false), strong: ink(mut v, BONE, 13.0, ui.FACE_SEMIBOLD, false),
+        muted: ink(mut v, MUTED, 13.0, ui.FACE_REGULAR, false), faint: ink(mut v, FAINT, 12.0, ui.FACE_REGULAR, false),
+        hot: ink(mut v, GLOW, 13.0, ui.FACE_SEMIBOLD, false),
+        number: ink(mut v, TEXT, 12.5, ui.FACE_TABULAR_MONO, true), number_faint: ink(mut v, FAINT, 12.5, ui.FACE_TABULAR_MONO, true),
+        number_strong: ink(mut v, BONE, 12.5, ui.FACE_TABULAR_MONO, true), number_hot: ink(mut v, GLOW, 12.5, ui.FACE_TABULAR_MONO, true),
+        head: ink(mut v, FAINT, 12.0, ui.FACE_REGULAR, true), head_on: ink(mut v, BONE, 12.0, ui.FACE_SEMIBOLD, true),
+    }
+}
+
+pub fn App.clock(a: App, ms: i64, format: str) -> str {
+    std.time.format_civil(std.time.utc(std.time.Timestamp { ns: (ms + a.zone_ms) * 1_000_000 }), format)
+}
+
+pub fn App.when(a: App, ms: i64, format: str) -> str {
+    let day: i64 = 86_400_000
+    if (ms + a.zone_ms) / day == (a.now_ms + a.zone_ms) / day { a.clock(ms, format) } else { a.clock(ms, "%a %d %b $format") }
+}
+
+pub fn draw(a: App, mut v: ui.View<Msg>) {
+    let w = v.width()
+    let h = v.height()
+    let s = styles(mut v)
+    let root = v.style(ui.Style { bg: .Some(rgb(GROUND)), pad: ui.Insets.xy(PAD, 18.0) })
+    v.key(ui.KeyIn.Left, ui.Mods {}, .Step(-1))
+    v.key(ui.KeyIn.Right, ui.Mods {}, .Step(1))
+    v.key(ui.KeyIn.Left, ui.Mods { shift: true }, .Step(-10))
+    v.key(ui.KeyIn.Right, ui.Mods { shift: true }, .Step(10))
+    v.key(ui.KeyIn.Char { ch: 0x5b }, ui.Mods {}, .Spike(false))
+    v.key(ui.KeyIn.Char { ch: 0x5d }, ui.Mods {}, .Spike(true))
+    v.key(ui.KeyIn.Char { ch: 0x2b }, ui.Mods {}, .Zoom(400, 1000))
+    v.key(ui.KeyIn.Char { ch: 0x2d }, ui.Mods {}, .Zoom(-300, 1000))
+    v.key(ui.KeyIn.Space, ui.Mods {}, .Live)
+    v.key(ui.KeyIn.Escape, ui.Mods {}, .Live)
+    v.key(ui.KeyIn.Char { ch: 0x71 }, ui.Mods { cmd: true }, .Quit)
+    v.col("root", ui.Box { h: .Fill, gap: 14.0, style: root }) { mut v =>
+        draw_head(a, s, mut v)
+        draw_graphs(a, s, w - PAD * 2.0, if h > 900.0 { 190.0 } else { h * 0.2 }, mut v)
+        v.row("below", ui.Box { h: .Fill, gap: 20.0 }) { mut v =>
+            v.col("left", ui.Box { h: .Fill, gap: 12.0 }) { mut v =>
+                draw_notes(a, s, mut v)
+                draw_table(a, s, mut v)
+            }
+            if w > 900.0 { draw_spikes(a, s, mut v) }
+        }
+    }
+}
+
+priv fn draw_head(a: App, s: Styles, mut v: ui.View<Msg>) {
+    v.row("head", ui.Box { align: .Center, gap: 12.0, h: .Fixed { pt: 26.0 } }) { mut v =>
+        v.text("name", "marrow", s.title)
+        v.text("host", a.host, s.muted)
+        v.space()
+        v.text("time", a.when(a.moment(), "%H:%M:%S"), s.title)
+        if a.is_live() {
+            v.rect("dot", ui.Box { w: .Fixed { pt: 8.0 }, h: .Fixed { pt: 8.0 }, style: v.style(ui.Style { bg: .Some(rgb(BONE)), radius: 4.0 }) })
+            v.text("live", "live", s.muted)
+        } else {
+            v.text("ago", "${marrow.text.span(a.now_ms - a.moment())} ago", s.hot)
+            let quiet = v.style(ui.Style { pad: ui.Insets.xy(10.0, 4.0), radius: 6.0, bg: .Some(rgb(LINE)), hover_bg: .Some(rgb(0x3d3435)) })
+            v.row("back", ui.Box { w: .Hug, style: quiet }) { mut v => v.on_click(.Live); v.text("t", "Back to live", s.text) }
+        }
+    }
+}
+
+// ── graphs ──────────────────────────────────────────────────────────────────────────────────
+
+/// Two triangles for a column whose upper edge runs from `y0` to `y1`.
+priv fn push_column(mut out: Vec<ui.engine.TriInst>, x0: f32, x1: f32, y0: f32, y1: f32, foot: f32, top0: ui.Color, top1: ui.Color, low: ui.Color) {
+    out.push(ui.engine.tri_inst(x0, y0, x1, y1, x0, foot, top0, top1, low, 1.0, ui.engine.NO_CLIP, 0))
+    out.push(ui.engine.tri_inst(x1, y1, x1, foot, x0, foot, top1, low, low, 1.0, ui.engine.NO_CLIP, 0))
+}
+
+/// An area below a line, glowing where the load is high.
+priv fn area(values: Vec<i64>, full: i64, height: f32, calm: bool, cool: bool) -> Vec<ui.engine.TriInst> {
+    let out: Vec<ui.engine.TriInst> = []
+    let y: Vec<f32> = Vec.with_capacity(values.len())
+    for x in values { y.push(height - 1.5 - (std.num.min(std.num.max(x, 0), full) * 1000 / std.num.max(full, 1)).to_f32() / 1000.0 * (height - 3.0)) }
+    for i in 0..values.len() {
+        if values[i] < 0 { continue }
+        let next = if i + 1 < values.len() && values[i + 1] >= 0 { i + 1 } else { i }
+        let cap: i64 = if cool { 700 } else { 1000 }
+        let a = heat(std.num.min(values[i] * 1000 / std.num.max(full, 1), cap), calm)
+        let b = heat(std.num.min(values[next] * 1000 / std.num.max(full, 1), cap), calm)
+        let x0 = i.to_f32() * COLUMN
+        let x1 = x0 + COLUMN
+        push_column(mut out, x0, x1, y[i], y[next], height, a.with_alpha(0.62), b.with_alpha(0.62), a.with_alpha(0.10))
+        // The line on top. It is as thick in a steep place as in a flat one, or it would vanish there.
+        let t: f32 = 1.5
+        out.push(ui.engine.tri_inst(x0, y[i] - t, x1, y[next] - t, x0, y[i] + t * 0.3, a, b, a, 1.0, ui.engine.NO_CLIP, 0))
+        out.push(ui.engine.tri_inst(x1, y[next] - t, x1, y[next] + t * 0.3, x0, y[i] + t * 0.3, b, b, a, 1.0, ui.engine.NO_CLIP, 0))
+    }
+    out
+}
+
+priv fn highest(values: Vec<i64>) -> i64 {
+    let top: i64 = -1
+    for x in values { top = std.num.max(top, x) }
+    top
+}
+
+priv fn put_line(mut v: ui.View<Msg>, key: str, x: f32, height: f32, width: f32, c: ui.Color) {
+    let place = v.style(ui.Style { pad: ui.Insets { left: x, top: 0.0, right: 0.0, bottom: 0.0 } })
+    v.row(key, ui.Box { style: place, h: .Fixed { pt: height } }) { mut v =>
+        v.rect("l", ui.Box { w: .Fixed { pt: width }, h: .Fill, style: v.style(ui.Style { bg: .Some(c) }) })
+    }
+}
+
+priv fn draw_graphs(a: App, s: Styles, w: f32, big: f32, mut v: ui.View<Msg>) {
+    let wide = w - SIDE * 2.0
+    let n = (wide / COLUMN).to_u64()
+    let here: f32 = if a.cursor is .Some(t) { (t - a.start()).to_f32() / a.span_ms.to_f32() } else { -1.0 }
+    let shown: Option<marrow.model.Point> = if a.hover >= 0 {
+        match a.point_before(a.time_at(a.hover)) { .Some(i) => .Some(a.points[i]), .None => .None }
+    } else if a.frame is .Some(f) { .Some(f.point) } else { .None }
+    v.col("graphs", ui.Box { gap: 10.0 }) { mut v =>
+        v.row("marks", ui.Box { h: .Fixed { pt: 6.0 } }) { mut v =>
+            v.spacer("s", .Fixed { pt: SIDE }, .Fixed { pt: 6.0 })
+            v.stack("m", ui.Box { w: .Fixed { pt: wide }, h: .Fill }) { mut v =>
+                for i in 0..a.spikes.len() {
+                    let k = a.spikes[i]
+                    if k.to_ms <= a.start() || k.from_ms >= a.end() { continue }
+                    let from = std.num.max(k.from_ms - a.start(), 0).to_f32() / a.span_ms.to_f32() * wide
+                    let to = std.num.min(k.to_ms - a.start(), a.span_ms).to_f32() / a.span_ms.to_f32() * wide
+                    put_line(mut v, "k$i", from, 4.0, std.num.max(to - from, 3.0), rgb(GLOW))
+                }
+            }
+        }
+        for m in [("cpu", 0u64), ("memory", 1), ("disk", 2), ("network", 3)] {
+            let (name, which) = m
+            let height: f32 = if which == 0 { big } else { big * 0.36 }
+            let values = match which {
+                0 => a.columns(n, { p => p.cpu }),
+                1 => a.columns(n, { p => p.memory }),
+                2 => a.columns(n, { p => p.disk_wait }),
+                _ => a.columns(n, { p => p.net }),
+            }
+            let top = highest(values)
+            let full: i64 = if which == 3 { std.num.max(top, 1024) } else { 1000 }
+            v.row(name, ui.Box { h: .Fixed { pt: height } }) { mut v =>
+                v.text_box("n", name, .Fixed { pt: SIDE }, .Hug, s.muted)
+                v.stack("g", ui.Box { w: .Fixed { pt: wide }, h: .Fill }) { mut v =>
+                    v.rect("base", ui.Box { h: .Fill, style: v.style(ui.Style { bg: .Some(rgb(PANEL)), radius: 3.0 }) })
+                    v.col("area", ui.Box { h: .Fill }) { mut v => v.tris(area(values, full, height, which == 1 || which == 3, which == 3).view_of()) }
+                    if a.hover >= 0 { put_line(mut v, "hover", a.hover.to_f32() / 1000.0 * wide, height, 1.0, rgb(BONE).with_alpha(0.35)) }
+                    if here >= 0.0 && here <= 1.0 { put_line(mut v, "cursor", here * wide - 1.0, height, 2.0, rgb(BONE)) }
+                    v.on_input { move e =>
+                        let place = (ui.clamp01(e.x / wide) * 1000.0).to_i64()
+                        match e.kind {
+                            .Down { .. } => .Send(Msg.At(place)),
+                            .Move => .Send(Msg.Hover(place)),
+                            .Leave => .Send(Msg.Hover(-1)),
+                            .Wheel { dx, dy, .. } => if dx.abs() > dy.abs() { .Send(Msg.Pan((dx * 2.0).to_i64())) } else { .Send(Msg.Zoom((dy * -6.0).to_i64(), place)) },
+                            _ => .Pass,
+                        }
+                    }
+                }
+                v.col("v", ui.Box { w: .Fixed { pt: SIDE } }) { mut v =>
+                    let now: i64 = if shown is .Some(p) { match which { 0 => p.cpu, 1 => p.memory, 2 => p.disk_wait, _ => p.net } } else { -1 }
+                    let hot = now >= 500 && (which == 0 || which == 2)
+                    v.text_box("now", if which == 3 { marrow.text.size(now) } else { marrow.text.whole_percent(now) }, .Fill, .Hug, if hot { s.big_hot } else { s.big })
+                    if which == 0 { v.text_box("max", "max ${marrow.text.whole_percent(top)}", .Fill, .Hug, s.head) }
+                }
+            }
+        }
+        draw_axis(a, s, wide, mut v)
+    }
+}
+
+const STEPS: [i64; 13] = [15_000, 60_000, 120_000, 300_000, 600_000, 1_800_000, 3_600_000, 7_200_000, 21_600_000, 43_200_000, 86_400_000, 172_800_000, 604_800_000]
+
+priv fn draw_axis(a: App, s: Styles, wide: f32, mut v: ui.View<Msg>) {
+    let step = STEPS[STEPS.len - 1]
+    for x in STEPS { if x.to_f32() / a.span_ms.to_f32() * wide >= 90.0 { step = x; break } }
+    let format = if step >= 86_400_000 { "%d %b" } else if step < 60_000 { "%H:%M:%S" } else { "%H:%M" }
+    v.row("axis", ui.Box { h: .Fixed { pt: 16.0 } }) { mut v =>
+        v.text_box("span", marrow.text.span(a.span_ms), .Fixed { pt: SIDE }, .Hug, s.faint)
+        v.stack("ticks", ui.Box { w: .Fixed { pt: wide }, h: .Fill }) { mut v =>
+            let t = ((a.start() + a.zone_ms) / step + 1) * step - a.zone_ms
+            let i: u64 = 0
+            while t < a.end() {
+                let x = (t - a.start()).to_f32() / a.span_ms.to_f32() * wide
+                if x + 50.0 < wide {
+                    let place = v.style(ui.Style { pad: ui.Insets { left: x, top: 0.0, right: 0.0, bottom: 0.0 } })
+                    v.row_ix(i, ui.Box { style: place, gap: 5.0 }) { mut v =>
+                        v.rect("l", ui.Box { w: .Fixed { pt: 1.0 }, h: .Fixed { pt: 12.0 }, style: v.style(ui.Style { bg: .Some(rgb(0x4d4344)) }) })
+                        v.text("t", a.clock(t, format), s.faint)
+                    }
+                }
+                t += step
+                i += 1
+            }
+        }
+        if a.hover >= 0 { v.text_box("at", a.clock(a.time_at(a.hover), "%H:%M:%S"), .Fixed { pt: SIDE }, .Hug, s.head) }
+    }
+}
+
+// ── below the graphs ────────────────────────────────────────────────────────────────────────
+
+priv fn draw_notes(a: App, s: Styles, mut v: ui.View<Msg>) {
+    let card = v.style(ui.Style { bg: .Some(rgb(PANEL)), radius: 8.0, pad: ui.Insets.xy(16.0, 12.0) })
+    v.col("notes", ui.Box { gap: 7.0, style: card, min_h: 84.0 }) { mut v =>
+        v.row("t", ui.Box { align: .Center }) { mut v =>
+            v.text("a", "What changed", s.strong)
+            v.space()
+            v.text("b", a.notes_title, s.faint)
+        }
+        if a.notes.len() == 0 { v.text("none", if a.frame is .Some(_) { "Nothing unusual" } else if a.is_live() { "Measuring" } else { "Nothing was recorded here" }, s.muted) }
+        for i in 0..std.num.min(a.notes.len(), 3) {
+            let n = a.notes[i]
+            v.row_ix(i, ui.Box { align: .Center, gap: 12.0 }) { mut v =>
+                v.rect("mark", ui.Box { w: .Fixed { pt: 3.0 }, h: .Fixed { pt: 14.0 }, style: v.style(ui.Style { bg: .Some(rgb(GLOW)), radius: 1.5 }) })
+                v.text_box("n", n.title, .Fixed { pt: 170.0 }, .Hug, s.strong)
+                v.text("f", n.figures, s.text)
+                if n.group.len() > 0 { v.text("g", "in ${n.group}", s.faint) }
+            }
+        }
+    }
+}
+
+const NAME: f32 = 190.0
+const NUMBER: f32 = 76.0
+const BAR: f32 = 120.0
+
+priv fn heading(a: App, s: Styles, mut v: ui.View<Msg>, name: str, by: marrow.show.Sort) {
+    v.row(name, ui.Box { w: .Fixed { pt: NUMBER } }) { mut v =>
+        v.on_click(.Sort(by))
+        v.text_box("t", name, .Fill, .Hug, if a.sort == by { s.head_on } else { s.head })
+    }
+}
+
+priv fn draw_table(a: App, s: Styles, mut v: ui.View<Msg>) {
+    v.col("table", ui.Box { h: .Fill, gap: 6.0 }) { mut v =>
+        v.row("head", ui.Box { gap: 10.0, pad: ui.Insets.xy(8.0, 0.0) }) { mut v =>
+            v.text_box("name", "${a.order.len()} processes", .Fixed { pt: NAME }, .Hug, s.faint)
+            heading(a, s, mut v, "cpu %", .Cpu)
+            v.spacer("bar", .Fixed { pt: BAR }, .Fixed { pt: 1.0 })
+            heading(a, s, mut v, "memory", .Memory)
+            heading(a, s, mut v, "disk /s", .Disk)
+            v.text("group", "   group", s.faint)
+        }
+        v.scroll("rows", ui.Box { h: .Fill }) { mut v =>
+            if a.frame is .Some(f) {
+                if f.unexplained >= 50 {
+                    let place = if f.unexplained_in > 0 { "in ${marrow.text.group(a.names.list[f.unexplained_in.to_u64()])}" } else { "" }
+                    draw_row(s, mut v, 9999, "short-lived programs", f.unexplained, -1, -1, place)
+                }
+                for k in 0..std.num.min(a.order.len(), 60) {
+                    let e = f.processes[a.order[k]]
+                    draw_row(s, mut v, k, marrow.text.clean(a.names.list[e.name.to_u64()]), if e.cpu < 0 { e.cpu } else { e.work() }, e.memory, if e.read < 0 { -1 } else { e.disk() }, marrow.text.group(a.names.list[e.group.to_u64()]))
+                }
+            }
+        }
+    }
+}
+
+priv fn draw_row(s: Styles, mut v: ui.View<Msg>, k: u64, name: str, cpu: i64, memory: i64, disk: i64, group: str) {
+    let line = v.style(ui.Style { radius: 4.0, pad: ui.Insets.xy(8.0, 3.0), hover_bg: .Some(rgb(0x241d1e)) })
+    v.row_ix(k, ui.Box { gap: 10.0, align: .Center, style: line }) { mut v =>
+        v.text_box("n", name, .Fixed { pt: NAME }, .Hug, if cpu >= 100 { s.strong } else { s.text })
+        v.text_box("c", marrow.text.percent(cpu), .Fixed { pt: NUMBER }, .Hug, if cpu >= 500 { s.number_hot } else if cpu >= 100 { s.number_strong } else if cpu >= 10 { s.number } else { s.number_faint })
+        v.row("b", ui.Box { w: .Fixed { pt: BAR }, h: .Fixed { pt: 8.0 } }) { mut v =>
+            let part = std.num.min(std.num.max(cpu, 0), 1000).to_f32() / 1000.0
+            if part > 0.004 { v.rect("f", ui.Box { w: .Fixed { pt: std.num.max(part * BAR, 2.0) }, h: .Fill, style: v.style(ui.Style { bg: .Some(heat(cpu, false)), radius: 2.0 }) }) }
+        }
+        v.text_box("m", if memory < 0 { "" } else { marrow.text.size(memory) }, .Fixed { pt: NUMBER }, .Hug, if memory >= 1024 * 1024 { s.number_strong } else if memory >= 10_240 { s.number } else { s.number_faint })
+        v.text_box("d", if disk < 0 { "·" } else { marrow.text.size(disk) }, .Fixed { pt: NUMBER }, .Hug, if disk >= 10_240 { s.number_hot } else if disk >= 100 { s.number } else { s.number_faint })
+        v.text("g", "   $group", s.faint)
+    }
+}
+
+priv fn draw_spikes(a: App, s: Styles, mut v: ui.View<Msg>) {
+    let card = v.style(ui.Style { bg: .Some(rgb(PANEL)), radius: 8.0, pad: ui.Insets.xy(8.0, 12.0) })
+    v.col("spikes", ui.Box { w: .Fixed { pt: 350.0 }, h: .Fill, gap: 8.0, style: card }) { mut v =>
+        v.row("t", ui.Box { pad: ui.Insets.xy(8.0, 0.0) }) { mut v => v.text("a", "Load spikes", s.strong) }
+        if a.spikes.len() == 0 { v.row("none", ui.Box { pad: ui.Insets.xy(8.0, 0.0) }) { mut v => v.text("a", "None recorded", s.muted) } }
+        v.scroll("list", ui.Box { h: .Fill, gap: 2.0 }) { mut v =>
+            let n = a.spikes.len()
+            for i in 0..std.num.min(n, 40) {
+                let k = a.spikes[n - 1 - i]
+                let on = k.from_ms < a.moment() && a.moment() <= k.to_ms && !a.is_live()
+                let line = v.style(ui.Style { radius: 6.0, pad: ui.Insets.xy(8.0, 6.0), bg: .Some(rgb(if on { 0x35292a } else { PANEL })), hover_bg: .Some(rgb(0x2a2122)) })
+                v.col_ix(i, ui.Box { gap: 3.0, style: line }) { mut v =>
+                    v.on_click(.Open((k.from_ms + k.to_ms) / 2))
+                    v.row("a", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                        v.rect("dot", ui.Box { w: .Fixed { pt: 7.0 }, h: .Fixed { pt: 7.0 }, style: v.style(ui.Style { bg: .Some(rgb(GLOW)), radius: 3.5 }) })
+                        v.text("w", a.when(k.from_ms, "%H:%M"), s.strong)
+                        v.space()
+                        v.text("l", marrow.text.span(k.to_ms - k.from_ms), s.muted)
+                    }
+                    v.text("c", if a.causes.get_view(k.from_ms) is .Some(t) { t.to_owned() } else { "…" }, s.text)
+                    v.text("r", marrow.show.reason(k), s.faint)
+                }
+            }
+        }
+    }
+}

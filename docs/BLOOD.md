@@ -61,6 +61,8 @@ Details that will bite:
 
 It shares no widgets with the terminal package. We therefore share data and logic between terminal and desktop, not views. The desktop application becomes a separate binary, so the command line tool never links graphics libraries.
 
+A [prototype](../desktop/README.md) built with it on 2026-12-30 opened a window, took mouse and keyboard input and drew the graphs as meshes. What it cost us: headers outside the system paths only work from inside a checkout of Blood, and shared modules have to be copied into the package.
+
 ## Maturity
 
 - Nine releases between 22 and 30 December 2026, roughly one per day.

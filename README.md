@@ -39,6 +39,8 @@ Press `o` for the overview of a day or a month, and Enter on a program to follow
 
 ![One program over three hours: its memory grows until it is restarted](docs/images/program.png)
 
+There is also a [prototype of a window](desktop/README.md), written in Blood as well.
+
 ## The idea
 
 Your computer was slow three hours ago. Every system monitor can tell you what it is doing now. Marrow tells you what it was doing then, and which program was responsible.

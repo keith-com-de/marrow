@@ -1,0 +1,77 @@
+/// Clicks, wheel and keys, sent through the layout of the window without opening one.
+namespace marrow.desktop
+
+const NOW: i64 = 1_800_000_000_000
+const W: f32 = 1280.0
+const H: f32 = 820.0
+
+/// Three hours with one point every ten seconds and a spike of a minute, an hour ago.
+priv fn sample() -> App {
+    let a = App.new()
+    a.now_ms = NOW
+    for i in 0..1080i64 {
+        let t = NOW - (1079 - i) * 10_000
+        let busy = t > NOW - 3_600_000 && t <= NOW - 3_540_000
+        a.points.push(marrow.model.Point { wall_ms: t, span_ms: 10_000, cpu: if busy { 990 } else { 100 }, memory: 300, disk_wait: 0, net: 0, cpu_wait: 0, memory_wait: 0, disk: 0 })
+    }
+    a.spikes = marrow.timeline.spikes(a.points)
+    a
+}
+
+priv fn send(mut a: App, input: ui.Input) {
+    let w = ui.Scene.open<Msg>(1024, W, H)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut a, input, draw) { mut a, move m, move c =>
+        let _ = a.apply(m)
+        move c
+    }
+}
+
+/// The place on the screen of a moment, given in thousandths of the graphs.
+priv fn x_of(place: f32) -> f32 { PAD + SIDE + (W - PAD * 2.0 - SIDE * 2.0) * place / 1000.0 }
+
+test "a click on a graph goes to the moment under the pointer" {
+    let a = sample()
+    send(mut a, .Down { x: x_of(500.0), y: 150.0 })
+    assert !a.is_live()
+    let off = a.moment() - (NOW - 5_400_000)
+    assert off <= 0 && off > -30_000
+}
+
+test "the wheel zooms and keeps the moment under the pointer" {
+    let a = sample()
+    send(mut a, .Wheel { x: x_of(500.0), y: 150.0, dy: -40.0 })
+    assert a.span_ms < 10_800_000
+}
+
+test "keys step back, find the spike and return to the present" {
+    let a = sample()
+    a.hover = 300
+    send(mut a, .Key { key: .Left })
+    assert a.hover == -1
+    assert !a.is_live() && a.moment() < NOW
+    send(mut a, .Key { key: .Char { ch: 0x5b } })
+    assert a.spike_at(a.moment()) is .Some(_)
+    send(mut a, .Key { key: .Space })
+    assert a.is_live()
+}
+
+test "zooming while looking back keeps the moment under the pointer" {
+    let a = sample()
+    a.go(NOW - 5_400_000)
+    let before = a.time_at(500)
+    let _ = a.apply(.Zoom(400, 500))
+    let off = a.time_at(500) - before
+    assert off <= 1000 && off >= -1000
+}
+
+test "columns keep the highest value and leave gaps open" {
+    let a = sample()
+    let c = a.columns(100, { p => p.cpu })
+    let top: i64 = 0
+    for x in c { top = std.num.max(top, x) }
+    assert top == 990
+    a.span_ms = 21_600_000
+    assert a.columns(100, { p => p.cpu })[0] == -1
+}
