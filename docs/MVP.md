@@ -15,7 +15,7 @@ How far each test is: [ROADMAP.md](ROADMAP.md#where-we-are).
 - `marrow doctor`: what is recorded, what cannot be seen, and why
 - JSON output for all of them
 - A hard size limit that deletes the oldest data
-- `marrow setup`: size limit, and recording in the background as a systemd user service
+- `marrow setup`: size limit, and recording in the background, started by the system
 - Linux on x86-64
 
 ## Out, for now

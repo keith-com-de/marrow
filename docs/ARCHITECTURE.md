@@ -30,14 +30,14 @@ The price of the second idea is that the last minute of recorded history may not
 
 | Module | Does | Does not | State |
 |---|---|---|---|
-| `collect` | turns what the system tells into snapshots of raw counters, one file per system | compute rates, keep history | Linux: system, processes, groups, pressure, disks, networks. macOS: no groups, pressure or disks. Windows: no groups or pressure |
+| `collect` | turns what the system tells into snapshots of raw counters, one file per system | compute rates, keep history | Linux: system, processes, groups, pressure, disks, networks. macOS: no groups or pressure. Windows: no groups or pressure |
 | `model` | snapshot, identity, units, rates, process tree, culprit ranking | read files, draw | exists, without the process tree |
 | `store` | segments, blocks, limits, recovery | know where data came from | raw series only |
 | `record` | sampling loop, coarse buckets, incidents, service behaviour | talk to user interfaces | sampling loop only |
 | `timeline` | time cursor, range queries, live and stored data as one series | know about cells or pixels | exists |
 | `view` | terminal interface: state and keys, drawing, and a loop that is the only part reading files. The only user of Blood's `terminal` package | compute rates | exists |
 | `setup` | settings file, the dialog, what has to change | change anything without a yes | exists |
-| `service` | the job that starts the recorder | know about settings | systemd. launchd and Task Scheduler: planned |
+| `service` | the job that starts the recorder | know about settings | systemd, launchd, Windows Task Scheduler |
 | `fetch` | selected facts, logos, layout | start the terminal interface | planned |
 | `main`, `show`, `inspect`, `export`, `doctor` | arguments, text and JSON output | contain logic of their own | exist, `doctor` without JSON |
 | `text`, `when` | numbers, names and times as people write them | know where a value came from | exist |
@@ -99,7 +99,7 @@ Definitions, fixed once for all views:
 
 ## Recorder
 
-`marrow record` runs in the foreground. `marrow setup` can install a systemd user service that starts it. There is no self-made daemon mode.
+`marrow record` runs in the foreground. `marrow setup` can install a job that starts it: a systemd user service, a launchd agent or a task of the Windows Task Scheduler. None of them needs administrator rights. There is no self-made daemon mode.
 
 The settings are in `~/.config/marrow/settings`: `dir`, `limit` and `interval`, one per line. The command line wins over the file. The recorder reads it once, when it starts.
 
@@ -139,7 +139,7 @@ Nothing more is needed now. Blood's terminal and window packages share no widget
 
 Marrow is meant for Linux, macOS and Windows (D20). Only `collect` and `service` know the system. `collect` has one file per system, and all of them fill the same snapshot. What a system does not tell stays unknown. Pressure and control groups exist only on Linux, so the others show less and find spikes by CPU use only, until we know better sources.
 
-- **macOS** tells CPU time, memory and disk use only for processes of the same user. The rest are names. Helpers are grouped by the application they belong to. The use of whole disks needs another interface (IOKit) and is not read yet.
+- **macOS** tells CPU time, memory and disk use only for processes of the same user. The rest are names. Helpers are grouped by the application they belong to. Whole disks are counted through IOKit, in bytes only: how busy a disk is stays unknown. Mounted images are left out, because they are files on a disk that is counted already.
 - **Windows** counts all input and output of a process, also from memory, pipes and devices. Whole disks and cards are counted by themselves.
 
 `marrow doctor` says this on each system.

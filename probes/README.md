@@ -81,9 +81,9 @@ Measured on 2026-12-30 with the two timelines. The view with a single one, run a
 
 `python3 demo.py DIR` writes an invented recording of two days. It is also a second implementation of the [format](../docs/STORAGE.md#format), written in Python.
 
-## service.sh
+## service.py
 
-`CI=true sh service.sh MARROW` installs the real background service with `marrow setup`, changes it, removes it and checks each step. It uses the settings and the history of the user who runs it, so it is only for throwaway machines.
+`CI=true python3 service.py MARROW` installs the real background service with `marrow setup`, changes it, removes it and checks each step, on Linux, macOS and Windows. On Windows it also tries this as a user without administrator rights. It uses the settings and the history of the user who runs it, so it is only for throwaway machines.
 
 ## screens.py
 

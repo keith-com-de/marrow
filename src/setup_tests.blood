@@ -123,11 +123,11 @@ test "a job takes only paths it cannot misread" {
 test "each system gets its own job" {
     assert marrow.service.systemd("/m", .None).contains("ExecStart=/m record\nRestart")
     assert marrow.service.systemd("/m", .Some("/c")).contains("Environment=XDG_CONFIG_HOME=/c\n")
-    let a = marrow.service.agent("/a & <b>/m", .Some("/c"))
-    assert a.contains("<array><string>/a &amp; &lt;b&gt;/m</string><string>record</string></array>")
+    let a = marrow.service.agent("/ä & <b>/m", .Some("/c"))
+    assert a.contains("<array><string>/&#228; &#38; &#60;b&#62;/m</string><string>record</string></array>")
     assert a.contains("<key>XDG_CONFIG_HOME</key><string>/c</string>")
     assert !marrow.service.agent("/m", .None).contains("XDG_CONFIG_HOME")
     let t = marrow.service.task("C:\\conhost.exe", "C:\\a & b\\m.exe", "PC\\me")
-    assert t.contains("<Arguments>--headless \"C:\\a &amp; b\\m.exe\" record</Arguments>")
+    assert t.contains("<Arguments>--headless \"C:\\a &#38; b\\m.exe\" record</Arguments>")
     assert t.contains("<UserId>PC\\me</UserId></LogonTrigger>")
 }

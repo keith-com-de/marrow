@@ -128,7 +128,16 @@ pub fn plain_path(on: std.os.Os, path: str) -> bool {
     true
 }
 
-priv fn xml(s: str) -> str { s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") }
+/// `s` as text in XML. Everything outside ASCII becomes a number, so that it does not matter which
+/// encoding the reader expects.
+priv fn xml(s: str) -> str {
+    let out = ""
+    for c in s.chars() {
+        let n: u32 = c
+        if n < 128 && c != '&' && c != '<' && c != '>' { out.push_char(c) } else { out.push("&#$n;") }
+    }
+    out
+}
 
 /// The job that runs `program`. `config` is given if the settings are not in the usual place,
 /// because a job does not see the environment of the shell. `user` is the account on Windows.
@@ -194,7 +203,7 @@ $place	<key>RunAtLoad</key>
 /// starts again if it ended, for Windows does not restart a program that failed.
 pub fn task(host: str, program: str, user: str) -> str {
     let again = "<Repetition><Interval>PT10M</Interval></Repetition>"
-    // Without a line that names the encoding, because `schtasks` refuses the one that is true.
+    // Without a line that names the encoding, because `schtasks` refuses the usual one.
     "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">
   <RegistrationInfo>
     <Description>Marrow, a system monitor with memory. $MARK, which can also undo it.</Description>
