@@ -106,7 +106,7 @@ check("a new limit reaches the recorder", len(second) == 1 and second != first)
 
 # Settings that were changed by hand, or saved before a restart that failed, look right in the file.
 place = job.parent / "settings" if windows else home / ".config/marrow/settings"
-place.write_text(place.read_text().replace("128MB", "64MB"))
+place.write_bytes(place.read_bytes().replace(b"128MB", b"64MB"))
 a = setup("--mode", "login", "--yes", "--json")
 check("a recorder with old settings is started again", a["changes"] == ["restart the recorder"] and recorders() != second)
 second = recorders()

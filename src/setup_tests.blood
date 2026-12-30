@@ -32,8 +32,9 @@ priv fn machine(service: marrow.service.State, busy: bool) -> Found {
 }
 
 test "settings survive the file" {
-    let s = parse(text(Settings { dir: "/a b/c=d", limit: 1_500_000_000, interval_s: 60 }))?
-    assert (s.dir ?? "") == "/a b/c=d"
+    let dir = if std.os.target() is .Windows { "C:\\a b\\c=d" } else { "/a b/c=d" }
+    let s = parse(text(Settings { dir: dir.clone(), limit: 1_500_000_000, interval_s: 60 }))?
+    assert (s.dir ?? "") == dir
     assert (s.limit ?? 0) == 1_500_000_000
     assert (s.interval_s ?? 0) == 60
     let empty = parse("\n# nothing\n")?
