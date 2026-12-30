@@ -64,10 +64,10 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
-          py=$(ls "$RUNNER_TEMP"/venv/{bin/python,Scripts/python.exe} 2> /dev/null | head -1)
+          py="$RUNNER_TEMP/venv/bin/python" program=marrow
+          if [ "$RUNNER_OS" = Windows ]; then py="$RUNNER_TEMP/venv/Scripts/python.exe" program=marrow.exe; fi
           "$py" -m pip -q install pyte==0.8.2
           if [ "$RUNNER_OS" = Windows ]; then "$py" -m pip -q install pywinpty; "$py" -m pip list; fi
-          program=$(ls marrow marrow.exe 2> /dev/null | tail -1)
           "$py" probes/screens.py "$program" shots --dir demo
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
@@ -95,4 +95,5 @@ jobs:
           cat package.blood | head -12
           blood pkg lock
           blood build -o monitor
-          ./monitor --once --sort mem | cut -c1-70 | head -12
+          ./monitor --once --sort mem > list.txt
+          cut -c1-70 list.txt | sed -n 1,12p
