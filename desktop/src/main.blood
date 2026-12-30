@@ -84,7 +84,7 @@ priv fn window(dir: str, back_ms: Option<i64>) -> u8 needs { ui.WindowHost, std.
     let a = App.new()
     a.now_ms = wall()
     a.zone_ms = (std.sys.Clock.zone_offset(std.sys.Clock.wall()) ?? 0) * 1000
-    a.host = std.sys.Env.var("MARROW_HOST") ?? (std.text.from_utf8_slice((std.sys.Fs.read("/proc/sys/kernel/hostname") ?? []).view_of()) ?? "").trim()
+    a.host = std.sys.Env.var("MARROW_HOST") ?? marrow.collect.host_name()
     let s = Source { raw: "$dir/raw", live: marrow.collect.Collector.new(), last: marrow.model.Snapshot {}, shown: .None, noted: .None }
     a.points = marrow.timeline.points(s.raw, 0, std.i64.MAX) ?? []
     a.spikes = marrow.timeline.spikes(a.points)

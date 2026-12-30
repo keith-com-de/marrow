@@ -29,7 +29,7 @@ test "a block is one minute and secrets stay out of it" {
     provide { std.sys.MemFs, std.sys.Fs.Guard, std.sys.Clock.Test } {
         one_process()?
         prepare("/state/marrow")?
-        let r = Recorder.open(Options { dir: "/state/marrow", interval_s: 10, limit: 1_000_000 })?
+        let r = Recorder.open(Options { dir: "/state/marrow", interval_s: 10, limit: 1_000_000 }, marrow.collect.Collector.on(.Linux))?
         for i in 1..=5u64 {
             assert !r.sample()?
             std.sys.Clock.Test.advance(std.time.seconds(10))
@@ -56,7 +56,7 @@ test "many names start a new list without mixing them up" {
     provide { std.sys.MemFs, std.sys.Clock.Test } {
         one_process()?
         prepare("/m")?
-        let r = Recorder.open(Options { dir: "/m", interval_s: 10, limit: 1_000_000 })?
+        let r = Recorder.open(Options { dir: "/m", interval_s: 10, limit: 1_000_000 }, marrow.collect.Collector.on(.Linux))?
         for i in 0..NAMES_MAX + 10 { let _ = r.from.names.id("extra-$i") }
         let _ = r.sample()?
         r.flush()?

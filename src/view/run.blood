@@ -46,7 +46,7 @@ pub fn run(dir: str, at: Option<i64>, sort: marrow.show.Sort, drawing: Drawing) 
     u.now_ms = wall()
     u.sort = sort
     u.zone_ms = (std.sys.Clock.zone_offset(std.sys.Clock.wall()) ?? 0) * 1000
-    u.host = (std.text.from_utf8_slice((std.sys.Fs.read("/proc/sys/kernel/hostname") ?? []).view_of()) ?? "").trim()
+    u.host = marrow.collect.host_name()
     let raw = marrow.record.raw_dir(dir)
     let has = std.sys.Fs.exists(raw) ?? false
     let s = Source { raw: if has { .Some(raw.clone()) } else { .None }, live: marrow.collect.Collector.new(), last: marrow.model.Snapshot {}, shown: .None, noted: .None }

@@ -1,13 +1,12 @@
-/// Reads the machine from `/proc` and `/sys` into a [[marrow.model.Snapshot]].
+/// Linux: reads the machine from `/proc`, `/sys` and control groups.
 ///
 /// The parsers take the bytes a file held, so tests feed them stored files. Command lines and
 /// environments are never opened: `/proc/PID/cmdline` and `/proc/PID/environ` do not occur here.
 namespace marrow.collect
 
-/// More processes than this are counted in `S_DROPPED` instead of recorded.
-const MAX_PROCESSES: u64 = 50_000
-/// Resident memory is reported in pages. Marrow supports x86-64 only, where a page is 4 KiB.
+/// Resident memory is reported in pages. Marrow supports x86-64 only on Linux, where a page is 4 KiB.
 const PAGE_KIB: i64 = 4
+const BOOT_ID: str = "/proc/sys/kernel/random/boot_id"
 /// `/proc/diskstats` counts sectors of 512 bytes, whatever the disk uses.
 const SECTORS_PER_KIB: i64 = 2
 
@@ -207,25 +206,9 @@ pub fn parse_uptime(b: [u8]) -> i64 {
 
 /// What rarely changes about a process and is read again only by [[Collector.refresh]].
 @derive(Copy)
-priv struct Known { id: u64, start: u64, group: u32, uid: i64, io_denied: bool }
+struct Known { id: u64, start: u64, group: u32, uid: i64, io_denied: bool }
 
-/// Takes snapshots. It keeps what need not be read every time.
-pub struct Collector {
-    pub names: marrow.model.Names,
-    priv known: Vec<Known>,
-    priv disks: Vec<Disk>,
-    priv cards: Vec<str>,
-    priv buf: std.bytes.Bytes,
-}
-
-pub fn Collector.new() -> Collector needs { std.sys.Fs } {
-    let c = Collector { names: marrow.model.Names.new(), known: [], disks: [], cards: [], buf: std.bytes.Bytes.with_capacity(16_384) }
-    c.refresh()
-    c
-}
-
-/// Forgets what was learned about processes and lists disks and network cards again.
-pub fn Collector.refresh(mut c: Collector) needs { std.sys.Fs } {
+fn Collector.refresh_linux(mut c: Collector) needs { std.sys.Fs } {
     c.known.clear()
     c.disks.clear()
     c.cards.clear()
@@ -240,12 +223,6 @@ pub fn Collector.refresh(mut c: Collector) needs { std.sys.Fs } {
     }
 }
 
-/// Drops all names. The next snapshot starts a new list, so earlier snapshots lose theirs.
-pub fn Collector.reset_names(mut c: Collector) needs { std.sys.Fs } {
-    c.names = marrow.model.Names.new()
-    c.refresh()
-}
-
 priv fn list_or_empty(dir: str) -> Vec<std.sys.DirEntry> needs { std.sys.Fs } {
     std.sys.Fs.list(dir) catch { std.sys.IoError { .. } => [] }
 }
@@ -256,20 +233,13 @@ priv fn Collector.load(mut c: Collector, path: str) -> bool needs { std.sys.Fs }
     try { std.sys.Fs.read_into(path, mut c.buf)?; true } catch { std.sys.IoError { .. } => false }
 }
 
-/// Reads everything once.
-pub fn Collector.snapshot(mut c: Collector) -> marrow.model.Snapshot needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
-    let s = marrow.model.Snapshot {
-        wall_ms: std.sys.Clock.wall().ns / 1_000_000,
-        awake_ms: (std.sys.Clock.now() / 1_000_000).to_i64(),
-    }
+fn Collector.read_linux(mut c: Collector, mut s: marrow.model.Snapshot) needs { std.sys.Fs } fails { std.sys.IoError } {
     if c.load("/proc/uptime") { s.boot_ms = parse_uptime(c.buf.view_of()) }
     c.read_system(mut s)
     c.read_processes(mut s)?
     c.read_groups(mut s)
     if c.load("/proc/diskstats") { parse_diskstats(c.buf.view_of(), c.disks, mut c.names, mut s.devices) }
     if c.load("/proc/net/dev") { parse_net(c.buf.view_of(), c.cards, mut c.names, mut s.devices) }
-    s.devices.sort_by { a, b => a.order(b) }
-    s
 }
 
 priv fn Collector.read_system(mut c: Collector, mut s: marrow.model.Snapshot) needs { std.sys.Fs } {

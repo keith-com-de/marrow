@@ -39,7 +39,7 @@ priv fn small_machine() needs { std.sys.Fs } fails { std.sys.IoError } {
 test "a snapshot holds the values of the files" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed } {
         small_machine()?
-        let c = Collector.new()
+        let c = Collector.on(.Linux)
         let s = c.snapshot()?
         assert s.boot_ms == 5_000_250
         assert s.system[marrow.model.S_USER] == 10
@@ -76,7 +76,7 @@ test "a snapshot holds the values of the files" {
 test "groups skip the root and mapped disks" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed } {
         small_machine()?
-        let c = Collector.new()
+        let c = Collector.on(.Linux)
         let s = c.snapshot()?
         assert s.groups.len() == 1
         assert s.groups[0].v[marrow.model.CPU] == 250
@@ -89,7 +89,7 @@ test "groups skip the root and mapped disks" {
 test "devices are whole disks and real network cards" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed } {
         small_machine()?
-        let c = Collector.new()
+        let c = Collector.on(.Linux)
         let s = c.snapshot()?
         assert s.devices.len() == 2
         for d in s.devices {
@@ -109,7 +109,7 @@ test "devices are whole disks and real network cards" {
 test "a reused process number is a new process" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed } {
         small_machine()?
-        let c = Collector.new()
+        let c = Collector.on(.Linux)
         let _ = c.snapshot()?
         put("/proc/20/stat", stat_line(20, "other", 900))?
         put("/proc/20/status", "Uid:\t0\t0\t0\t0\n")?

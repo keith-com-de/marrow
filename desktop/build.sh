@@ -8,7 +8,8 @@
 set -e
 cd "$(dirname "$0")"
 mkdir -p src/shared
-for f in model measure collect block store timeline text show; do cp "../src/$f.blood" src/shared/; done
+for f in model measure block store timeline text show; do cp "../src/$f.blood" src/shared/; done
+cp ../src/collect/collect.blood ../src/collect/linux.blood src/shared/
 if [ "$1" = check ]; then
     blood check
     blood lint
