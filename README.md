@@ -9,7 +9,7 @@
   Written in Blood.
 </p>
 
-> **Status: early.** Recording, looking back in the terminal, `history` and `inspect` work on Linux, and in tests on macOS and Windows. Whether they name the right culprit has not been tested systematically yet, see [where we are](docs/ROADMAP.md#where-we-are). There is a first test version, [0.1.0-alpha.1](https://github.com/keith-com-de/marrow/releases/tag/v0.1.0-alpha.1), and recordings made now may become unreadable.
+> **Status: early.** Recording, looking back in the terminal, `history` and `inspect` work on Linux, and in tests on macOS and Windows. Whether they name the right culprit has not been tested systematically yet, see [where we are](docs/ROADMAP.md#where-we-are). There is a first test version, [0.1.0-alpha.2](https://github.com/keith-com-de/marrow/releases/tag/v0.1.0-alpha.2), and recordings made now may become unreadable.
 
 ## Try it
 
