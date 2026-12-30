@@ -47,10 +47,10 @@ The last column is the contrast ratio. Text needs 4.5, so **marrow, deep and emb
 - **`·` in a graph means not recorded.** The mockups used `×`.
 - **`+` after a CPU figure** means that most of it is the work of children that have already ended.
 - Arrow keys move by one column of the graph, whatever the zoom. `,` and `.` move by one snapshot. `g` switches between programs, processes and control groups, `o` opens the overview.
-- **Two timelines instead of one.** At the top the whole day as ribbons of heat, below it the hour around the moment, large. A bracket in the ribbons shows where that hour is. The far one covers at least seven times as much at every zoom, except at 30 days, where both are the same.
+- **Two timelines instead of one.** At the top the whole day as ribbons of heat, below it the hour around the moment, large. A bracket in the ribbons shows where that hour is. The far one shows between 1 and 30 days, at least seven times as much up to a zoom of three days. At seven days it shows about four times as much, at 30 days both are the same.
 - **Graphs are solid areas, not Braille.** They show one value per column instead of two, always the highest, and are much calmer to look at.
 - **The table lists programs.** Eleven compilers are one row, `rustc ×11`. Their memory is added up, so memory they share counts more than once. A bar is full when the whole machine is busy, in the list of single processes at one core.
-- **From 140 columns on, details stand next to the table:** the processes of the selected program, and the other spikes it was behind.
+- **From 140 columns and 22 rows on, details stand next to the table:** the processes of the selected program, and the other spikes it was behind.
 - **"What changed" is one line,** two in tall windows. It keeps its place when there is nothing to say.
 - Numbers are red only in `glow`, from half a core on. The darker reds are for shapes, as the table of colours demands.
 - **The time cursor is bone, not red,** in the graphs too.

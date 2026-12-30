@@ -128,7 +128,7 @@ pub fn Ui.is_live(u: Ui) -> bool { u.cursor is .None }
 pub fn Ui.end(u: Ui) -> i64 { if u.cursor is .None { u.now_ms } else { u.edge_ms } }
 pub fn Ui.start(u: Ui) -> i64 { u.end() - u.span() }
 
-/// The far timeline shows at least seven times as much, so that one sees where one is.
+/// The far timeline shows much more, so that one sees where one is, but never more than 30 days.
 pub fn Ui.far_span(u: Ui) -> i64 {
     let s = u.span()
     if s <= 10_800_000 { 86_400_000 } else if s <= 32_400_000 { 259_200_000 } else if s <= 86_400_000 { 604_800_000 } else { 2_592_000_000 }
@@ -136,8 +136,10 @@ pub fn Ui.far_span(u: Ui) -> i64 {
 /// It ends in the present as long as possible, then moves by halves. So it stands still while
 /// one steps through it, and what the graphs show is never at its edge.
 pub fn Ui.far_end(u: Ui) -> i64 {
+    if u.far_span() == u.span() { return u.end() }
     let half = u.far_span() / 2
-    u.now_ms - std.num.max(u.now_ms - u.end() - half / 2, 0) / half * half
+    // The end is after the present only if the clock was set back.
+    std.num.max(u.now_ms - std.num.max(u.now_ms - u.end() - half / 2, 0) / half * half, u.end())
 }
 pub fn Ui.far_start(u: Ui) -> i64 { u.far_end() - u.far_span() }
 
@@ -223,10 +225,17 @@ pub fn Ui.members(u: Ui, e: marrow.model.Usage) -> Vec<marrow.model.Usage> {
     out
 }
 
-/// Whether `pid` is a process of a program.
-priv fn Ui.runs(u: Ui, e: marrow.model.Usage, pid: str) -> bool {
-    for p in u.frame.processes { if p.name == e.name && p.group == e.group && "${p.id}" == pid { return true } }
-    false
+/// The newest spike between two times whose cause is not known yet. One that may still be going
+/// on has to wait, because a cause is kept and the recorder writes only once a minute.
+pub fn Ui.next_untold(u: Ui, from: i64, to: i64) -> Option<marrow.timeline.Spike> {
+    let i = u.spikes.len()
+    while i > 0 {
+        i -= 1
+        let s = u.spikes[i]
+        if s.to_ms <= from { break }
+        if s.from_ms < to && s.to_ms <= u.now_ms - 120_000 && u.causes.get_view(s.from_ms) is .None { return .Some(s) }
+    }
+    .None
 }
 
 /// Spikes in the far timeline that are put down to a row of the table, newest first, without
@@ -253,12 +262,18 @@ pub fn Ui.arrange(mut u: Ui) {
     let want = std.text.lower(u.filter)
     let keep: Vec<u64> = []
     let list: Vec<marrow.model.Usage> = u.list().to_owned()
+    // The number of a process finds the process, or its program.
+    let wanted: Option<marrow.model.Usage> = .None
+    for p in u.frame.processes { if want.len() > 0 && "${p.id}" == want { wanted = .Some(p) } }
     for i in 0..list.len() {
         let e = list[i]
         if want.len() > 0 {
             let name = std.text.lower(u.names.list[e.name.to_u64()])
             let group = std.text.lower(u.names.list[e.group.to_u64()])
-            if !name.contains(want) && !group.contains(want) && !(if u.rows == .Programs { u.runs(e, want) } else { "${e.id}" == want }) { continue }
+            if !name.contains(want) && !group.contains(want) {
+                let p = wanted ?? continue
+                if !(match u.rows { .Programs => p.name == e.name && p.group == e.group, .Processes => p.id == e.id, .Groups => false }) { continue }
+            }
         }
         keep.push(i)
     }
@@ -308,10 +323,11 @@ pub fn Ui.go(mut u: Ui, ms: i64) {
     u.cursor = .Some(to)
     // A step over the edge moves the picture a little. A jump lands in the middle, so that one
     // sees what led to it.
-    let out = std.num.max(to - u.edge_ms, u.edge_ms - u.span() - to)
+    // The first moment that is visible is the one after the left edge.
+    let out = std.num.max(to - u.edge_ms, u.edge_ms - u.span() + 1 - to)
     if out <= 0 { return }
     let margin = if out > u.span() / 10 { u.span() / 2 } else { u.span() / 20 }
-    u.edge_ms = std.num.min(if to > u.edge_ms { to + margin } else { to + u.span() - margin }, u.now_ms)
+    u.edge_ms = std.num.min(if to > u.edge_ms { to + margin } else { to + u.span() - margin }, std.num.max(u.now_ms, to))
 }
 
 pub fn Ui.go_live(mut u: Ui) { u.cursor = .None }
@@ -504,19 +520,31 @@ priv fn Ui.on_table(mut u: Ui, code: u32) {
     }
 }
 
+/// The recorded moment to show for a column from `from` to `to`, or `None` in a gap.
+priv fn Ui.recorded_in(u: Ui, from: i64, to: i64) -> Option<i64> {
+    let i: u64 = 0
+    if u.point_before(to) is .Some(k) {
+        if u.points[k].wall_ms > from { return .Some(u.points[k].wall_ms) }
+        i = k + 1
+    }
+    // An interval that is longer than the column ends after it.
+    if i < u.points.len() && u.points[i].wall_ms - u.points[i].span_ms < to { .Some(u.points[i].wall_ms) } else { .None }
+}
+
 priv fn Ui.on_mouse(mut u: Ui, kind: u8, button: u8, col: u64, row: u64) {
     if u.page == .Help { if kind == terminal.MOUSE_PRESS { u.page = u.before_help }; return }
     let on_far = u.page == .Core && row >= u.far_top && row < u.far_bottom && col >= u.graph_x && col < u.graph_x + u.graph_w
+    let on_table = u.page == .Core && row >= u.table_top && row < u.table_top + u.table_rows && col < u.table_w
     let on_graph = row >= u.graph_top && row < u.graph_bottom && col >= u.graph_x && col < u.graph_x + u.graph_w
-    if kind == terminal.MOUSE_SCROLL_UP { if on_graph || on_far { u.zoom_by(true) } else { u.select(-3) } }
-    else if kind == terminal.MOUSE_SCROLL_DOWN { if on_graph || on_far { u.zoom_by(false) } else { u.select(3) } }
+    if kind == terminal.MOUSE_SCROLL_UP { if on_graph || on_far { u.zoom_by(true) } else if on_table { u.select(-3) } }
+    else if kind == terminal.MOUSE_SCROLL_DOWN { if on_graph || on_far { u.zoom_by(false) } else if on_table { u.select(3) } }
     else if (kind == terminal.MOUSE_PRESS || kind == terminal.MOUSE_DRAG) && button == 0 {
         if on_graph || on_far {
             let (from, span) = if on_far { (u.far_start(), u.far_span()) } else { (u.start(), u.span()) }
             // The end of the column, so that the whole of it is before the cursor.
             let ms = from + (col - u.graph_x + 1).to_i64() * span / u.graph_w.to_i64()
-            if u.point_before(ms) is .Some(i) { u.go(u.points[i].wall_ms) }
-        } else if u.page == .Core && row >= u.table_top && row < u.table_top + u.table_rows && col < u.table_w && kind == terminal.MOUSE_PRESS {
+            u.go(u.recorded_in(ms - std.num.max(span / u.graph_w.to_i64(), 1), ms) ?? ms)
+        } else if on_table && kind == terminal.MOUSE_PRESS {
             let k = u.scroll + row - u.table_top
             if k < u.order.len() { u.at = k; u.select(0) }
         }

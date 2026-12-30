@@ -110,7 +110,7 @@ priv fn hints(mut g: terminal.Grid, u: Ui, list: Vec<(str, str)>, end: u64) {
 priv fn paint_foot(mut g: terminal.Grid, u: Ui) {
     let l = u.look
     if u.typing {
-        let x = put(mut g, l, 1, u.height - 1, "/", l.strong(l.glow))
+        let x = put(mut g, l, 1, u.height - 1, "/", l.strong(l.muted))
         x = put(mut g, l, x, u.height - 1, u.filter, l.strong(l.bone))
         terminal.set_cursor(mut g, std.num.min(x, u.width - 1), u.height - 1, true)
         let _ = put_right(mut g, l, u.width - 1, u.height - 1, "enter keep   esc clear", l.quiet())
@@ -371,8 +371,8 @@ priv fn paint_notes(mut g: terminal.Grid, u: Ui, y: u64, most: u64) {
         let row = y + i
         let n = u.notes[i]
         let _ = put(mut g, l, 1, row, if l.ascii { "|" } else { "▌" }, if n.grew { l.ink(l.glow) } else { l.quiet() })
-        let x = put(mut g, l, 3, row, if i == 0 { "Changed: " } else { "" }, l.strong(l.bone))
-        x = 12
+        if i == 0 { let _ = put(mut g, l, 3, row, "Changed:", l.strong(l.bone)) }
+        let x: u64 = 12
         put_fit(mut g, l, x, row, wide, n.title, l.strong(l.bone))
         x += wide + 3
         put_fit(mut g, l, x, row, end - std.num.min(end, x), n.figures, l.ink(l.text))
@@ -485,7 +485,7 @@ priv fn paint_row(mut g: terminal.Grid, u: Ui, c: Columns, e: marrow.model.Usage
     let _ = put_right(mut g, l, x + 8, y, marrow.text.size(e.memory), if e.memory >= 1024 * 1024 { b.bold(l.bone) } else if e.memory >= 10 * 1024 { b.plain(l.text) } else { b.plain(l.faint) })
     x += 8
     if c.io { let _ = put_right(mut g, l, x + 9, y, marrow.text.size(e.read), b.rate(l, e.read)); let _ = put_right(mut g, l, x + 18, y, marrow.text.size(e.write), b.rate(l, e.write)); x += 18 }
-    if c.sum { let _ = put_right(mut g, l, x + 8, y, if e.read < 0 { "·" } else { marrow.text.size(e.disk()) }, b.rate(l, e.disk())); x += 8 }
+    if c.sum { let _ = put_right(mut g, l, x + 8, y, if e.read < 0 && e.write < 0 { "·" } else { marrow.text.size(e.disk()) }, b.rate(l, e.disk())); x += 8 }
     if c.threads { let _ = put_right(mut g, l, x + 9, y, if e.threads < 0 { "·" } else { "${e.threads}" }, b.plain(l.faint)); x += 9 }
     if c.group { put_fit(mut g, l, x + 3, y, u.table_w - std.num.min(u.table_w, x + 4), marrow.text.group(u.names.list[e.group.to_u64()]), b.plain(l.muted)) }
 }

@@ -222,7 +222,7 @@ test "the far timeline always holds what the graphs show" {
             u.cursor = .Some(1)
             u.edge_ms = u.now_ms - back * 7_000_000
             assert u.end() <= u.far_end() && u.far_end() <= u.now_ms
-            if u.span() < u.far_span() { assert u.start() >= u.far_start() }
+            assert u.start() >= u.far_start()
         }
     }
 }
@@ -253,10 +253,68 @@ test "wide windows show details and other spikes of the program" {
     assert !u.has_details && u.table_w == 139
 }
 
+test "a spike that may still be going on is not explained yet" {
+    let u = sample_ui()
+    let s = u.spikes[0]
+    assert u.next_untold(u.start(), u.end()) is .Some(_)
+    u.now_ms = s.to_ms + 119_999
+    assert u.next_untold(u.start(), u.end()) is .None
+    u.now_ms = s.to_ms + 120_000
+    assert u.next_untold(u.start(), u.end()) is .Some(_)
+    u.causes.insert(s.from_ms, Told { line: "cc" })
+    assert u.next_untold(u.start(), u.end()) is .None
+}
+
 test "a flat view never sets a background except for marks" {
     let u = sample_ui()
     u.look = u.look.without_surface()
     let g = terminal.new_grid(120, 40)
     paint(mut g, mut u)
     for y in 0..40u64 { for x in 0..120u64 { assert terminal.cell_style(g, x, y).bg is terminal.Color.Default } }
+}
+
+test "the cursor is always inside the graphs" {
+    let u = sample_ui()
+    u.zoom = 0
+    // Exactly at the left edge.
+    u.go(u.now_ms - u.span())
+    assert u.start() < u.moment() && u.moment() <= u.end()
+    // The clock was set back, so that the recording lies in the future.
+    let v = sample_ui()
+    v.now_ms = T0
+    v.go(T0)
+    assert v.start() < v.moment() && v.moment() <= v.end()
+    assert v.far_start() <= v.start() && v.end() <= v.far_end()
+}
+
+test "a click into a gap shows the gap" {
+    let u = sample_ui()
+    u.points = [u.points[0], u.points[359]]
+    let _ = picture(mut u, 140, 44)
+    click(mut u, u.graph_x + 60, u.graph_top)
+    let middle = u.start() + 61 * u.span() / u.graph_w.to_i64()
+    assert u.moment() == middle
+    // A column shorter than an interval belongs to the interval around it.
+    let v = sample_ui()
+    v.zoom = 0
+    let _ = picture(mut v, 140, 44)
+    click(mut v, v.graph_x + 60, v.graph_top)
+    assert v.point_before(v.moment()) is .Some(_) && (v.moment() - T0) % SPAN == 0
+}
+
+test "the wheel leaves the table alone on other pages" {
+    let u = sample_ui()
+    let _ = picture(mut u, 140, 44)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    let _ = picture(mut u, 140, 44)
+    for y in 0..44u32 { let _ = u.on(terminal.Event.Mouse { kind: terminal.MOUSE_SCROLL_DOWN, button: 0, col: 1, row: y, mods: 0 }) }
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    assert u.at == 0
+}
+
+test "a write rate shows also if the read rate is unknown" {
+    let u = sample_ui()
+    u.programs[1].read = -1
+    u.programs[1].write = 123
+    assert picture(mut u, 70, 30).contains("123K") && picture(mut u, 80, 30).contains("123K")
 }

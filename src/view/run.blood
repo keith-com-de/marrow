@@ -182,22 +182,14 @@ priv fn Source.fill_later(mut s: Source, mut u: Ui) -> bool needs { std.sys.Fs }
         u.program = .Some(read_program(raw, u, p))
         return true
     }
-    if u.page == .Strata {
-        // One at a time, so that keys are never kept waiting for long.
-        for k in 0..u.events() {
-            let e = u.event_at(k)
-            if u.causes.get_view(e.from_ms) is .Some(_) { continue }
-            u.causes.insert(e.from_ms, name_cause(raw, e))
-            return true
-        }
-        return false
-    }
+    // One at a time, so that keys are never kept waiting for long.
+    if u.page == .Strata { return explain_next(raw, mut u, u.start(), u.end()) }
     // Looking back, a spike is explained as a whole, anything else by its last minute.
     let at = u.moment()
     let now = u.is_live()
     let about = if now { at / 60_000 * 60_000 } else { at }
     if u.page != .Core { return false }
-    if s.noted == .Some(about) { return u.has_details && s.explain_far(raw, mut u) }
+    if s.noted == .Some(about) { return u.has_details && explain_next(raw, mut u, u.far_start(), u.far_end()) }
     s.noted = .Some(about)
     let (from, to, kind): (i64, i64, marrow.timeline.Kind) = match u.spike_at(at) {
         .Some(e) => (e.from_ms, e.to_ms, e.kind),
@@ -209,18 +201,11 @@ priv fn Source.fill_later(mut s: Source, mut u: Ui) -> bool needs { std.sys.Fs }
     true
 }
 
-/// The cause of one more spike in the far timeline, for the details of a program.
-priv fn Source.explain_far(s: Source, raw: str, mut u: Ui) -> bool needs { std.sys.Fs } {
-    let i = u.spikes.len()
-    while i > 0 {
-        i -= 1
-        let e = u.spikes[i]
-        if e.to_ms <= u.far_start() { break }
-        if e.from_ms >= u.far_end() || u.causes.get_view(e.from_ms) is .Some(_) { continue }
-        u.causes.insert(e.from_ms, name_cause(raw, e))
-        return true
-    }
-    false
+/// Works out the cause of one more spike. Returns false if all of them are known.
+priv fn explain_next(raw: str, mut u: Ui, from: i64, to: i64) -> bool needs { std.sys.Fs } {
+    let e = u.next_untold(from, to) ?? return false
+    u.causes.insert(e.from_ms, name_cause(raw, e))
+    true
 }
 
 priv fn notes_of(c: marrow.timeline.Cause, kind: marrow.timeline.Kind) -> Vec<Note> {
@@ -248,6 +233,8 @@ priv fn notes_of(c: marrow.timeline.Cause, kind: marrow.timeline.Kind) -> Vec<No
 /// What caused a spike, as one line and as names to look up.
 priv fn name_cause(raw: str, e: marrow.timeline.Spike) -> Told needs { std.sys.Fs } {
     let c = marrow.timeline.cause(raw, e.from_ms, e.to_ms) catch { std.sys.IoError { .. } => return Told { line: "cannot be read" } }
+    // Without a time to compare with, everything would look new.
+    if !c.has_before { return Told { line: "nothing was recorded just before" } }
     let list = marrow.timeline.culprits(c, e.kind, 2)
     let parts: Vec<str> = []
     let who: Vec<Blame> = []
@@ -268,14 +255,17 @@ priv fn read_program(raw: str, u: Ui, old: Program) -> Program needs { std.sys.F
         let f = marrow.model.frame_between(last, c.now(), c.names)
         last = c.now().to_owned()
         if f.point.span_ms == 0 { continue }
-        let (cpu, memory, disk, count): (i64, i64, i64, i64) = (0, 0, 0, 0)
+        let none = marrow.model.UNKNOWN
+        let (cpu, memory, disk, count): (i64, i64, i64, i64) = (none, none, none, 0)
         for x in if p.is_group { f.groups } else { f.processes } {
             if c.names.list[x.name.to_u64()] != p.name || (!p.is_group && c.names.list[x.group.to_u64()] != p.in_group) { continue }
-            cpu += x.work()
-            memory += std.num.max(x.memory, 0)
-            disk += x.disk()
+            cpu = plus(cpu, if x.cpu < 0 { x.cpu } else { x.work() })
+            memory = plus(memory, x.memory)
+            disk = plus(disk, plus(x.read, x.write))
             count += 1
         }
+        // Not running is zero. Running without a figure is unknown.
+        if count == 0 { cpu = 0; memory = 0; disk = 0 }
         p.at.push(f.point.wall_ms)
         p.cpu.push(cpu)
         p.memory.push(memory)
@@ -283,4 +273,32 @@ priv fn read_program(raw: str, u: Ui, old: Program) -> Program needs { std.sys.F
         p.count.push(count)
     }
     p
+}
+
+test "a spike with nothing before it blames nobody, and unknown disk use stays unknown" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/raw")?
+        let w = marrow.store.Writer.open("/raw", "01234567-89ab-cdef-0123-456789abcdef", 100_000_000)?
+        let names = marrow.model.Names.new()
+        let steady = names.id("steady")
+        let e = marrow.store.Encoder.new()
+        for i in 0..6i64 {
+            let s = marrow.model.Snapshot { wall_ms: 10_000_000 + i * 10_000, boot_ms: 500_000 + i * 10_000, awake_ms: 500_000 + i * 10_000 }
+            for k in 0..marrow.model.SYSTEM_VALUES { s.system[k] = 0 }
+            s.system[marrow.model.S_CORES] = 1
+            s.system[marrow.model.S_USER] = i * 900
+            s.processes.push(marrow.model.Row { id: 10, start: 1, name: steady, group: 0, v: [i * 900, 1000, -1, -1, 1, 1, 0, 0] })
+            e.add(s, names)
+        }
+        w.append(marrow.store.seal(e), e.first_ms)?
+        let spikes = marrow.timeline.spikes(marrow.timeline.points("/raw", 0, std.i64.MAX)?)
+        assert spikes.len() == 1
+        assert name_cause("/raw", spikes[0]).who.len() == 0
+        let u = Ui.new(Look.dark())
+        u.now_ms = 10_050_000
+        let p = read_program("/raw", u, Program { name: "steady", title: "steady", group: "" })
+        assert p.disk[0] == -1 && p.cpu[0] == 900 && p.memory[0] == 1000
+        let other = read_program("/raw", u, Program { name: "absent", title: "absent", group: "" })
+        assert other.disk[0] == 0 && other.count[0] == 0
+    }
 }
