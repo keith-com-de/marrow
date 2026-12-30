@@ -1,0 +1,235 @@
+/// macOS: asks the kernel through `sysctl`, Mach and `libproc`.
+///
+/// The kernel tells CPU time, memory and disk use only for processes of the same user. For the
+/// others Marrow knows that they exist, and nothing more, unless it runs as root.
+///
+/// The records are decoded by plain functions, so tests feed them bytes on every system. The
+/// offsets are those of `sys/sysctl.h`, `sys/proc_info.h`, `sys/resource.h`, `mach/vm_statistics.h`
+/// and `net/if.h` on 64 bits. How to declare these calls was learned from `apps/bpm` of Blood (MIT).
+namespace marrow.collect
+
+const KINFO: u64 = 648
+const RUSAGE: u64 = 160
+const TASK: u64 = 96
+/// Header of one entry in the list of network interfaces, its name follows.
+const IF_HEADER: u64 = 160
+
+shareable extern service DarwinSys {
+    @target(os: "macos")
+    fn sysctl(@ptr mib: [i32], words: u32, @ptr mut out: [u8], mut len: u64, newp: u64, newlen: u64) -> i32 = "sysctl";
+    @target(os: "macos")
+    fn sysctl_named(name: std.ffi.CStr, @ptr mut out: [u8], mut len: u64, newp: u64, newlen: u64) -> i32 = "sysctlbyname";
+    @target(os: "macos")
+    fn host_self() -> u32 = "mach_host_self";
+    @target(os: "macos")
+    fn host_statistics(host: u32, flavor: i32, @ptr mut out: [u8], mut words: u32) -> i32 = "host_statistics64";
+    @target(os: "macos")
+    fn pid_rusage(pid: i32, flavor: i32, @ptr mut out: [u8]) -> i32 = "proc_pid_rusage";
+    @target(os: "macos")
+    fn pid_info(pid: i32, flavor: i32, arg: u64, @ptr mut out: [u8], size: i32) -> i32 = "proc_pidinfo";
+    @target(os: "macos")
+    fn pid_path(pid: i32, @ptr mut out: [u8], size: u32) -> i32 = "proc_pidpath";
+    @target(os: "macos")
+    fn timebase(@ptr mut out: [u8]) -> i32 = "mach_timebase_info";
+    @target(os: "macos")
+    fn ticks_awake() -> u64 = "mach_absolute_time";
+    @target(os: "macos")
+    fn ticks() -> u64 = "mach_continuous_time";
+}
+
+/// Mach counts time in ticks of `numer / denom` nanoseconds.
+priv fn ms(ticks: u64, numer: u64, denom: u64) -> u64 { ticks / denom * numer / 1_000_000 }
+
+/// The answer to a named question, empty if there is none.
+priv fn named(name: std.ffi.CStr) -> std.bytes.Bytes needs { DarwinSys } {
+    let out = std.bytes.Bytes.zeroed(256)
+    let len: u64 = 256
+    let got: i32 = if std.os.target() is .MacOs { let s = out.slice_mut(0, 256); DarwinSys.sysctl_named(name, mut s, mut len, 0, 0) } else { -1 }
+    out.truncate(if got == 0 { std.num.min(len, 256) } else { 0 })
+    out
+}
+
+fn darwin_text(name: std.ffi.CStr) -> str needs { DarwinSys } {
+    let b = named(name)
+    until_nul(b.view_of(), 0, b.len())
+}
+
+priv fn until_nul(b: [u8], from: u64, to: u64) -> str {
+    let end = std.bytes.find_byte(b, from, std.num.min(to, b.len), 0)
+    std.text.from_utf8_lossy(b[from..end])
+}
+
+fn darwin_boot_id() -> str needs { DarwinSys } fails { std.sys.IoError } {
+    let id = darwin_text(c"kern.bootsessionuuid")
+    if id.len() != 36 { fail std.sys.io_of(std.os.EINVAL, "kern.bootsessionuuid") }
+    id
+}
+
+/// Asks for a list of unknown length. It may grow between two questions.
+priv fn list(mib: [i32], mut into: std.bytes.Bytes) -> bool needs { DarwinSys } {
+    if !(std.os.target() is .MacOs) { return false }
+    let room = std.num.max(into.cap(), 262_144)
+    for _ in 0..8u64 {
+        into = std.bytes.Bytes.zeroed(room)
+        let len = room
+        let s = into.slice_mut(0, room)
+        if DarwinSys.sysctl(mib, mib.len.to_u32(), mut s, mut len, 0, 0) == 0 {
+            into.truncate(std.num.min(len, room))
+            return true
+        }
+        room *= 2
+    }
+    false
+}
+
+/// One process from the list of all processes.
+@derive(Copy)
+pub struct Kinfo { pub id: u64, pub parent: i64, pub uid: i64, pub start_us: u64, pub alias: u64, pub at: u64 }
+
+pub fn parse_kinfo(b: [u8], at: u64) -> Option<Kinfo> {
+    if at + KINFO > b.len { return .None }
+    .Some(Kinfo {
+        id: u32_at(b, at + 40),
+        parent: u32_at(b, at + 560).to_i64(),
+        uid: u32_at(b, at + 420).to_i64(),
+        start_us: u64_at(b, at) * 1_000_000 + u32_at(b, at + 8),
+        alias: std.hash.xxh64(b[at + 243..at + 260], 0),
+        at,
+    })
+}
+
+/// The application a program belongs to: the outermost `Name.app` in its path. That is what
+/// people call the dozens of helpers of a browser.
+pub fn app_of(path: str) -> str {
+    let parts = std.text.split(path, "/")
+    for i in 0..parts.len() { if i + 1 < parts.len() && parts[i].len() > 4 && parts[i].ends_with(".app") { return parts[i].clone() } }
+    ""
+}
+
+/// Real network cards. The list starts each entry with its length and kind.
+pub fn parse_interfaces(b: [u8], mut names: marrow.model.Names, mut out: Vec<marrow.model.Row>) {
+    let at: u64 = 0
+    while at + 4 <= b.len {
+        let len = b[at].to_u64() | (b[at + 1].to_u64() << 8)
+        if len < 4 || at + len > b.len { return }
+        // 0x12 is an interface with 64-bit counters, the others are addresses.
+        if b[at + 3] == 0x12 && len >= IF_HEADER + 8 {
+            let from = at + IF_HEADER + 8
+            let to = std.num.min(from + b[at + IF_HEADER + 5].to_u64(), at + len)
+            let name = std.text.from_utf8_lossy(b[from..to])
+            // Bridges and tunnels repeat the traffic of the cards, which are called en0, en1 and so on.
+            if name.starts_with("en") { out.push(device_row(mut names, "net:$name", u64_at(b, at + 96), u64_at(b, at + 104))) }
+        }
+        at += len
+    }
+}
+
+/// KiB that could be handed out: everything but what applications hold, what the kernel holds and
+/// what is compressed. The Activity Monitor counts the same way. `None` if the record is short.
+pub fn parse_available(b: [u8], page: u64, total_kib: u64) -> Option<u64> {
+    if b.len < 144 { return .None }
+    let internal = u32_at(b, 140)
+    let used = internal - std.num.min(u32_at(b, 88), internal) + u32_at(b, 12) + u32_at(b, 128)
+    .Some(total_kib - std.num.min(used * (page / 1024), total_kib))
+}
+
+priv fn Collector.statistics(mut c: Collector, flavor: i32) needs { DarwinSys } {
+    c.buf = std.bytes.Bytes.zeroed(256)
+    if !(std.os.target() is .MacOs) { c.buf.clear(); return }
+    if c.port == 0 { c.port = DarwinSys.host_self() }
+    let words: u32 = 64
+    let s = c.buf.slice_mut(0, 256)
+    let got = DarwinSys.host_statistics(c.port, flavor, mut s, mut words)
+    c.buf.truncate(if got == 0 { std.num.min(words.to_u64() * 4, 256) } else { 0 })
+}
+
+fn Collector.read_darwin(mut c: Collector, mut s: marrow.model.Snapshot) needs { DarwinSys } fails { std.sys.IoError } {
+    if !(std.os.target() is .MacOs) { fail unsupported() }
+    let base = std.bytes.Bytes.zeroed(8)
+    let base_s = base.slice_mut(0, 8)
+    let _ = DarwinSys.timebase(mut base_s)
+    let numer = std.num.max(u32_at(base.view_of(), 0), 1)
+    let denom = std.num.max(u32_at(base.view_of(), 4), 1)
+    s.boot_ms = ms(DarwinSys.ticks(), numer, denom).to_i64()
+    s.awake_ms = ms(DarwinSys.ticks_awake(), numer, denom).to_i64()
+
+    s.system[marrow.model.S_CORES] = u32_at(named(c"hw.logicalcpu").view_of(), 0).to_i64()
+    c.statistics(3)
+    if c.buf.len() >= 16 {
+        // Ticks of a hundredth of a second, in this order: user, system, idle, nice.
+        let b = c.buf.view_of()
+        s.system[marrow.model.S_USER] = u32_at(b, 0).to_i64()
+        s.system[marrow.model.S_SYSTEM] = u32_at(b, 4).to_i64()
+        s.system[marrow.model.S_IDLE] = u32_at(b, 8).to_i64()
+        s.system[marrow.model.S_NICE] = u32_at(b, 12).to_i64()
+    }
+    let total = u64_at(named(c"hw.memsize").view_of(), 0) / 1024
+    if total > 0 {
+        s.system[marrow.model.S_MEM_TOTAL] = total.to_i64()
+        c.statistics(4)
+        if parse_available(c.buf.view_of(), u32_at(named(c"vm.pagesize").view_of(), 0), total) is .Some(n) { s.system[marrow.model.S_MEM_AVAILABLE] = n.to_i64() }
+    }
+    let swap = named(c"vm.swapusage")
+    if swap.len() >= 24 {
+        s.system[marrow.model.S_SWAP_TOTAL] = (u64_at(swap.view_of(), 0) / 1024).to_i64()
+        s.system[marrow.model.S_SWAP_FREE] = (u64_at(swap.view_of(), 8) / 1024).to_i64()
+    }
+
+    let boot = named(c"kern.boottime")
+    let boot_us = u64_at(boot.view_of(), 0) * 1_000_000 + u32_at(boot.view_of(), 8)
+    let all = std.bytes.Bytes.with_capacity(0)
+    // CTL_KERN, KERN_PROC, KERN_PROC_ALL
+    if !list([1, 14, 0, 0], mut all) { fail std.sys.io_of(std.os.EINVAL, "the list of processes") }
+    let use_ = std.bytes.Bytes.zeroed(RUSAGE)
+    let task = std.bytes.Bytes.zeroed(TASK)
+    let denied: i64 = 0
+    let dropped: i64 = 0
+    let at: u64 = 0
+    while parse_kinfo(all.view_of(), at) is .Some(k) {
+        at += KINFO
+        if s.processes.len() >= MAX_PROCESSES { dropped += 1; continue }
+        let old = c.last_seen(k.id)
+        let now = if old is .Some(o) && o.raw == k.start_us && o.alias == k.alias { o } else {
+            let path = path_of(k.id)
+            let name = if path == "" { until_nul(all.view_of(), k.at + 243, k.at + 260) } else { last_part(path) }
+            let kept = if old is .Some(o) && o.raw == k.start_us { o.start } else { after(boot_us / 10_000, k.start_us / 10_000) }
+            let app = app_of(path)
+            Seen { raw: k.start_us, start: kept, alias: k.alias, name: c.names.id(name), group: if app == "" { 0 } else { c.names.id(app) } }
+        }
+        c.seen.insert(k.id, now)
+        let v: [i64; 8] = [marrow.model.UNKNOWN; 8]
+        v[marrow.model.PARENT] = k.parent
+        v[marrow.model.UID] = k.uid
+        let pid = k.id.to_i32()
+        let use_s = use_.slice_mut(0, RUSAGE)
+        if DarwinSys.pid_rusage(pid, 2, mut use_s) == 0 {
+            let b = use_.view_of()
+            v[marrow.model.CPU] = (ms(u64_at(b, 16) + u64_at(b, 24), numer, denom) / 10).to_i64()
+            v[marrow.model.CHILD_CPU] = (ms(u64_at(b, 96) + u64_at(b, 104), numer, denom) / 10).to_i64()
+            v[marrow.model.MEMORY] = (u64_at(b, 64) / 1024).to_i64()
+            v[marrow.model.READ] = (u64_at(b, 144) / 1024).to_i64()
+            v[marrow.model.WRITE] = (u64_at(b, 152) / 1024).to_i64()
+        } else { denied += 1 }
+        let task_s = task.slice_mut(0, TASK)
+        if DarwinSys.pid_info(pid, 4, 0, mut task_s, TASK.to_i32()) == TASK.to_i32() { v[marrow.model.THREADS] = u32_at(task.view_of(), 84).to_i64() }
+        s.processes.push(marrow.model.Row { id: k.id, start: now.start, name: now.name, group: now.group, v })
+    }
+    s.system[marrow.model.S_IO_DENIED] = denied
+    s.system[marrow.model.S_DROPPED] = dropped
+    // CTL_NET, PF_ROUTE, 0, 0, NET_RT_IFLIST2, 0
+    if list([4, 17, 0, 0, 6, 0], mut all) { parse_interfaces(all.view_of(), mut c.names, mut s.devices) }
+}
+
+/// Where the program of a process is. The path is used for its name and is not recorded.
+priv fn path_of(id: u64) -> str needs { DarwinSys } {
+    if !(std.os.target() is .MacOs) { return "" }
+    let b = std.bytes.Bytes.zeroed(4096)
+    let s = b.slice_mut(0, 4096)
+    if DarwinSys.pid_path(id.to_i32(), mut s, 4096) <= 0 { return "" }
+    until_nul(b.view_of(), 0, 4096)
+}
+
+priv fn last_part(path: str) -> str {
+    let parts = std.text.split(path, "/")
+    parts[parts.len() - 1].clone()
+}

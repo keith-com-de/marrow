@@ -1,0 +1,167 @@
+/// The records of macOS and Windows, built by hand, and one real look at the machine the tests
+/// run on.
+namespace marrow.collect
+
+/// Writes `n` in `size` bytes, lowest first.
+priv fn poke(mut b: std.bytes.Bytes, at: u64, size: u64, n: u64) {
+    let s = b.slice_mut(at, at + size)
+    for i in 0..size { s[i] = ((n >> (8 * i)) & 0xFF).to_u8() }
+}
+
+priv fn poke_text(mut b: std.bytes.Bytes, at: u64, step: u64, text: str) {
+    for i in 0..text.len() { poke(mut b, at + i * step, 1, text.byte(i).to_u64()) }
+}
+
+priv fn value(rows: Vec<marrow.model.Row>, names: marrow.model.Names, name: str, which: u64) -> i64 {
+    for r in rows { if names.list[r.name.to_u64()] == name { return r.v[which] } }
+    -2
+}
+
+test "macOS: a process record" {
+    let b = std.bytes.Bytes.zeroed(KINFO)
+    poke(mut b, 0, 8, 1_700_000_000)
+    poke(mut b, 8, 4, 250_000)
+    poke(mut b, 40, 4, 4321)
+    poke_text(mut b, 243, 1, "zsh")
+    poke(mut b, 420, 4, 501)
+    poke(mut b, 560, 4, 1)
+    let k = parse_kinfo(b.view_of(), 0).get()?
+    assert k.id == 4321
+    assert k.uid == 501
+    assert k.parent == 1
+    assert k.start_us == 1_700_000_000_250_000
+    assert parse_kinfo(b.view_of(), 1) is .None
+}
+
+test "macOS: helpers belong to the outermost application" {
+    assert app_of("/Applications/Web.app/Contents/Frameworks/Web Helper.app/Contents/MacOS/Web Helper") == "Web.app"
+    assert app_of("/usr/libexec/logd") == ""
+    assert app_of("/tmp/tool.app") == ""
+    assert app_of("") == ""
+}
+
+test "macOS: only real cards are counted" {
+    let b = std.bytes.Bytes.zeroed(3 * 180)
+    for (i, name) in [(0u64, "en0"), (1, "lo0"), (2, "utun3")] {
+        let at = i * 180
+        poke(mut b, at, 2, 180)
+        poke(mut b, at + 3, 1, 0x12)
+        poke(mut b, at + 96, 8, 2048 * (i + 1))
+        poke(mut b, at + 104, 8, 5_000_000_000)
+        poke(mut b, at + IF_HEADER + 5, 1, name.len())
+        poke_text(mut b, at + IF_HEADER + 8, 1, name)
+    }
+    let names = marrow.model.Names.new()
+    let out: Vec<marrow.model.Row> = []
+    parse_interfaces(b.view_of(), mut names, mut out)
+    assert out.len() == 1
+    assert value(out, names, "net:en0", marrow.model.READ) == 2
+    assert value(out, names, "net:en0", marrow.model.WRITE) == 4_882_812
+    // A list that is cut off or claims a length of nothing ends there.
+    for cut in [0u64, 3, 179, 181] { parse_interfaces(b.view_of()[0..cut], mut names, mut out) }
+    poke(mut b, 0, 2, 0)
+    parse_interfaces(b.view_of(), mut names, mut out)
+    assert out.len() == 2
+}
+
+test "macOS: available memory" {
+    let b = std.bytes.Bytes.zeroed(152)
+    poke(mut b, 12, 4, 100)
+    poke(mut b, 88, 4, 50)
+    poke(mut b, 128, 4, 25)
+    poke(mut b, 140, 4, 250)
+    // 200 pages of applications, 100 of the kernel, 25 compressed, 16 KiB each.
+    assert (parse_available(b.view_of(), 16_384, 10_000) ?? 0) == 10_000 - 325 * 16
+    assert (parse_available(b.view_of(), 16_384, 100) ?? 1) == 0
+    assert parse_available(b.view_of()[0..100], 16_384, 100) is .None
+}
+
+test "Windows: a process record" {
+    let base: u64 = 0x1_0000
+    let b = std.bytes.Bytes.zeroed(SPI + 32)
+    poke(mut b, 0, 4, 0)
+    poke(mut b, 4, 4, 7)
+    poke(mut b, 32, 8, 133_000_000_000_000_000)
+    poke(mut b, 40, 8, 30_000_000)
+    poke(mut b, 48, 8, 20_000_000)
+    poke(mut b, 56, 2, 16)
+    poke(mut b, 64, 8, base + SPI)
+    poke(mut b, 80, 8, 99)
+    poke(mut b, 88, 8, 4)
+    poke(mut b, 144, 8, 1_048_576)
+    poke(mut b, 232, 8, 4096)
+    poke(mut b, 240, 8, 8192)
+    poke_text(mut b, SPI, 2, "code.EXE")
+    let p = parse_listed(b.view_of(), 0, base).get()?
+    assert p.id == 99
+    assert p.name == "code"
+    assert p.v[marrow.model.CPU] == 500
+    assert p.v[marrow.model.MEMORY] == 1024
+    assert p.v[marrow.model.THREADS] == 7
+    assert p.v[marrow.model.PARENT] == 4
+    assert p.v[marrow.model.READ] == 4
+    assert p.v[marrow.model.WRITE] == 8
+    // A name that points out of the list is no name.
+    poke(mut b, 64, 8, base + SPI + 30)
+    assert parse_listed(b.view_of(), 0, base).get()?.name == ""
+    poke(mut b, 64, 8, base - 8)
+    assert parse_listed(b.view_of(), 0, base).get()?.name == ""
+    assert parse_listed(b.view_of(), 40, base) is .None
+}
+
+test "Windows: disks and real cards" {
+    let names = marrow.model.Names.new()
+    let d = std.bytes.Bytes.zeroed(88)
+    poke(mut d, 0, 8, 10_240)
+    poke(mut d, 8, 8, 20_480)
+    poke(mut d, 32, 8, 900_000)
+    poke(mut d, 56, 8, 1_100_000)
+    let r = parse_disk(d.view_of(), "disk:PhysicalDrive0", mut names).get()?
+    assert r.v[marrow.model.READ] == 10
+    assert r.v[marrow.model.WRITE] == 20
+    assert r.v[marrow.model.CPU] == 2
+    let t = std.bytes.Bytes.zeroed(8 + 2 * IF_ROW)
+    for (i, flags) in [(0u64, 1u64), (1, 3)] {
+        let at = 8 + i * IF_ROW
+        poke_text(mut t, at + 28, 2, "Ethernet")
+        poke(mut t, at + 1152, 1, flags)
+        poke(mut t, at + 1208, 8, 3072)
+        poke(mut t, at + 1280, 8, 1024)
+    }
+    let out: Vec<marrow.model.Row> = []
+    parse_if_table(t.view_of(), mut names, mut out)
+    assert out.len() == 1
+    assert value(out, names, "net:Ethernet", marrow.model.READ) == 3
+    assert value(out, names, "net:Ethernet", marrow.model.WRITE) == 1
+}
+
+test "Windows: the number of starts fills an identifier" {
+    assert boot_text(7) == "00000000-0000-0000-0000-000000000007"
+    assert boot_text(4_294_967_295).len() == 36
+}
+
+test "this machine answers" {
+    provide { DarwinSys, WindowsSys, std.sys.Host, OwnKernel } {
+        let c = Collector.new()
+        assert c.boot_id()?.len() == 36
+        assert c.boot_id()? == c.boot_id()?
+        let a = c.snapshot()?
+        let b = c.snapshot()?
+        assert a.boot_ms > 0 && b.boot_ms >= a.boot_ms
+        assert a.awake_ms > 0 && a.awake_ms <= a.boot_ms + 1000
+        assert a.system[marrow.model.S_CORES] > 0
+        assert b.system[marrow.model.S_IDLE] >= a.system[marrow.model.S_IDLE] && a.system[marrow.model.S_IDLE] > 0
+        let total = a.system[marrow.model.S_MEM_TOTAL]
+        let free = a.system[marrow.model.S_MEM_AVAILABLE]
+        assert total > 100_000 && free > 0 && free < total
+        let me = std.sys.Process.pid().to_u64()
+        let found: Vec<marrow.model.Row> = []
+        for s in [a.processes.clone(), b.processes.clone()] { for p in s { if p.id == me { found.push(p) } } }
+        assert found.len() == 2
+        assert found[0].start == found[1].start && found[0].start > 0
+        assert found[0].v[marrow.model.MEMORY] > 100
+        assert found[1].v[marrow.model.CPU] >= found[0].v[marrow.model.CPU] && found[0].v[marrow.model.CPU] >= 0
+        assert found[0].start.to_i64() * 10 <= a.boot_ms + 1000
+        assert c.names.list[found[0].name.to_u64()] != ""
+    }
+}

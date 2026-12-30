@@ -74,11 +74,28 @@ priv fn start_line() -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
     }
 }
 
+const NOT_SEEN: str = "Not seen   programs that start and end between two snapshots. Their CPU time is recorded with their parent\n"
+
 /// What a snapshot could and could not see.
-pub fn sight(s: marrow.model.Snapshot) -> str {
+pub fn sight(s: marrow.model.Snapshot, on: std.os.Os) -> str {
     let all = s.processes.len()
     let denied = s.system[marrow.model.S_IO_DENIED].to_u64()
-    let out = "Processes  $all, disk use known for ${all - std.num.min(all, denied)}\n"
+    let known = all - std.num.min(all, denied)
+    if on is .MacOs {
+        return "Processes  $all, CPU, memory and disk use known for $known
+           macOS tells them only for your own processes, the others are just names
+Disks      not read yet
+Pressure   not available, spikes are found by CPU use only
+$NOT_SEEN"
+    }
+    if on is .Windows {
+        return "Processes  $all
+           what they read and write includes memory, pipes and devices, not only disks
+Pressure   not available, spikes are found by CPU use only
+Not seen   programs that start and end between two snapshots
+"
+    }
+    let out = "Processes  $all, disk use known for $known\n"
     if denied > 0 { out.push("           the kernel shows disk use only for your own processes, others are covered by their group\n") }
     if all < 10 { out.push("           /proc seems to hide processes of other users (hidepid)\n") }
     if s.system[marrow.model.S_DROPPED] > 0 { out.push("           ${s.system[marrow.model.S_DROPPED]} more were left out\n") }
@@ -93,19 +110,19 @@ pub fn sight(s: marrow.model.Snapshot) -> str {
     } else {
         out.push("Groups     ${s.groups.len()}, memory known for $memory, disk use for $disk\n")
     }
-    let known: Vec<str> = []
+    let told: Vec<str> = []
     let unknown: Vec<str> = []
     for p in [("CPU", marrow.model.S_CPU_SOME), ("memory", marrow.model.S_MEM_SOME), ("disk", marrow.model.S_IO_SOME)] {
         let (name, at) = p
-        if s.system[at] >= 0 { known.push(name.clone()) } else { unknown.push(name.clone()) }
+        if s.system[at] >= 0 { told.push(name.clone()) } else { unknown.push(name.clone()) }
     }
-    out.push("Pressure   ${if known.len() > 0 { std.text.join(known, ", ") } else { "not available, spikes are found by CPU use only" }}\n")
-    if known.len() > 0 && unknown.len() > 0 { out.push("           not available for ${std.text.join(unknown, ", ")}\n") }
-    out.push("Not seen   programs that start and end between two snapshots. Their CPU time is recorded with their parent\n")
+    out.push("Pressure   ${if told.len() > 0 { std.text.join(told, ", ") } else { "not available, spikes are found by CPU use only" }}\n")
+    if told.len() > 0 && unknown.len() > 0 { out.push("           not available for ${std.text.join(unknown, ", ")}\n") }
+    out.push(NOT_SEEN)
     out
 }
 
-pub fn report(dir: str) -> str needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
+pub fn report(dir: str) -> str needs { marrow.collect.Kernel, std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
     let c = marrow.collect.Collector.new()
-    "${history_lines(dir)?}Recorder   ${if marrow.record.is_recording(marrow.record.raw_dir(dir)) { "running" } else { "not running" }}\n${start_line()}${sight(c.snapshot()?)}"
+    "${history_lines(dir)?}Recorder   ${if marrow.record.is_recording(marrow.record.raw_dir(dir)) { "running" } else { "not running" }}\n${start_line()}${sight(c.snapshot()?, std.os.target())}"
 }

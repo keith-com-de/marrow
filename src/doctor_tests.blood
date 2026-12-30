@@ -22,10 +22,10 @@ test "a survey counts gaps by the usual interval" {
 
 test "what cannot be read is said" {
     let s = marrow.model.Snapshot {}
-    let text = sight(s)
+    let text = sight(s, .Linux)
     assert text.contains("hidepid")
     assert text.contains("control groups version 2")
     assert text.contains("spikes are found by CPU use only")
     s.system[marrow.model.S_CPU_SOME] = 0
-    assert sight(s).contains("not available for memory, disk")
+    assert sight(s, .Linux).contains("not available for memory, disk")
 }

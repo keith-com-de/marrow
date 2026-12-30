@@ -15,7 +15,7 @@ priv struct Source {
 
 priv fn wall() -> i64 needs { std.sys.Clock } { std.sys.Clock.wall().ns / 1_000_000 }
 
-priv fn Source.sample(mut s: Source, mut a: App) needs { std.sys.Fs, std.sys.Clock } {
+priv fn Source.sample(mut s: Source, mut a: App) needs { std.sys.Fs, std.sys.Clock, marrow.collect.Kernel } {
     let now = s.live.snapshot() catch { std.sys.IoError { .. } => return }
     let f = marrow.model.frame_between(s.last, now, s.live.names)
     s.last = now
@@ -32,7 +32,7 @@ priv fn Source.sample(mut s: Source, mut a: App) needs { std.sys.Fs, std.sys.Clo
 }
 
 /// Reads what the window needs and does not have. Returns true if something is new.
-priv fn Source.fill(mut s: Source, mut a: App) -> bool needs { std.sys.Fs, std.sys.Clock } {
+priv fn Source.fill(mut s: Source, mut a: App) -> bool needs { std.sys.Fs, std.sys.Clock, marrow.collect.Kernel } {
     // Back to the present: the processes of the past must not stay on the screen.
     if a.is_live() && s.shown is .Some(_) {
         s.shown = .None
@@ -80,7 +80,7 @@ priv fn Source.cause_of(s: Source, k: marrow.timeline.Spike) -> str needs { std.
     "no program stands out"
 }
 
-priv fn window(dir: str, back_ms: Option<i64>) -> u8 needs { ui.WindowHost, std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdio } {
+priv fn window(dir: str, back_ms: Option<i64>) -> u8 needs { ui.WindowHost, marrow.collect.Kernel, std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdio } {
     let a = App.new()
     a.now_ms = wall()
     a.zone_ms = (std.sys.Clock.zone_offset(std.sys.Clock.wall()) ?? 0) * 1000
@@ -126,7 +126,7 @@ priv fn window(dir: str, back_ms: Option<i64>) -> u8 needs { ui.WindowHost, std.
 }
 
 pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdio } {
-    provide { ui.WindowHost } {
+    provide { ui.WindowHost, marrow.collect.NoKernel } {
         let args = std.os.args()
         let dir = "${std.sys.state_dir() ?? "."}/marrow"
         let back: Option<i64> = .None

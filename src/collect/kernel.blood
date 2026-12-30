@@ -1,0 +1,27 @@
+/// Joins the readers of macOS and Windows. The window prototype leaves them out.
+namespace marrow.collect
+
+/// The system this program was built for.
+pub layer OwnKernel: Kernel needs { DarwinSys, WindowsSys, std.sys.Env } {
+    fn read(mut c: Collector, mut s: marrow.model.Snapshot) fails { std.sys.IoError } {
+        match std.os.target() {
+            .MacOs => c.read_darwin(mut s)?,
+            .Windows => c.read_windows(mut s)?,
+            .Linux | .Wasm => fail unsupported(),
+        }
+    }
+    fn boot_id() -> str fails { std.sys.IoError } {
+        match std.os.target() {
+            .MacOs => darwin_boot_id()?,
+            .Windows => windows_boot_id()?,
+            .Linux | .Wasm => fail unsupported(),
+        }
+    }
+    fn host_name() -> str {
+        match std.os.target() {
+            .MacOs => darwin_text(c"kern.hostname"),
+            .Windows => std.sys.Env.var("COMPUTERNAME") ?? "",
+            .Linux | .Wasm => "",
+        }
+    }
+}

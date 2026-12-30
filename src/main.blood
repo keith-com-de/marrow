@@ -76,7 +76,7 @@ priv fn wanted(dir: Option<str>, limit: Option<str>, interval: Option<u64>) -> m
     marrow.setup.settings(dir, bytes, interval)?
 }
 
-priv fn record(interval: Option<u64>, limit: Option<str>, dir: Option<str>) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Signals, std.sys.Stdio } {
+priv fn record(interval: Option<u64>, limit: Option<str>, dir: Option<str>) -> u8 needs { marrow.collect.Kernel, std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Signals, std.sys.Stdio } {
     let s = wanted(dir, limit, interval) catch { e => return stop(e) }
     try { marrow.record.run(marrow.record.Options { dir: s.dir, interval_s: s.interval_s, limit: s.limit })? } catch { e => failed(e) }
 }
@@ -127,7 +127,7 @@ priv fn setup_steps(f: SetupFlags) -> u8 needs { std.sys.Fs, std.sys.Clock, std.
     } else { answer("\nNothing was changed. To do this, add --yes.\n") }
 }
 
-priv fn doctor(dir: Option<str>) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Stdio } {
+priv fn doctor(dir: Option<str>) -> u8 needs { marrow.collect.Kernel, std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Stdio } {
     let s = wanted(dir, .None, .None) catch { e => return stop(e) }
     try { std.sys.Stdio.write_out(marrow.doctor.report(s.dir)?)?; 0 } catch { e => failed(e) }
 }
@@ -185,7 +185,7 @@ priv fn is_utf8() -> bool needs { std.sys.Env } {
     false
 }
 
-priv fn look(v: View) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdio, terminal.HostSys, std.os.Libc, std.os.ExitCleanup } {
+priv fn look(v: View) -> u8 needs { marrow.collect.Kernel, std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdio, terminal.HostSys, std.os.Libc, std.os.ExitCleanup } {
     let sort: marrow.show.Sort = match v.sort { "cpu" => .Cpu, "mem" => .Memory, "disk" => .Disk, "name" => .Name, _ => return refuse("--sort takes cpu, mem, disk or name") }
     let now = wall_ms()
     let at = if v.at is .Some(t) { marrow.when.moment(t, now) ?? return refuse("--at takes a time such as 14:30, 3h, 'yesterday 9:15' or '2026-12-30 14:30'") } else { now }
@@ -208,8 +208,12 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Proc
             _ => { std.sys.Stdio.write_out(u.message) catch { std.sys.IoError { .. } => return 1 }; 0 },
         },
     }
-    match c {
-        .Look(v) => provide { terminal.HostSys, std.os.Libc, std.os.ExitCleanup } { look(v) },
+    provide { marrow.collect.DarwinSys, marrow.collect.WindowsSys, marrow.collect.OwnKernel, terminal.HostSys, std.os.Libc, std.os.ExitCleanup } { command(move c) }
+}
+
+priv fn command(move c: Cli) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Signals, std.sys.Stdio, marrow.collect.Kernel, terminal.HostSys, std.os.Libc, std.os.ExitCleanup } {
+    match move c {
+        .Look(v) => look(v),
         .History { last, json, dir } => history(last, json, dir),
         .Inspect { name, last, json, dir } => inspect(name, last, json, dir),
         .Record { interval, limit, dir } => record(interval, limit, dir),

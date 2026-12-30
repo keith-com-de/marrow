@@ -19,7 +19,7 @@ pub struct Recorder {
 }
 
 /// The directory must exist. The caller holds the lock on it.
-pub fn Recorder.open(o: Options, move from: marrow.collect.Collector) -> Recorder needs { std.sys.Fs } fails { std.sys.IoError } {
+pub fn Recorder.open(o: Options, move from: marrow.collect.Collector) -> Recorder needs { std.sys.Fs, marrow.collect.Kernel } fails { std.sys.IoError } {
     let boot = from.boot_id()?
     Recorder {
         from,
@@ -42,7 +42,7 @@ pub fn is_recording(raw: str) -> bool needs { std.sys.Fs } {
 }
 
 /// Takes one snapshot. True if the block should be written now.
-pub fn Recorder.sample(mut r: Recorder) -> bool needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+pub fn Recorder.sample(mut r: Recorder) -> bool needs { std.sys.Fs, std.sys.Clock, marrow.collect.Kernel } fails { std.sys.IoError } {
     let s = r.from.snapshot()?
     // Time must not run backwards inside a block, readers rely on it.
     let back = r.block.count > 0 && s.wall_ms < r.block.last_ms()
@@ -69,7 +69,7 @@ pub fn prepare(dir: str) needs { std.sys.Fs } fails { std.sys.IoError } {
 }
 
 /// Records until a signal arrives. Returns the exit code.
-pub fn run(o: Options) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Signals, std.sys.Stdio } fails { std.sys.IoError } {
+pub fn run(o: Options) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Signals, std.sys.Stdio, marrow.collect.Kernel } fails { std.sys.IoError } {
     prepare(o.dir)?
     // Viewers hold the lock for a moment to see whether somebody records, so once is not enough.
     for _ in 0..5u64 {
@@ -86,7 +86,7 @@ pub fn run(o: Options) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Signals,
     1
 }
 
-priv fn record_until_signal(o: Options) needs { std.sys.Fs, std.sys.Clock, std.sys.Signals, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn record_until_signal(o: Options) needs { std.sys.Fs, std.sys.Clock, std.sys.Signals, std.sys.Stdio, marrow.collect.Kernel } fails { std.sys.IoError } {
     let signals = std.sys.Signals.open([std.sys.Signal.Int, .Term, .Hup])?
     defer close_signals(move signals)
     let r = Recorder.open(o, marrow.collect.Collector.new())?

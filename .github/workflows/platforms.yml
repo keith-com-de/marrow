@@ -77,32 +77,16 @@ jobs:
         with:
           name: shots-${{ matrix.os }}
           path: shots
-      - name: Record this machine
+      - name: Record this machine and compare with psutil
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
-          ./marrow record --interval 1 --dir history & pid=$!
-          sleep 5
-          kill -TERM $pid || true
-          wait $pid || true
-          ./marrow doctor --dir history
+          py="$RUNNER_TEMP/venv/bin/python" program=marrow
+          if [ "$RUNNER_OS" = Windows ]; then py="$RUNNER_TEMP/venv/Scripts/python.exe" program=marrow.exe; fi
+          "$py" -m pip -q install psutil
+          "$py" probes/native.py "$program" history
       - name: Install, change and remove the background service
         if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: |
           sudo loginctl enable-linger "$USER"
           sleep 2
           sh probes/service.sh ./marrow
-      - name: Read the processes with the monitor that comes with Blood
-        if: ${{ !cancelled() }}
-        run: |
-          git clone -q --depth 1 --branch "v$BLOOD_VERSION" --filter=blob:none --sparse https://github.com/anomalyco/blood "$RUNNER_TEMP/source"
-          cd "$RUNNER_TEMP/source"
-          git sparse-checkout set apps/bpm
-          cp -r apps/bpm "$RUNNER_TEMP/bpm"
-          cd "$RUNNER_TEMP/bpm"
-          rm -f ./*_tests.blood
-          python3 -c "import re; s=open('package.blood').read(); open('package.blood','w').write(re.sub(r'Dep \{ name: (\S+)\"', r'Dep { name: \1\", source: .Blood', s))"
-          cat package.blood | head -12
-          blood pkg lock
-          blood build -o monitor
-          ./monitor --once --sort mem > list.txt
-          cut -c1-70 list.txt | sed -n 1,12p

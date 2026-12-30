@@ -28,7 +28,7 @@ pub struct Drawing { pub ascii: bool = false, pub flat: bool = false }
 
 /// Runs until the user quits. Returns the exit code. `at` starts in the past.
 pub fn run(dir: str, at: Option<i64>, sort: marrow.show.Sort, drawing: Drawing) -> u8
-    needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio, std.sys.Env, terminal.HostSys, std.os.Libc, std.os.ExitCleanup }
+    needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio, std.sys.Env, terminal.HostSys, std.os.Libc, std.os.ExitCleanup, marrow.collect.Kernel }
 {
     let caps = terminal.caps_from_env()
     let look = if caps.color is .Mono { Look.without_colour() } else { Look.dark() }
@@ -123,7 +123,7 @@ priv fn Source.load_older(mut s: Source, mut u: Ui, until_ms: i64) needs { std.s
 }
 
 /// Takes a live snapshot.
-priv fn Source.sample(mut s: Source, mut u: Ui) needs { std.sys.Fs, std.sys.Clock } {
+priv fn Source.sample(mut s: Source, mut u: Ui) needs { std.sys.Fs, std.sys.Clock, marrow.collect.Kernel } {
     let now = s.live.snapshot() catch { std.sys.IoError { .. } => return }
     let f = marrow.model.frame_between(s.last, now, s.live.names)
     s.last = now

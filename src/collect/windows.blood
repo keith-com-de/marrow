@@ -1,0 +1,212 @@
+/// Windows: asks the kernel through `ntdll`, `kernel32` and the IP helper library.
+///
+/// What Windows counts as reading and writing of a process is all its input and output, from
+/// files in memory, pipes and devices too. Only the numbers of a whole disk are about the disk.
+///
+/// The records are decoded by plain functions, so tests feed them bytes on every system. The
+/// offsets are those of `winternl.h`, `winioctl.h` and `netioapi.h` on 64 bits. The list of
+/// processes is read the way `apps/bpm` of Blood does it (MIT).
+namespace marrow.collect
+
+/// One process in the list, its threads follow.
+const SPI: u64 = 256
+/// One network interface.
+const IF_ROW: u64 = 1352
+const DISKS_MAX: u64 = 32
+/// `BootId` in the page Windows shares with every program. It counts the starts of the machine.
+const BOOT_COUNT: u64 = 0x7FFE_0000 + 0x2C4
+/// Times are counted in steps of 100 ns.
+const PER_HUNDREDTH: u64 = 100_000
+
+shareable extern service WindowsSys {
+    @target(os: "windows")
+    fn query_system(kind: u32, out: u64, size: u32, mut used: u32) -> u32 = "NtQuerySystemInformation";
+    @target(os: "windows")
+    fn heap() -> u64 = "GetProcessHeap";
+    @target(os: "windows")
+    fn alloc(heap: u64, flags: u32, size: u64) -> u64 = "HeapAlloc";
+    @target(os: "windows")
+    fn free(heap: u64, flags: u32, at: u64) -> i32 = "HeapFree";
+    @target(os: "windows")
+    fn copy(@ptr mut to: [u8], from: u64, size: u64) = "RtlMoveMemory";
+    @target(os: "windows")
+    fn system_times(mut idle: u64, mut kernel: u64, mut user: u64) -> i32 = "GetSystemTimes";
+    @target(os: "windows")
+    fn cores(group: u16) -> u32 = "GetActiveProcessorCount";
+    @target(os: "windows")
+    fn memory(@ptr mut out: [u8]) -> i32 = "GlobalMemoryStatusEx";
+    @target(os: "windows")
+    fn uptime_ms() -> u64 = "GetTickCount64";
+    @target(os: "windows")
+    fn awake(mut out: u64) -> i32 = "QueryUnbiasedInterruptTime";
+    @target(os: "windows")
+    fn open(@ptr path: [u8], access: u32, share: u32, security: u64, how: u32, flags: u32, template: u64) -> u64 = "CreateFileA";
+    @target(os: "windows")
+    fn close(handle: u64) -> i32 = "CloseHandle";
+    @target(os: "windows")
+    fn control(handle: u64, code: u32, input: u64, in_size: u32, @ptr mut out: [u8], size: u32, mut used: u32, overlapped: u64) -> i32 = "DeviceIoControl";
+    @target(os: "windows")
+    fn interfaces(mut table: u64) -> u32 = "GetIfTable2";
+    @target(os: "windows")
+    fn free_table(table: u64) = "FreeMibTable";
+}
+
+/// A copy of memory that Windows owns.
+priv fn copied(from: u64, size: u64) -> std.bytes.Bytes needs { WindowsSys } {
+    let out = std.bytes.Bytes.zeroed(size)
+    if std.os.target() is .Windows { let s = out.slice_mut(0, size); WindowsSys.copy(mut s, from, size) }
+    out
+}
+
+fn windows_boot_id() -> str needs { WindowsSys } fails { std.sys.IoError } {
+    let n = u32_at(copied(BOOT_COUNT, 4).view_of(), 0)
+    if n == 0 { fail std.sys.io_of(std.os.EINVAL, "the number of starts") }
+    boot_text(n)
+}
+
+/// The format has room for an identifier of 36 characters.
+pub fn boot_text(n: u64) -> str {
+    let s = "$n"
+    let out = "00000000-0000-0000-0000-"
+    for _ in s.len()..12 { out.push("0") }
+    out.push(s)
+    out
+}
+
+/// One process from the list. `base` is the address the list was at, its names point into it.
+pub struct Listed { pub id: u64, pub raw: u64, pub name: str, pub next: u64, pub v: [i64; 8] }
+
+pub fn parse_listed(b: [u8], at: u64, base: u64) -> Option<Listed> {
+    if at + SPI > b.len { return .None }
+    let v: [i64; 8] = [marrow.model.UNKNOWN; 8]
+    let id = u64_at(b, at + 80)
+    v[marrow.model.THREADS] = u32_at(b, at + 4).to_i64()
+    v[marrow.model.PARENT] = u64_at(b, at + 88).to_i64()
+    v[marrow.model.CPU] = ((u64_at(b, at + 40) + u64_at(b, at + 48)) / PER_HUNDREDTH).to_i64()
+    v[marrow.model.MEMORY] = (u64_at(b, at + 144) / 1024).to_i64()
+    v[marrow.model.READ] = (u64_at(b, at + 232) / 1024).to_i64()
+    v[marrow.model.WRITE] = (u64_at(b, at + 240) / 1024).to_i64()
+    let size = u32_at(b, at + 56) & 0xFFFF
+    let name_at = u64_at(b, at + 64)
+    let units: Vec<u16> = []
+    if name_at >= base && name_at - base + size <= b.len {
+        for i in 0..size / 2 { let p = name_at - base + i * 2; units.push(b[p].to_u16() | (b[p + 1].to_u16() << 8)) }
+    }
+    let name = if id == 4 { "System" } else { std.utf16.utf16_to_utf8_lossy(units.view_of()) }
+    // Everybody knows that programs end in .exe there.
+    if name.lower().ends_with(".exe") { name = name[0..name.len() - 4].clone() }
+    .Some(Listed { id, raw: u64_at(b, at + 32), name, next: u32_at(b, at), v })
+}
+
+/// Real network cards from the table of interfaces.
+pub fn parse_if_table(b: [u8], mut names: marrow.model.Names, mut out: Vec<marrow.model.Row>) {
+    let at: u64 = 8
+    while at + IF_ROW <= b.len {
+        // Bit 0 is hardware, bit 1 a filter on top of another interface that repeats its traffic.
+        if b[at + 1152] & 3 == 1 {
+            let units: Vec<u16> = []
+            for i in 0..256u64 {
+                let u = b[at + 28 + i * 2].to_u16() | (b[at + 29 + i * 2].to_u16() << 8)
+                if u == 0 { break }
+                units.push(u)
+            }
+            out.push(device_row(mut names, "net:${std.utf16.utf16_to_utf8_lossy(units.view_of())}", u64_at(b, at + 1208), u64_at(b, at + 1280)))
+        }
+        at += IF_ROW
+    }
+}
+
+/// A `DISK_PERFORMANCE` record.
+pub fn parse_disk(b: [u8], name: str, mut names: marrow.model.Names) -> Option<marrow.model.Row> {
+    if b.len < 88 { return .None }
+    let r = device_row(mut names, name, u64_at(b, 0), u64_at(b, 8))
+    let idle = u64_at(b, 32)
+    let now = u64_at(b, 56)
+    if now > idle { r.v[marrow.model.CPU] = ((now - idle) / PER_HUNDREDTH).to_i64() }
+    .Some(r)
+}
+
+/// The answer to a question of unknown size and the address it was at.
+priv fn system_list(kind: u32) -> Option<(std.bytes.Bytes, u64)> needs { WindowsSys } {
+    if !(std.os.target() is .Windows) { return .None }
+    let heap = WindowsSys.heap()
+    let room: u64 = 1_048_576
+    for _ in 0..8u64 {
+        let at = WindowsSys.alloc(heap, 0, room)
+        if at == 0 { return .None }
+        defer { let _ = WindowsSys.free(heap, 0, at) }
+        let used: u32 = 0
+        let status = WindowsSys.query_system(kind, at, room.to_u32(), mut used)
+        if status == 0 { return .Some((copied(at, std.num.min(used.to_u64(), room)), at)) }
+        // STATUS_INFO_LENGTH_MISMATCH: there is more.
+        if status != 0xC000_0004 { return .None }
+        room = std.num.max(room * 2, used.to_u64() + 65_536)
+    }
+    .None
+}
+
+fn Collector.read_windows(mut c: Collector, mut s: marrow.model.Snapshot) needs { WindowsSys } fails { std.sys.IoError } {
+    if !(std.os.target() is .Windows) { fail unsupported() }
+    s.boot_ms = WindowsSys.uptime_ms().to_i64()
+    let awake: u64 = 0
+    if WindowsSys.awake(mut awake) != 0 { s.awake_ms = (awake / 10_000).to_i64() }
+    s.system[marrow.model.S_CORES] = WindowsSys.cores(0xFFFF).to_i64()
+    let idle: u64 = 0
+    let kernel: u64 = 0
+    let user: u64 = 0
+    if WindowsSys.system_times(mut idle, mut kernel, mut user) != 0 {
+        // Windows counts idle time as time of the kernel.
+        s.system[marrow.model.S_USER] = (user / PER_HUNDREDTH).to_i64()
+        s.system[marrow.model.S_SYSTEM] = (after(idle, kernel) / PER_HUNDREDTH).to_i64()
+        s.system[marrow.model.S_IDLE] = (idle / PER_HUNDREDTH).to_i64()
+    }
+    // MEMORYSTATUSEX starts with its own size.
+    let mem = std.bytes.Bytes.zeroed(64)
+    let mem_s = mem.slice_mut(0, 64)
+    mem_s[0] = 64
+    if WindowsSys.memory(mut mem_s) != 0 {
+        s.system[marrow.model.S_MEM_TOTAL] = (u64_at(mem.view_of(), 8) / 1024).to_i64()
+        s.system[marrow.model.S_MEM_AVAILABLE] = (u64_at(mem.view_of(), 16) / 1024).to_i64()
+    }
+
+    let (day, _) = system_list(3) ?? fail std.sys.io_of(std.os.EINVAL, "the time of the last start")
+    let boot = u64_at(day.view_of(), 0) / PER_HUNDREDTH
+    let (all, base) = system_list(5) ?? fail std.sys.io_of(std.os.EINVAL, "the list of processes")
+    let dropped: i64 = 0
+    let at: u64 = 0
+    while parse_listed(all.view_of(), at, base) is .Some(p) {
+        // Number 0 is the time nobody used.
+        if p.id != 0 {
+            if s.processes.len() >= MAX_PROCESSES { dropped += 1 } else {
+                let old = c.last_seen(p.id)
+                let start = if old is .Some(o) && o.raw == p.raw { o.start } else { after(boot, p.raw / PER_HUNDREDTH) }
+                let name = c.names.id(p.name)
+                c.seen.insert(p.id, Seen { raw: p.raw, start, alias: 0, name, group: 0 })
+                s.processes.push(marrow.model.Row { id: p.id, start, name, group: 0, v: p.v })
+            }
+        }
+        if p.next == 0 { break }
+        at += p.next
+    }
+    s.system[marrow.model.S_IO_DENIED] = 0
+    s.system[marrow.model.S_DROPPED] = dropped
+
+    for i in 0..DISKS_MAX {
+        // Without asking for the right to read, everybody may open a disk.
+        let path = std.bytes.of_str("\\\\.\\PhysicalDrive$i\0")
+        let disk = WindowsSys.open(path.view_of(), 0, 3, 0, 3, 0, 0)
+        if disk == std.u64.MAX { continue }
+        defer { let _ = WindowsSys.close(disk) }
+        let b = std.bytes.Bytes.zeroed(96)
+        let b_s = b.slice_mut(0, 96)
+        let used: u32 = 0
+        if WindowsSys.control(disk, 0x70020, 0, 0, mut b_s, 96, mut used, 0) == 0 { continue }
+        if parse_disk(b.view_of(), "disk:PhysicalDrive$i", mut c.names) is .Some(r) { s.devices.push(r) }
+    }
+    let table: u64 = 0
+    if WindowsSys.interfaces(mut table) == 0 {
+        let rows = u32_at(copied(table, 4).view_of(), 0)
+        parse_if_table(copied(table, 8 + rows * IF_ROW).view_of(), mut c.names, mut s.devices)
+        WindowsSys.free_table(table)
+    }
+}
