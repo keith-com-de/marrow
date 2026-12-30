@@ -280,11 +280,12 @@ fn Collector.read_darwin(mut c: Collector, mut s: marrow.model.Snapshot) needs {
     let task = std.bytes.Bytes.zeroed(TASK)
     let denied: i64 = 0
     let dropped: i64 = 0
+    let seen: Map<u64, Seen> = Map.new()
     let at: u64 = 0
     while parse_kinfo(all.view_of(), at) is .Some(k) {
         at += KINFO
         if s.processes.len() >= MAX_PROCESSES { dropped += 1; continue }
-        let old = c.last_seen(k.id)
+        let old = c.seen.lookup(k.id)
         let now = if old is .Some(o) && o.raw == k.start_us && o.alias == k.alias { o } else {
             let path = path_of(k.id)
             let name = if path == "" { until_nul(all.view_of(), k.at + 243, k.at + 260) } else { last_part(path) }
@@ -292,7 +293,7 @@ fn Collector.read_darwin(mut c: Collector, mut s: marrow.model.Snapshot) needs {
             let app = app_of(path)
             Seen { raw: k.start_us, start: kept, alias: k.alias, name: c.names.id(name), group: if app == "" { 0 } else { c.names.id(app) } }
         }
-        c.seen.insert(k.id, now)
+        seen.insert(k.id, now)
         let v: [i64; 8] = [marrow.model.UNKNOWN; 8]
         v[marrow.model.PARENT] = k.parent
         v[marrow.model.UID] = k.uid
@@ -310,6 +311,7 @@ fn Collector.read_darwin(mut c: Collector, mut s: marrow.model.Snapshot) needs {
         if DarwinSys.pid_info(pid, 4, 0, mut task_s, TASK.to_i32()) == TASK.to_i32() { v[marrow.model.THREADS] = u32_at(task.view_of(), 84).to_i64() }
         s.processes.push(marrow.model.Row { id: k.id, start: now.start, name: now.name, group: now.group, v })
     }
+    c.seen = seen
     s.system[marrow.model.S_IO_DENIED] = denied
     s.system[marrow.model.S_DROPPED] = dropped
     read_disks(mut c.names, mut s.devices)

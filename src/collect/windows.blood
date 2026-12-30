@@ -174,21 +174,23 @@ fn Collector.read_windows(mut c: Collector, mut s: marrow.model.Snapshot) needs 
     let boot = u64_at(day.view_of(), 0) / PER_HUNDREDTH
     let (all, base) = system_list(5, 1_048_576) ?? fail std.sys.io_of(std.os.EINVAL, "the list of processes")
     let dropped: i64 = 0
+    let seen: Map<u64, Seen> = Map.new()
     let at: u64 = 0
     while parse_listed(all.view_of(), at, base) is .Some(p) {
         // Number 0 is the time nobody used.
         if p.id != 0 {
             if s.processes.len() >= MAX_PROCESSES { dropped += 1 } else {
-                let old = c.last_seen(p.id)
+                let old = c.seen.lookup(p.id)
                 let start = if old is .Some(o) && o.raw == p.raw { o.start } else { after(boot, p.raw / PER_HUNDREDTH) }
                 let name = c.names.id(p.name)
-                c.seen.insert(p.id, Seen { raw: p.raw, start, alias: 0, name, group: 0 })
+                seen.insert(p.id, Seen { raw: p.raw, start, alias: 0, name, group: 0 })
                 s.processes.push(marrow.model.Row { id: p.id, start, name, group: 0, v: p.v })
             }
         }
         if p.next == 0 { break }
         at += p.next
     }
+    c.seen = seen
     s.system[marrow.model.S_IO_DENIED] = 0
     s.system[marrow.model.S_DROPPED] = dropped
 

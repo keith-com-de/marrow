@@ -162,6 +162,13 @@ test "this machine answers" {
         assert found[0].v[marrow.model.MEMORY] > 100
         assert found[1].v[marrow.model.CPU] >= found[0].v[marrow.model.CPU] && found[0].v[marrow.model.CPU] >= 0
         assert found[0].start.to_i64() * 10 <= a.boot_ms + 1000
-        assert c.names.list[found[0].name.to_u64()] != ""
+        let name = c.names.list[found[0].name.to_u64()].clone()
+        assert name != ""
+        // A process stays the same one when the list of names starts again.
+        c.reset_names()
+        for p in c.snapshot()?.processes { if p.id == me {
+            assert p.start == found[0].start
+            assert c.names.list[p.name.to_u64()] == name
+        } }
     }
 }
