@@ -220,7 +220,7 @@ pub fn apply(p: Plan) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.
         match c {
             .Save => {
                 let path = settings_path() ?? fail no("neither XDG_CONFIG_HOME nor HOME is set")
-                std.sys.Fs.make_dir_all(std.path.parent(path) ?? "/")?
+                marrow.record.make_parent(path)?
                 std.sys.Fs.write(path, std.bytes.of_str(text(p.want)))?
             },
             .Start | .Restart => {

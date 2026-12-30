@@ -71,3 +71,10 @@ test "many names start a new list without mixing them up" {
         }
     }
 }
+
+test "a recording can be in a folder without a path" {
+    provide { std.sys.MemFs } {
+        prepare("history")?
+        assert std.sys.Fs.exists("history/raw")?
+    }
+}

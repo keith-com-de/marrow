@@ -90,22 +90,24 @@ pub fn span_between(old: Snapshot, new: Snapshot) -> i64 {
 }
 
 /// CPU time spent working, in hundredths of a second. Waiting for a disk is not work, and time
-/// taken by the host of a virtual machine is not ours.
+/// taken by the host of a virtual machine is not ours. Only Linux tells all parts apart, elsewhere
+/// they are in the time of the system.
 priv fn busy(s: Snapshot) -> i64 {
     let sum: i64 = 0
     for i in [S_USER, S_NICE, S_SYSTEM, S_IRQ, S_SOFTIRQ] {
-        if s.system[i] < 0 { return UNKNOWN }
-        sum += s.system[i]
+        if s.system[i] < 0 && (i == S_USER || i == S_SYSTEM) { return UNKNOWN }
+        sum += std.num.max(s.system[i], 0)
     }
     sum
 }
 
+/// KiB of all devices of a kind, unknown if there is none.
 priv fn device_total(old: Vec<Row>, new: Vec<Row>, names: Names, prefix: str) -> i64 {
-    let sum: i64 = 0
+    let sum = UNKNOWN
     for d in new {
         if !names.list[d.name.to_u64()].starts_with(prefix) { continue }
         let before = find(old, d) ?? continue
-        sum += std.num.max(increase(old[before].v[READ], d.v[READ]), 0) + std.num.max(increase(old[before].v[WRITE], d.v[WRITE]), 0)
+        sum = std.num.max(sum, 0) + std.num.max(increase(old[before].v[READ], d.v[READ]), 0) + std.num.max(increase(old[before].v[WRITE], d.v[WRITE]), 0)
     }
     sum
 }

@@ -48,6 +48,8 @@ test "a broken settings file is refused and says where" {
 }
 
 test "the command line wins over the file and the file over the defaults" {
+    // Other systems have other usual places.
+    if std.os.target() is .Windows { return }
     provide { std.sys.MemFs, std.sys.Env.Fixed(std.sys.EnvMap.from([("HOME", "/home/me")])?) } {
         assert settings(.None, .None, .None)?.dir == "/home/me/.local/state/marrow"
         std.sys.Fs.make_dir_all("/home/me/.config/marrow")?

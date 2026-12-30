@@ -60,9 +60,15 @@ pub fn Recorder.flush(mut r: Recorder) needs { std.sys.Fs } fails { std.sys.IoEr
     r.to.append(bytes, start_ms)?
 }
 
+/// Creates the directory that `path` is in.
+pub fn make_parent(path: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let above = std.path.parent_in(std.path.host_flavor(), path) ?? ""
+    if above != "" { std.sys.Fs.make_dir_all(above)? }
+}
+
 /// Creates `dir` and what belongs in it, readable by the owner only.
 pub fn prepare(dir: str) needs { std.sys.Fs } fails { std.sys.IoError } {
-    std.sys.Fs.make_dir_all(std.path.parent(dir) ?? ".")?
+    make_parent(dir)?
     for d in [dir.clone(), raw_dir(dir)] {
         if !std.sys.Fs.exists(d)? { std.sys.Fs.create_dir_mode(d, 0o700)? }
     }

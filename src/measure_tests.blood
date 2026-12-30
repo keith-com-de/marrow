@@ -122,3 +122,17 @@ test "groups are shown without their subgroups" {
         assert found == cpu
     }
 }
+
+test "what a system does not tell apart is no reason to know nothing" {
+    let names = Names.new()
+    let a = Snapshot { wall_ms: 1000, boot_ms: 1000, awake_ms: 1000 }
+    let b = Snapshot { wall_ms: 2000, boot_ms: 2000, awake_ms: 2000 }
+    for (i, from, to) in [(S_USER, 0i64, 20i64), (S_SYSTEM, 0, 30), (S_CORES, 1, 1)] { a.system[i] = from; b.system[i] = to }
+    let p = point_between(a, b, names)
+    assert p.cpu == 500
+    // Without a disk or a card in the list there is no answer, and that is not zero.
+    assert p.disk == UNKNOWN
+    assert p.net == UNKNOWN
+    b.system[S_USER] = UNKNOWN
+    assert point_between(a, b, names).cpu == UNKNOWN
+}

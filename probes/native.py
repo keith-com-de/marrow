@@ -79,7 +79,9 @@ def total(pids, key):
 
 near("CPU of the busy loop in %", total(of_busy, "cpu_percent"), 100, 0.15)
 near("memory of the busy loop", total(of_busy, "memory_bytes"), rss, 0.1, 1e6)
-near("memory in use in %", m["machine"]["memory_percent"], 100 * (1 - memory.available / memory.total), 0, 8)
+check("the use of all cores is known", m["machine"]["cpu_percent"] is not None, f"{m['machine']['cpu_percent']} %")
+# On a Mac psutil also counts memory that programs have not touched for a while.
+near("memory in use in %", m["machine"]["memory_percent"], 100 * (1 - memory.available / memory.total), 0, 15 if sys.platform == "darwin" else 8)
 near("number of processes", len(rows), count, 0.1, 5)
 w = total(of_writer, "write_bytes_per_second")
 check("the writer writes", w is not None and 2e6 < w < 2e7, f"{w} bytes per second")

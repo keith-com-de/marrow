@@ -87,7 +87,7 @@ WantedBy=default.target
 /// Writes the unit and starts it, or starts it again if it runs. False if systemd refused.
 pub fn install(text: str) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
     let path = unit_path() ?? return false
-    std.sys.Fs.make_dir_all(std.path.parent(path) ?? "/")?
+    marrow.record.make_parent(path)?
     std.sys.Fs.write(path, std.bytes.of_str(text))?
     systemctl(["daemon-reload"]) && systemctl(["enable", "marrow.service"]) && systemctl(["restart", "marrow.service"])
 }
