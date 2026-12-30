@@ -48,6 +48,10 @@ Newest last. A decision can be changed by a new entry that says why.
 
 **D22. The system starts the recorder, and the recorder says what it runs with.** (2026-12-30) systemd, launchd and the Windows Task Scheduler do the work, each as the user and without administrator rights. A recorder writes its settings and its program into a small file after its first snapshot. `marrow setup` compares that, because a settings file only tells what somebody wanted. On Windows, ending a task does not reach the program in it, so the recorder watches its console and ends with it.
 
+**D23. The first release is not signed by Apple or Microsoft.** (2026-12-30) Signing costs money every year and needs accounts. Files that `curl` or PowerShell fetch are not marked as coming from the internet, so Gatekeeper and SmartScreen usually do not ask, and the linker's own signature is enough for Apple silicon. Files from a browser get a warning, and Smart App Control can refuse the program either way. [INSTALL.md](INSTALL.md#checking-it-first) says so. Not tried on an ordinary Mac or Windows computer yet. This settles O8 for now.
+
+**D24. The Windows task keeps `conhost.exe --headless`.** (2026-12-30) It keeps a window from opening. Microsoft does not document the switch, and public detection rules of Elastic, Splunk and Sigma look for it, which [INSTALL.md](INSTALL.md#checking-it-first) says too. A second program without a console can replace it later. This settles O9 for now.
+
 ## Provisional
 
 **P1. Plain segment files instead of SQLite.** Measured advantage in memory, binary size and build time. CPU and writes would be acceptable with either. Final after 24 hours of real recording. The fallback is SQLite with the same compressed blocks. [STORAGE.md](STORAGE.md)
@@ -70,8 +74,6 @@ Newest last. A decision can be changed by a new entry that says why.
 | | Question | Suggestion | Needed by |
 |---|---|---|---|
 | O2 | Privileged helper: process accounting, kernel process events or eBPF | decide after measuring how much load stays unexplained | 0.6, earlier if the MVP test fails |
-| O9 | The Windows task runs Marrow through `conhost.exe --headless`, so that no window opens. Microsoft does not document that switch, and public detection rules of Elastic, Splunk and Sigma look for it | keep it for the first release and say so in [INSTALL.md](INSTALL.md). Later a second program without a console | before the first release |
-| O8 | Signing programs for macOS and Windows | not for the first release. Files that `curl` or PowerShell fetch are not marked as coming from the internet, so Gatekeeper and SmartScreen usually do not ask, and the linker's own signature is enough for Apple silicon. Files from a browser get a warning, and Smart App Control can refuse them either way | before the first release |
 | O5 | Fetch directly after 0.1 for more visibility | possible, does not block anything | after 0.1 |
 | O6 | Distribution logos | own artwork, trademark rules checked one by one | 0.4 |
 | O7 | Container names need the Docker socket, which Blood counts as network access | keep the main program without network rights and put the lookup into a small separate helper | 0.5 |
