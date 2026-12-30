@@ -1,10 +1,12 @@
 # Working on Marrow
 
-Marrow is a local system monitor that records history, written in Blood. The first milestone is being built, see `docs/ROADMAP.md#first-steps`.
+Marrow is a local system monitor that records history, written in Blood. The first milestone is being built, see `docs/ROADMAP.md#where-we-are`.
 
 ## Read first
 
-- `docs/MVP.md` for what is being built now.
+- `ROADMAP.local.md`, if it exists. It holds notes for this machine and is never committed.
+- `docs/ROADMAP.md` for what works, what is missing and what comes next.
+- `docs/MVP.md` for the tests that decide whether 0.1 is done.
 - `docs/ARCHITECTURE.md` before touching module boundaries or the data model.
 - `docs/STORAGE.md` before touching anything that is written to disk.
 - `docs/DECISIONS.md` before reopening a settled question. Add an entry when you settle a new one.
@@ -30,7 +32,10 @@ The gate before every commit is:
 blood test
 blood check
 blood lint
+desktop/build.sh check     # after changes to a module that the window shares
 ```
+
+Tests stand next to the code as `*_tests.blood`. Update the documents in the same commit as the behaviour they describe, `docs/ROADMAP.md` included.
 
 ## Commits
 

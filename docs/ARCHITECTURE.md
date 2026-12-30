@@ -1,6 +1,6 @@
 # Architecture
 
-`model`, `collect`, `store` and `record` exist for system, processes, control groups, disks and networks. The rest is planned.
+This describes the whole design. The [table of modules](#modules) says what exists. State as of 2026-12-30.
 
 ## Overview
 
@@ -28,21 +28,23 @@ The price of the second idea is that the last minute of recorded history may not
 
 ## Modules
 
-| Module | Does | Does not |
-|---|---|---|
-| `os` | system calls, C interface, clocks, signals | know what a metric is |
-| `collect` | turns `/proc`, `/sys` and control groups into snapshots of raw counters | compute rates, keep history |
-| `model` | snapshot, identity, units, rates, process tree, culprit ranking | read files, draw |
-| `store` | segments, blocks, limits, recovery | know where data came from |
-| `record` | sampling loop, coarse buckets, incidents, service behaviour | talk to user interfaces |
-| `timeline` | time cursor, range queries, live and stored data as one series | know about cells or pixels |
-| `view` | terminal interface: state and keys, drawing, and a loop that is the only part reading files. The only user of Blood's `terminal` package | compute rates |
-| `fetch` | selected facts, logos, layout | start the terminal interface |
-| `cli` | arguments, text and JSON output, `doctor` | contain logic of its own |
+| Module | Does | Does not | State |
+|---|---|---|---|
+| `collect` | turns `/proc`, `/sys` and control groups into snapshots of raw counters | compute rates, keep history | system, processes, groups, pressure, disks, networks |
+| `model` | snapshot, identity, units, rates, process tree, culprit ranking | read files, draw | exists, without the process tree |
+| `store` | segments, blocks, limits, recovery | know where data came from | raw series only |
+| `record` | sampling loop, coarse buckets, incidents, service behaviour | talk to user interfaces | sampling loop only |
+| `timeline` | time cursor, range queries, live and stored data as one series | know about cells or pixels | exists |
+| `view` | terminal interface: state and keys, drawing, and a loop that is the only part reading files. The only user of Blood's `terminal` package | compute rates | exists |
+| `fetch` | selected facts, logos, layout | start the terminal interface | planned |
+| `main`, `show`, `inspect`, `export`, `doctor` | arguments, text and JSON output | contain logic of their own | exist, `doctor` without JSON |
+| `text`, `when` | numbers, names and times as people write them | know where a value came from | exist |
+
+There was a plan for a module `os` around system calls and the C interface. Blood's standard library covers everything needed so far, so it does not exist. It comes with the first C function, probably `statvfs`.
 
 These are modules in one Blood package, not ten packages. They get split only when a second program needs them. `model` has no access to the file system or the clock, so all calculations can be tested with plain data.
 
-There is no event bus, plugin system or query language. An "event system" was considered and dropped. Load spikes are found by one function in `model` that runs over a series of snapshots, during recording or when reading.
+There is no event bus, plugin system or query language. An "event system" was considered and dropped. Load spikes are found by one function in `timeline` that runs over a series of points when reading. From 0.3 on the recorder uses the same one.
 
 ## Data model
 
@@ -55,12 +57,16 @@ Snapshot
   coverage  what could not be read, and why
 ```
 
+CPU per core and sensors are planned, the recorder stores the sum of all cores today.
+
 - **Counters stay raw.** Rates are computed when reading, by one function for live and history. A first sample, a counter running backwards or a new boot gives a gap.
 - **Identity** is boot id, process number and start time. Process numbers alone are reused by Linux.
 - **Values** are known, not permitted, not supported or missed. Unknown is never shown as zero.
 - **Unexplained load** is busy CPU time minus steal, interrupts and the sum of all processes over the same interval. Short-lived programs are one reason, uneven sampling is another. It gets its own row, is never negative and is never blamed on a program.
 
 ## Where the numbers come from
+
+Temperatures, file system space, container names and GPUs are planned, everything else is read today.
 
 | Data | Source | Without root |
 |---|---|---|
@@ -86,7 +92,7 @@ Definitions, fixed once for all views:
 
 - **CPU busy** is everything except idle and I/O wait. Guest time is already part of user time and is not added again. A process at 100 % uses one core.
 - **Memory used** is total minus available, as reported by the kernel.
-- **Process memory** is resident memory. Shared pages count for every process, so the sum can exceed the total. The exact value is expensive and only read for a selected process.
+- **Process memory** is resident memory. Shared pages count for every process, so the sum can exceed the total. The exact value is expensive and not read today.
 - **Network traffic per process** is not available and is not estimated.
 
 ## Recorder
@@ -117,7 +123,7 @@ The recorder writes once a minute, so the view keeps its own last two minutes in
 
 ## Preparing for a desktop version
 
-- `model`, `store` and `timeline` must not import anything from `view`. A check enforces this.
+- `model`, `store` and `timeline` must not use anything from `view`. The window prototype is built from these modules without `view`, so its build in continuous integration fails if they do.
 - Time and zoom live in `timeline` as whole numbers. Cells and pixels are the business of each view.
 - Range queries return a type of their own, not snapshots. They take a number of points and keep minimum, maximum and gaps, so a graph can be 80 or 3,000 points wide.
 - Colours have role names such as "load" or "muted", not terminal codes.
@@ -127,7 +133,7 @@ Nothing more is needed now. Blood's terminal and window packages share no widget
 
 ## Other systems
 
-`collect` and `os` are the only modules with Linux code. macOS would replace these two. We do not design an abstraction for it before somebody ports it, because the second implementation is what shows where the seam belongs. Pressure and control groups have no macOS equivalent, so that version would show less.
+`collect` is the only module that reads Linux interfaces. macOS would replace it. We do not design an abstraction for it before somebody ports it, because the second implementation is what shows where the seam belongs. Pressure and control groups have no macOS equivalent, so that version would show less.
 
 ## Security
 

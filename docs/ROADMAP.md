@@ -2,6 +2,40 @@
 
 Planned order of work. There are no dates. A milestone is done when its test passes.
 
+## Where we are
+
+As of 2026-12-30. **No milestone is done and nothing is released.** The code for 0.1 is nearly complete, its proof is not.
+
+| Part | Works | Missing |
+|---|---|---|
+| Recorder | system, processes, control groups, pressure, disks, networks. Size limit, damaged files, systemd user service | result of the first 24-hour run, which is under way |
+| Answers as text | `history`, `--at`, `inspect`, `doctor` | tests with real incidents |
+| JSON | `history`, `--at`, `inspect` | `doctor` |
+| Terminal view | live and past on one screen, day and month overview, one program over time, sorting, filter, mouse, narrow and ASCII layouts | process tree, trial with new users, a week of real data |
+| Window | [prototype](../desktop/README.md) with graphs, spikes and process table | everything else, on purpose |
+| Long memory, fetch, GPU, temperatures, container names | | not started |
+
+The six tests of [MVP.md](MVP.md#it-works-when):
+
+| | Test | State |
+|---|---|---|
+| 1 | Five scripted incidents | not started, the scripts do not exist yet |
+| 2 | 24 hours of recording | running on a server, a desktop has to follow |
+| 3 | Size limit | tested in memory after every write, not yet with a real process storm |
+| 4 | `kill -9`, full disk, cut-off file | full disk and cut-off file tested in memory, `kill -9` not yet |
+| 5 | Secrets | tested in memory for recorded blocks, not yet with a real process, logs and exports |
+| 6 | Three people look for an incident | not started |
+
+**Next, in this order:**
+
+1. Evaluate the 24-hour run and publish its numbers. Settle P1 and P2 in [DECISIONS.md](DECISIONS.md#provisional). If size or load is off, that is fixed first.
+2. Write the five incident scripts, run them against Marrow, atop and below, and publish the results, also if they are bad.
+3. Close the gaps in tests 3 to 5 with real processes and a real disk, and add JSON to `doctor`.
+4. Test 2 on a desktop, then test 6.
+5. Decide with the results: release 0.1, or change course as described in [MVP.md](MVP.md#when-we-stop-or-change-course).
+
+After that 0.2 needs its process tree and its trial with new users. O5 decides whether fetch comes first.
+
 ## What changed from the first idea
 
 The first draft started with hardware detection and fetch, then built collection, the live view, recording and replay one after another. History would have worked in the fifth release.
@@ -42,7 +76,7 @@ The desktop application comes after 1.0, because Blood's window framework needs 
 
 ## First steps
 
-Each step is one reviewable change. Steps 1 to 7 are done, the 24-hour run is under way. Of the JSON output only that of `doctor` is missing. The terminal view of 0.2 exists in a first form ([why now](DECISIONS.md)).
+Each step is one reviewable change. Steps 1 to 7 are done, except for the result of the 24-hour run and the JSON output of `doctor`. The terminal view of 0.2 was built early, see D16 in [DECISIONS.md](DECISIONS.md).
 
 1. Project skeleton, pinned toolchain, continuous integration with tests, check and lint.
 2. `collect` for system and processes, tested with stored `/proc` files.

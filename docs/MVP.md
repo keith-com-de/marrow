@@ -2,7 +2,9 @@
 
 **The first version answers one question: why was my computer slow three hours ago?**
 
-It is a recorder and a few commands with plain text output. No terminal interface, no fetch, no graphs. That is deliberate. If recorded data cannot answer the question in text, a beautiful interface will not save it.
+It is a recorder and a few commands with plain text output. The terminal view was built early (D16 in [DECISIONS.md](DECISIONS.md)), but the first version is judged without it. That is deliberate. If recorded data cannot answer the question in text, a beautiful interface will not save it.
+
+How far each test is: [ROADMAP.md](ROADMAP.md#where-we-are).
 
 ## In
 
@@ -18,7 +20,7 @@ It is a recorder and a few commands with plain text output. No terminal interfac
 
 ## Out, for now
 
-Terminal interface, fetch, downsampling, range comparison, GPU, temperatures, container names, themes, configuration file, arm64, macOS, desktop version.
+Fetch, downsampling, range comparison, GPU, temperatures, container names, themes, configuration file, arm64, macOS, desktop version.
 
 Without downsampling, 256 MB hold however many days they hold. Measuring that number is one of the goals.
 

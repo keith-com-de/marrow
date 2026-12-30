@@ -85,7 +85,7 @@ A [prototype](../desktop/README.md) built with it on 2026-12-30 opened a window,
 4. Run tests, check, lint, the golden files and the benchmarks.
 5. Write down what broke in the log below.
 
-**Keep the surface small.** Only `os` touches system calls and the C interface. Only `term` touches `terminal` and `tui`. A breaking change then hits one module.
+**Keep the surface small.** Only `view` touches `terminal`. C functions get a module of their own when the first one is needed. A breaking change then hits one module.
 
 **Never let the language define our files.** The history format is written byte by byte by our own code and pinned by golden files. No derived encoders and no standard hash function whose output may change. CRC32C is a fixed algorithm and is fine.
 
@@ -114,5 +114,12 @@ Next, in order of how much they could change the plan:
 | 9 | Is an upgrade affordable? | 0.0.27 to the then current release, time recorded |
 | 10 | Can NVML be loaded at run time and be absent? | works on a machine with and without the library |
 | 11 | Can the native window draw a week of history? | 1,920 points on X11 and Wayland, no dropped strokes |
+
+State on 2026-12-30:
+
+- **1** is under way, the recording runs. The scripted spikes are missing.
+- **3** is tested in memory for a full disk and cut-off files, not yet with `kill -9` and a real disk.
+- **5** passes with an invented week: 10 ms per step in the worst zoom ([numbers](../probes/README.md#keys)). Real data is missing.
+- The others are open.
 
 Checks 1 to 4 belong to the first milestone. The rest are done when their milestone starts.

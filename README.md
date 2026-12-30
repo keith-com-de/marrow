@@ -9,7 +9,7 @@
   Written in Blood.
 </p>
 
-> **Status: early.** Recording, looking back in the terminal and `history` work on Linux. `inspect` and `fetch` are planned. There is no release yet, and recordings made now may become unreadable.
+> **Status: early.** Recording, looking back in the terminal, `history` and `inspect` work on Linux. Whether they name the right culprit has not been tested systematically yet, see [where we are](docs/ROADMAP.md#where-we-are). There is no release, and recordings made now may become unreadable.
 
 ## Try it
 
@@ -80,7 +80,7 @@ marrow fetch              system summary with the bone        (planned)
 | [Vision](docs/VISION.md) | What Marrow is for, and what it is not |
 | [Research](docs/RESEARCH.md) | Nine existing tools, read from source |
 | [MVP](docs/MVP.md) | The first version and how we decide whether it works |
-| [Roadmap](docs/ROADMAP.md) | Order of work |
+| [Roadmap](docs/ROADMAP.md) | Where we are, order of work |
 | [Architecture](docs/ARCHITECTURE.md) | Modules, data model, data sources |
 | [Storage](docs/STORAGE.md) | How history is kept small |
 | [Blood](docs/BLOOD.md) | Feasibility, measurements, upgrade policy |

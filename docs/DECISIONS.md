@@ -62,7 +62,7 @@ Newest last. A decision can be changed by a new entry that says why.
 | | Question | Suggestion | Needed by |
 |---|---|---|---|
 | O2 | Privileged helper: process accounting, kernel process events or eBPF | decide after measuring how much load stays unexplained | 0.6, earlier if the MVP test fails |
-| O3 | Recorder on by default after installation | no, one clear command to turn it on | 0.1 |
+| O3 | Recorder on by default after installation | no. [marrow.service](../packaging/marrow.service) has to be enabled by hand, one command for it is missing | 0.1 |
 | O5 | Fetch directly after 0.1 for more visibility | possible, does not block anything | after 0.1 |
 | O6 | Distribution logos | own artwork, trademark rules checked one by one | 0.4 |
 | O7 | Container names need the Docker socket, which Blood counts as network access | keep the main program without network rights and put the lookup into a small separate helper | 0.5 |

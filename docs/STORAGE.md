@@ -127,7 +127,7 @@ Provisional defaults:
 | incidents | | 1 year | 5 % |
 | reserve | | | 5 % |
 
-In versions before 0.3, raw data may use everything except the reserve.
+**Today** there is only the raw series. It may use the whole limit and has no age limit. Shares and ages come with 0.3.
 
 The limit is **256 MB**, whichever comes first, size or age. It means the total length of all files in the directory, including the active ones. Before every write the recorder deletes the oldest segments until the new block fits. If a write fails, that minute is lost, the recorder says so and tries again with the next one. No temporary files are needed.
 
@@ -146,7 +146,7 @@ The test fills the store with a process storm and checks the total after every w
 
 - Names and control group paths can still be telling. `marrow forget` for a time range or a program is planned with the long history.
 - Arguments can be switched on per program name later, if people need it. There is no global switch planned.
-- A test starts a process with a known secret in its arguments and environment. It decodes every block and searches the result, all logs and all exports. It also checks that the recorder never opens `cmdline` or `environ`.
+- A test records a process with a known secret in its arguments and environment, from files in memory. It searches the block and fails if the recorder opens `cmdline` or `environ`. The same with a real process, including logs and exports, is still missing.
 
 ## Export
 
