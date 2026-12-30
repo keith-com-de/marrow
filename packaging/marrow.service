@@ -1,0 +1,23 @@
+# Records this machine for the user who enables it. Install:
+#   cp packaging/marrow.service ~/.config/systemd/user/
+#   systemctl --user enable --now marrow
+# A user service ends at logout. To record all the time: loginctl enable-linger
+[Unit]
+Description=Marrow, a system monitor with memory
+Documentation=https://github.com/keith-com-de/marrow
+
+[Service]
+ExecStart=%h/.local/bin/marrow record
+Restart=on-failure
+RestartSec=10
+# The recorder needs a few megabytes. If it ever needs this much, something is wrong with it.
+MemoryMax=64M
+# It writes only its history and never uses the network.
+UMask=0077
+NoNewPrivileges=yes
+RestrictAddressFamilies=none
+MemoryDenyWriteExecute=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=default.target

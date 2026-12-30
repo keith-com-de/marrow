@@ -2,7 +2,7 @@
 namespace marrow.show
 
 /// `s` in `w` columns, cut with `…` or filled with spaces.
-priv fn left(s: str, w: u64) -> str {
+pub fn left(s: str, w: u64) -> str {
     let out = ""
     let n: u64 = 0
     let have = s.str_width()
@@ -19,7 +19,7 @@ priv fn left(s: str, w: u64) -> str {
     out
 }
 
-priv fn right(s: str, w: u64) -> str {
+pub fn right(s: str, w: u64) -> str {
     let have = s.str_width()
     if have >= w { s.clone() } else { "${" ".repeat(w - have)}$s" }
 }

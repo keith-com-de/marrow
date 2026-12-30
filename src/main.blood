@@ -10,6 +10,7 @@ priv struct View {
     @cli.Command(default: "cpu", value_name: "KEY", help: "order processes by cpu, mem, disk or name") sort: str,
     @cli.Command(short: "n", default: "15", value_name: "COUNT", help: "how many processes to print") lines: u64,
     @cli.Command(help: "print text instead of opening the live view") plain: bool,
+    @cli.Command(help: "print JSON with all processes") json: bool,
     @cli.Command(help: "draw with plain ASCII characters") ascii: bool,
     @cli.Command(value_name: "DIR", help: "where the history is [default: ~/.local/state/marrow]") dir: Option<str>,
 }
@@ -28,6 +29,14 @@ priv enum Cli {
     /// List load spikes and what caused them.
     History {
         @cli.Command(default: "24h", value_name: "TIME", help: "how far to look back, such as 90m, 24h or 7d") last: str,
+        @cli.Command(help: "print JSON") json: bool,
+        @cli.Command(value_name: "DIR", help: "where the history is [default: ~/.local/state/marrow]") dir: Option<str>,
+    },
+    /// Follow one program or group over time.
+    Inspect {
+        @cli.Command(positional: true, value_name: "NAME", help: "name of a program, or of a service, session or container") name: str,
+        @cli.Command(default: "24h", value_name: "TIME", help: "how far to look back, such as 90m, 24h or 7d") last: str,
+        @cli.Command(help: "print JSON") json: bool,
         @cli.Command(value_name: "DIR", help: "where the history is [default: ~/.local/state/marrow]") dir: Option<str>,
     },
     /// Show what is recorded, what Marrow can see here and what it cannot.
@@ -91,6 +100,8 @@ priv fn answer(text: str) -> u8 needs { std.sys.Stdio } {
     try { std.sys.Stdio.write_out(text)?; 0 } catch { std.sys.IoError { .. } => 1 }
 }
 
+priv fn answer_json<T: std.Json>(x: T) -> u8 needs { std.sys.Stdio } { answer("${std.json.encode(x)}\n") }
+
 priv fn failed(e: std.sys.IoError) -> u8 needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("marrow: ${e.path}: ${e.kind}")
     1
@@ -104,11 +115,26 @@ priv fn raw_or_refuse(dir: Option<str>) -> Option<str> needs { std.sys.Fs, std.s
     .None
 }
 
-priv fn history(last: str, dir: Option<str>) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdio } {
+priv fn history(last: str, json: bool, dir: Option<str>) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdio } {
     let back = marrow.when.length(last) ?? return refuse("--last takes a length of time such as 90m, 24h or 7d")
     let raw = raw_or_refuse(dir) ?? return 1
     let now = wall_ms()
+    if json { return answer_json(marrow.export.history(raw, now - back, now) catch { e => return failed(e) }) }
     answer(marrow.show.history(raw, now - back, now) catch { e => return failed(e) })
+}
+
+priv fn inspect(name: str, last: str, json: bool, dir: Option<str>) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdio } {
+    if name.trim().len() == 0 { return refuse("inspect takes the name of a program") }
+    let back = marrow.when.length(last) ?? return refuse("--last takes a length of time such as 90m, 24h or 7d")
+    let raw = raw_or_refuse(dir) ?? return 1
+    let now = wall_ms()
+    let step = marrow.inspect.step_for(back)
+    let zone = (std.sys.Clock.zone_offset(std.sys.Clock.wall()) ?? 0) * 1000
+    let f = marrow.inspect.follow(raw, name, now - back, now, step, zone) catch { e => return failed(e) }
+    if json && f.title != "" { return answer_json(marrow.export.program(f, step)) }
+    let text = marrow.inspect.text(f, name, step, now)
+    if f.title == "" { std.sys.Stdio.eprintln(text.trim()); return 1 }
+    answer(text)
 }
 
 /// Whether the locale can show more than ASCII. An unset locale means `C`.
@@ -124,14 +150,14 @@ priv fn look(v: View) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.
     let sort: marrow.show.Sort = match v.sort { "cpu" => .Cpu, "mem" => .Memory, "disk" => .Disk, "name" => .Name, _ => return refuse("--sort takes cpu, mem, disk or name") }
     let now = wall_ms()
     let at = if v.at is .Some(t) { marrow.when.moment(t, now) ?? return refuse("--at takes a time such as 14:30, 3h, 'yesterday 9:15' or '2026-12-30 14:30'") } else { now }
-    if !v.plain && std.sys.Stdio.is_tty(1) {
+    if !v.plain && !v.json && std.sys.Stdio.is_tty(1) {
         let home = home_dir(v.dir) ?? return refuse(NO_HOME)
         return marrow.view.run(home, if v.at is .Some(_) { .Some(at) } else { .None }, sort, v.ascii || !is_utf8())
     }
     let raw = raw_or_refuse(v.dir) ?? return 1
     let found = marrow.timeline.frame_at(raw, at) catch { e => return failed(e) }
     match found {
-        .Some(m) => answer(marrow.show.moment(m, sort, v.lines, now)),
+        .Some(m) => if v.json { answer_json(marrow.export.moment(m, sort)) } else { answer(marrow.show.moment(m, sort, v.lines, now)) },
         .None => { std.sys.Stdio.eprintln("marrow: nothing was recorded around ${marrow.text.moment(at, now)}"); 1 },
     }
 }
@@ -145,7 +171,8 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Sign
     }
     match c {
         .Look(v) => provide { terminal.HostSys, std.os.Libc, std.os.ExitCleanup } { look(v) },
-        .History { last, dir } => history(last, dir),
+        .History { last, json, dir } => history(last, json, dir),
+        .Inspect { name, last, json, dir } => inspect(name, last, json, dir),
         .Record { interval, limit, dir } => record(interval, limit, dir),
         .Doctor { dir } => doctor(dir),
     }

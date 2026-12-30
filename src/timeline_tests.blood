@@ -74,3 +74,46 @@ test "a moment is the last snapshot before it" {
         assert frame_at("/raw", 20_000_000)? is .None
     }
 }
+
+test "a program is followed over time, and also found by its group" {
+    provide { std.sys.MemFs } {
+        record_compile()?
+        // Lines of five minutes. The compiler works in the last 290 seconds.
+        let f = marrow.inspect.follow("/raw", "CC", 10_000_000, 11_200_000, 300_000, 0)?
+        assert f.title == "cc" && !f.is_group && f.places.len() == 1 && f.places[0] == "/build.scope"
+        assert f.all.cpu_most == 850 && f.all.memory_most == 2000
+        assert f.all.covered_ms == 1_190_000
+        assert f.parts[0].cpu_most == 0 && f.parts[0].count_most == 1
+        let sum: i64 = 0
+        for p in f.parts { sum += p.cpu }
+        assert sum == f.all.cpu
+        let g = marrow.inspect.follow("/raw", "build", 10_000_000, 11_200_000, 300_000, 0)?
+        assert g.is_group && g.all.cpu == f.all.cpu
+        let none = marrow.inspect.follow("/raw", "stea", 10_000_000, 11_200_000, 300_000, 0)?
+        assert none.title == "" && none.close.len() == 1 && none.close[0] == "steady"
+    }
+}
+
+test "inspect needs at most about 24 lines" {
+    assert marrow.inspect.step_for(86_400_000) == 3_600_000
+    assert marrow.inspect.step_for(5_400_000) == 300_000
+}
+
+test "the JSON answers carry units and leave unknown values open" {
+    provide { std.sys.MemFs } {
+        record_compile()?
+        let spikes = std.json.encode(marrow.export.history("/raw", 0, std.i64.MAX)?)
+        assert spikes.contains("\"kind\":\"cpu\"") && spikes.contains("\"name\":\"cc\"") && spikes.contains("\"cpu_change_percent\":85")
+        let m = frame_at("/raw", 11_200_000)?
+        if m is .Some(x) {
+            let text = std.json.encode(marrow.export.moment(x, .Cpu))
+            assert text.contains("\"memory_bytes\":2048000")
+            assert text.contains("\"path\":\"/build.scope\"") && !text.contains("\"cpu_percent\":null")
+        } else { assert false }
+        // The first snapshot has nothing to compare with, so its rates are unknown and not zero.
+        if frame_at("/raw", 10_000_000)? is .Some(x) {
+            let text = std.json.encode(marrow.export.moment(x, .Cpu))
+            assert text.contains("\"interval_ms\":0") && text.contains("\"cpu_percent\":null") && !text.contains("\"cpu_percent\":0")
+        } else { assert false }
+    }
+}

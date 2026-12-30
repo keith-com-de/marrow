@@ -29,6 +29,8 @@ python3 probes/demo.py /tmp/demo
 ./marrow --dir /tmp/demo --at 'yesterday 13:21'
 ```
 
+To record all the time, put `marrow` into `~/.local/bin` and follow the four lines in [marrow.service](packaging/marrow.service).
+
 The history is in `~/.local/state/marrow`. Delete that directory to remove it.
 
 ![The main view: graphs of nine hours with load spikes in red, the program behind the selected spike, and the processes at that moment](docs/images/core.png)
@@ -51,11 +53,11 @@ It records system and process activity on your own machine, in a file that never
 marrow                    live view, press ← to go back in time
 marrow --at 14:30         the same view at 14:30, or as text with --plain
 marrow history            load spikes of the last day and who caused them
-marrow inspect firefox    one program over time               (planned)
+marrow inspect firefox    one program or service over time
 marrow fetch              system summary with the bone        (planned)
 ```
 
-The commands may change before the first release.
+`--json` turns the answers of `--at`, `history` and `inspect` into JSON. The commands may change before the first release.
 
 ## What we want to get right
 

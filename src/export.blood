@@ -1,0 +1,167 @@
+/// The same answers as JSON, for scripts. Names carry their unit, `null` means that Marrow could
+/// not know the value. Times are milliseconds since 1970 in UTC.
+namespace marrow.export
+
+@derive(std.Json)
+pub struct Machine {
+    /// Share of all cores.
+    cpu_percent: Option<f64>,
+    memory_percent: Option<f64>,
+    /// Share of time in which some task waited.
+    cpu_wait_percent: Option<f64>,
+    memory_wait_percent: Option<f64>,
+    disk_wait_percent: Option<f64>,
+    disk_bytes_per_second: Option<i64>,
+    network_bytes_per_second: Option<i64>,
+}
+
+@derive(std.Json)
+pub struct Process {
+    pid: u64,
+    name: str,
+    group: str,
+    /// Share of one core, short-lived children included.
+    cpu_percent: Option<f64>,
+    memory_bytes: Option<i64>,
+    read_bytes_per_second: Option<i64>,
+    write_bytes_per_second: Option<i64>,
+}
+
+@derive(std.Json)
+pub struct Group {
+    path: str,
+    cpu_percent: Option<f64>,
+    memory_bytes: Option<i64>,
+    read_bytes_per_second: Option<i64>,
+    write_bytes_per_second: Option<i64>,
+}
+
+@derive(std.Json)
+pub struct Moment {
+    time_ms: i64,
+    /// Length of the interval the rates were measured over, 0 if there are none.
+    interval_ms: i64,
+    machine: Machine,
+    /// CPU time of no process Marrow saw, share of one core.
+    unexplained_cpu_percent: Option<f64>,
+    processes: Vec<Process>,
+    groups: Vec<Group>,
+}
+
+@derive(std.Json)
+pub struct Culprit {
+    name: str,
+    is_group: bool,
+    /// The group of a program, empty for a group.
+    group: str,
+    processes: i64,
+    /// Against the ten minutes before.
+    cpu_change_percent: Option<f64>,
+    memory_change_bytes: i64,
+    read_bytes_per_second: i64,
+    write_bytes_per_second: i64,
+}
+
+@derive(std.Json)
+pub struct Spike {
+    from_ms: i64,
+    to_ms: i64,
+    /// `cpu`, `memory` or `disk`.
+    kind: str,
+    cpu_percent: Option<f64>,
+    memory_wait_percent: Option<f64>,
+    disk_wait_percent: Option<f64>,
+    culprits: Vec<Culprit>,
+    unexplained_cpu_change_percent: Option<f64>,
+}
+
+@derive(std.Json)
+pub struct Part {
+    from_ms: i64,
+    /// Recorded time in this part.
+    covered_ms: i64,
+    cpu_percent: Option<f64>,
+    cpu_most_percent: Option<f64>,
+    memory_most_bytes: i64,
+    read_bytes_per_second: Option<i64>,
+    write_bytes_per_second: Option<i64>,
+    processes_most: i64,
+}
+
+@derive(std.Json)
+pub struct Program {
+    name: str,
+    is_group: bool,
+    groups: Vec<str>,
+    step_ms: i64,
+    total: Part,
+    parts: Vec<Part>,
+}
+
+priv fn percent(thousandths: i64) -> Option<f64> { if thousandths < 0 { .None } else { .Some(thousandths.to_f64() / 10.0) } }
+/// A difference may be below zero and is always known.
+priv fn change(thousandths: i64) -> Option<f64> { .Some(thousandths.to_f64() / 10.0) }
+priv fn bytes(kib: i64) -> Option<i64> { if kib < 0 { .None } else { .Some(kib * 1024) } }
+
+pub fn moment(m: marrow.timeline.Moment, by: marrow.show.Sort) -> Moment {
+    let p = m.frame.point
+    let processes: Vec<Process> = []
+    let list = m.frame.processes.clone()
+    marrow.show.sort_usages(mut list, by, m.names)
+    for u in list {
+        processes.push(Process {
+            pid: u.id, name: m.names.list[u.name.to_u64()].clone(), group: m.names.list[u.group.to_u64()].clone(),
+            cpu_percent: percent(if u.cpu < 0 { u.cpu } else { u.work() }), memory_bytes: bytes(u.memory),
+            read_bytes_per_second: bytes(u.read), write_bytes_per_second: bytes(u.write),
+        })
+    }
+    let groups: Vec<Group> = []
+    for g in m.frame.groups {
+        groups.push(Group { path: m.names.list[g.name.to_u64()].clone(), cpu_percent: percent(g.cpu), memory_bytes: bytes(g.memory), read_bytes_per_second: bytes(g.read), write_bytes_per_second: bytes(g.write) })
+    }
+    Moment {
+        time_ms: p.wall_ms, interval_ms: p.span_ms,
+        machine: Machine {
+            cpu_percent: percent(p.cpu), memory_percent: percent(p.memory), cpu_wait_percent: percent(p.cpu_wait),
+            memory_wait_percent: percent(p.memory_wait), disk_wait_percent: percent(p.disk_wait),
+            disk_bytes_per_second: bytes(p.disk), network_bytes_per_second: bytes(p.net),
+        },
+        unexplained_cpu_percent: percent(m.frame.unexplained), processes, groups,
+    }
+}
+
+pub fn history(dir: str, from_ms: i64, to_ms: i64) -> Vec<Spike> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out: Vec<Spike> = []
+    for s in marrow.timeline.spikes(marrow.timeline.points(dir, from_ms, to_ms)?) {
+        let c = marrow.timeline.cause(dir, s.from_ms, s.to_ms)?
+        let culprits: Vec<Culprit> = []
+        for x in marrow.timeline.culprits(c, s.kind, 3) {
+            culprits.push(Culprit {
+                name: c.names.list[x.now.name.to_u64()].clone(), is_group: x.now.is_group,
+                group: if x.now.is_group { "" } else { c.names.list[x.now.group.to_u64()].clone() }, processes: x.now.count,
+                cpu_change_percent: change(x.cpu()), memory_change_bytes: x.memory() * 1024,
+                read_bytes_per_second: x.now.read * 1024, write_bytes_per_second: x.now.write * 1024,
+            })
+        }
+        out.push(Spike {
+            from_ms: s.from_ms, to_ms: s.to_ms, kind: s.kind.text(), cpu_percent: percent(s.cpu),
+            memory_wait_percent: percent(s.memory_wait), disk_wait_percent: percent(s.disk_wait), culprits,
+            unexplained_cpu_change_percent: change(c.unexplained - c.unexplained_before),
+        })
+    }
+    out
+}
+
+priv fn part(p: marrow.inspect.Part) -> Part {
+    Part {
+        from_ms: p.from_ms, covered_ms: p.covered_ms, cpu_percent: percent(p.mean(p.cpu)), cpu_most_percent: percent(p.cpu_most),
+        memory_most_bytes: p.memory_most * 1024, read_bytes_per_second: bytes(p.mean(p.read)), write_bytes_per_second: bytes(p.mean(p.write)),
+        processes_most: p.count_most,
+    }
+}
+
+pub fn program(f: marrow.inspect.Found, step_ms: i64) -> Program {
+    let parts: Vec<Part> = []
+    for p in f.parts { parts.push(part(p)) }
+    Program { name: f.title.clone(), is_group: f.is_group, groups: f.places.clone(), step_ms, total: part(f.all), parts }
+}

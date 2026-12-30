@@ -91,7 +91,7 @@ Definitions, fixed once for all views:
 
 ## Recorder
 
-`marrow record` runs in the foreground. A systemd user service starts it. There is no self-made daemon mode.
+`marrow record` runs in the foreground. A systemd user service starts it ([marrow.service](../packaging/marrow.service)). There is no self-made daemon mode.
 
 Every 10 seconds it wakes, reads, encodes and sleeps. Once a minute it writes one block and syncs. From 0.3 on it also appends finished coarse buckets and incidents, see [STORAGE.md](STORAGE.md#keeping-the-culprit). It waits for its timer and signals in one place and has no worker threads. If a sample takes too long, the missed ones are skipped and show up as a gap.
 

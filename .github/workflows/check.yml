@@ -40,3 +40,4 @@ jobs:
           python3 probes/demo.py "$RUNNER_TEMP/demo" --hours 24
           ./marrow history --dir "$RUNNER_TEMP/demo" | tee history.txt
           grep -q rustc history.txt
+          ./marrow inspect rustc --dir "$RUNNER_TEMP/demo" --json | python3 -m json.tool > /dev/null

@@ -38,6 +38,8 @@ Newest last. A decision can be changed by a new entry that says why.
 
 **D17. A window prototype lives in `desktop/`, as its own package.** (2026-12-30) It tests the framework early and is not a release target, D8 still holds. Blood packages may not link to files outside of themselves, so its build script copies the shared modules. If it stays, the modules become a package of their own.
 
+**D18. `inspect` follows a name.** (2026-12-30) Programs of that name in any group count together, so restarts do not matter. If no program has the name, the group with that short name is followed.
+
 ## Provisional
 
 **P1. Plain segment files instead of SQLite.** Measured advantage in memory, binary size and build time. CPU and writes would be acceptable with either. Final after 24 hours of real recording. The fallback is SQLite with the same compressed blocks. [STORAGE.md](STORAGE.md)
@@ -61,7 +63,6 @@ Newest last. A decision can be changed by a new entry that says why.
 |---|---|---|---|
 | O2 | Privileged helper: process accounting, kernel process events or eBPF | decide after measuring how much load stays unexplained | 0.6, earlier if the MVP test fails |
 | O3 | Recorder on by default after installation | no, one clear command to turn it on | 0.1 |
-| O4 | Follow a program across restarts by name, by group or both | both, name first | 0.1 |
 | O5 | Fetch directly after 0.1 for more visibility | possible, does not block anything | after 0.1 |
 | O6 | Distribution logos | own artwork, trademark rules checked one by one | 0.4 |
 | O7 | Container names need the Docker socket, which Blood counts as network access | keep the main program without network rights and put the lookup into a small separate helper | 0.5 |
