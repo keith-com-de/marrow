@@ -13,7 +13,7 @@
 
 ## Try it
 
-You need Linux on x86-64, macOS 15 on Apple silicon or Windows on x86-64, [Blood 0.0.27](https://github.com/anomalyco/blood/releases/tag/v0.0.27) and `clang`.
+There are no ready-made programs yet. [Installing in one line](docs/INSTALL.md), also through a coding agent, is prepared for the first release. Until then you need Linux on x86-64, macOS 15 on Apple silicon or Windows on x86-64, [Blood 0.0.27](https://github.com/anomalyco/blood/releases/tag/v0.0.27) and `clang`.
 
 ```sh
 blood build
@@ -86,6 +86,7 @@ marrow fetch              system summary with the bone        (planned)
 |---|---|
 | [Vision](docs/VISION.md) | What Marrow is for, and what it is not |
 | [Research](docs/RESEARCH.md) | Nine existing tools, read from source |
+| [Installing](docs/INSTALL.md) | One line, or one sentence for a coding agent. Works from the first release on |
 | [MVP](docs/MVP.md) | The first version and how we decide whether it works |
 | [Roadmap](docs/ROADMAP.md) | Where we are, order of work |
 | [Architecture](docs/ARCHITECTURE.md) | Modules, data model, data sources |

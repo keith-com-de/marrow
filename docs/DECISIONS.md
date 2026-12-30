@@ -70,8 +70,8 @@ Newest last. A decision can be changed by a new entry that says why.
 | | Question | Suggestion | Needed by |
 |---|---|---|---|
 | O2 | Privileged helper: process accounting, kernel process events or eBPF | decide after measuring how much load stays unexplained | 0.6, earlier if the MVP test fails |
-| O9 | The Windows task runs Marrow through `conhost.exe --headless`, so that no window opens. Microsoft does not document that switch, and some security software reports it | keep it for now, look for a program without a console later | before the first release |
-| O8 | Signing programs for macOS and Windows | find out first whether an installation by script needs it, it costs money and needs accounts | before the first release |
+| O9 | The Windows task runs Marrow through `conhost.exe --headless`, so that no window opens. Microsoft does not document that switch, and public detection rules of Elastic, Splunk and Sigma look for it | keep it for the first release and say so in [INSTALL.md](INSTALL.md). Later a second program without a console | before the first release |
+| O8 | Signing programs for macOS and Windows | not for the first release. Files that `curl` or PowerShell fetch are not marked as coming from the internet, so Gatekeeper and SmartScreen usually do not ask, and the linker's own signature is enough for Apple silicon. Files from a browser get a warning, and Smart App Control can refuse them either way | before the first release |
 | O5 | Fetch directly after 0.1 for more visibility | possible, does not block anything | after 0.1 |
 | O6 | Distribution logos | own artwork, trademark rules checked one by one | 0.4 |
 | O7 | Container names need the Docker socket, which Blood counts as network access | keep the main program without network rights and put the lookup into a small separate helper | 0.5 |
