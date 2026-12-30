@@ -12,7 +12,8 @@ Package {
     ffi: Ffi {
         symbols: ["sysctl", "sysctlbyname", "mach_host_self", "host_statistics64", "proc_pid_rusage", "proc_pidinfo", "proc_pidpath", "mach_timebase_info", "mach_absolute_time", "mach_continuous_time", "IOServiceMatching", "IOServiceGetMatchingServices", "IOIteratorNext", "IOObjectRelease", "IORegistryEntrySearchCFProperty", "CFStringCreateWithCString", "CFStringGetCString", "CFDictionaryGetValue", "CFNumberGetValue", "CFGetTypeID", "CFDictionaryGetTypeID", "CFStringGetTypeID", "CFNumberGetTypeID", "CFRelease", "NtQuerySystemInformation", "GetProcessHeap", "HeapAlloc", "HeapFree", "RtlMoveMemory", "GetSystemTimes", "GetActiveProcessorCount", "GlobalMemoryStatusEx", "GetTickCount64", "QueryUnbiasedInterruptTime", "CreateFileA", "CloseHandle", "DeviceIoControl", "GetIfTable2", "FreeMibTable"]
         macos: Link { frameworks: ["CoreFoundation", "IOKit"] }
-        windows: Link { libs: ["ntdll", "iphlpapi"] }
+        // The last one puts the C runtime of Visual C++ into the program. Not every Windows has its DLL.
+        windows: Link { libs: ["ntdll", "iphlpapi", "libvcruntime"] }
     }
     caps: [.Clock, .Env, .Fs, .Process, .Stdio]
 }

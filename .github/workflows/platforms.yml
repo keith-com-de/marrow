@@ -63,6 +63,7 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           BLOOD_CPU: generic # otherwise it needs a processor with AVX2
+          BLOOD_NO_RELR: 1 # otherwise it needs glibc 2.36
         run: |
           blood build && ls -l marrow* && ./marrow --version
           mkdir program && cp "marrow${{ runner.os == 'Windows' && '.exe' || '' }}" "program/${{ matrix.program }}"
@@ -84,7 +85,7 @@ jobs:
               objdump -p "$at" | grep 'DLL Name' | tee needs.txt
               test -s needs.txt
               # Windows does not come with these.
-              if grep -i 'vcruntime\|msvcp' needs.txt; then exit 1; fi
+              if grep -i 'vcruntime\|msvcp' needs.txt; then objdump -p "$at" | grep -i -A 20 'DLL Name: vcruntime'; exit 1; fi
               ;;
           esac
       - name: Install it from a web server
