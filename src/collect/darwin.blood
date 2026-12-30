@@ -223,7 +223,7 @@ pub fn parse_interfaces(b: [u8], mut names: marrow.model.Names, mut out: Vec<mar
 /// KiB that could be handed out: everything but what applications hold, what the kernel holds and
 /// what is compressed. The Activity Monitor counts the same way. `None` if the record is short.
 pub fn parse_available(b: [u8], page: u64, total_kib: u64) -> Option<u64> {
-    if b.len < 144 { return .None }
+    if b.len < 144 || page < 1024 { return .None }
     let internal = u32_at(b, 140)
     let used = internal - std.num.min(u32_at(b, 88), internal) + u32_at(b, 12) + u32_at(b, 128)
     .Some(total_kib - std.num.min(used * (page / 1024), total_kib))
@@ -249,7 +249,8 @@ fn Collector.read_darwin(mut c: Collector, mut s: marrow.model.Snapshot) needs {
     s.boot_ms = ms(DarwinSys.ticks(), numer, denom).to_i64()
     s.awake_ms = ms(DarwinSys.ticks_awake(), numer, denom).to_i64()
 
-    s.system[marrow.model.S_CORES] = u32_at(named(c"hw.logicalcpu").view_of(), 0).to_i64()
+    let cores = u32_at(named(c"hw.logicalcpu").view_of(), 0)
+    if cores > 0 { s.system[marrow.model.S_CORES] = cores.to_i64() }
     c.statistics(3)
     if c.buf.len() >= 16 {
         // Ticks of a hundredth of a second, in this order: user, system, idle, nice.

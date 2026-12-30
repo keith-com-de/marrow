@@ -136,3 +136,17 @@ test "what a system does not tell apart is no reason to know nothing" {
     b.system[S_USER] = UNKNOWN
     assert point_between(a, b, names).cpu == UNKNOWN
 }
+
+priv fn card(count: i64) -> Vec<Row> {
+    let r = Row { id: 1, start: 0, name: 1, group: 0, v: [UNKNOWN; 8] }
+    r.v[READ] = count
+    r.v[WRITE] = count
+    [r]
+}
+
+test "a device that counts anew is unknown, not idle" {
+    let names = Names.new()
+    assert names.id("net:a") == 1
+    assert device_total(card(100), card(130), names, "net:") == 60
+    assert device_total(card(100), card(5), names, "net:") == UNKNOWN
+}

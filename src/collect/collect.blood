@@ -44,7 +44,7 @@ struct Seen {
     /// out once and then kept, or a changed clock would make every process a new one.
     raw: u64,
     start: u64,
-    /// Changes when the process turns into another program.
+    /// Changes when the process turns into another program, 0 to look anyway.
     alias: u64,
     name: u32,
     group: u32,
@@ -60,17 +60,16 @@ pub fn Collector.on(on: std.os.Os) -> Collector needs { std.sys.Fs } {
     c
 }
 
-/// Forgets what was learned about processes and lists disks and network cards again. macOS and
-/// Windows need neither.
+/// Forgets what was learned about processes and lists disks and network cards again.
 pub fn Collector.refresh(mut c: Collector) needs { std.sys.Fs } {
+    // A process keeps its start, or it would look like a new one. The rest is asked again.
+    for id in c.seen.keys() { if c.seen.lookup(id) is .Some(s) { c.seen.insert(id, Seen { alias: 0, ..s }) } }
     if c.on is .Linux { c.refresh_linux() }
 }
 
 /// Drops all names. The next snapshot starts a new list, so earlier snapshots lose theirs.
 pub fn Collector.reset_names(mut c: Collector) needs { std.sys.Fs } {
     c.names = marrow.model.Names.new()
-    // Only the names are gone. A process keeps its start, or it would look like a new one.
-    for id in c.seen.keys() { if c.seen.lookup(id) is .Some(s) { c.seen.insert(id, Seen { alias: 0, ..s }) } }
     c.refresh()
 }
 

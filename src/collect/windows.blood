@@ -151,11 +151,13 @@ fn Collector.read_windows(mut c: Collector, mut s: marrow.model.Snapshot) needs 
     s.boot_ms = WindowsSys.uptime_ms().to_i64()
     let awake: u64 = 0
     if WindowsSys.awake(mut awake) != 0 { s.awake_ms = (awake / 10_000).to_i64() }
-    s.system[marrow.model.S_CORES] = WindowsSys.cores(0xFFFF).to_i64()
+    let cores = WindowsSys.cores(0xFFFF)
+    if cores > 0 { s.system[marrow.model.S_CORES] = cores.to_i64() }
     let idle: u64 = 0
     let kernel: u64 = 0
     let user: u64 = 0
-    if WindowsSys.system_times(mut idle, mut kernel, mut user) != 0 {
+    // Above 64 cores Windows forms groups, and these times are those of one group only.
+    if WindowsSys.cores(0) == cores && WindowsSys.system_times(mut idle, mut kernel, mut user) != 0 {
         // Windows counts idle time as time of the kernel.
         s.system[marrow.model.S_USER] = (user / PER_HUNDREDTH).to_i64()
         s.system[marrow.model.S_SYSTEM] = (after(idle, kernel) / PER_HUNDREDTH).to_i64()
@@ -203,6 +205,8 @@ fn Collector.read_windows(mut c: Collector, mut s: marrow.model.Snapshot) needs 
         let b = std.bytes.Bytes.zeroed(96)
         let b_s = b.slice_mut(0, 96)
         let used: u32 = 0
+        // Each question also tells the disk to keep counting. There is a call to take that back, but
+        // then it would not count until the next snapshot.
         if WindowsSys.control(disk, 0x70020, 0, 0, mut b_s, 96, mut used, 0) == 0 { continue }
         if parse_disk(b.view_of(), "disk:PhysicalDrive$i", mut c.names) is .Some(r) { s.devices.push(r) }
     }

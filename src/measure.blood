@@ -101,13 +101,16 @@ priv fn busy(s: Snapshot) -> i64 {
     sum
 }
 
-/// KiB of all devices of a kind, unknown if there is none.
+/// KiB of all devices of a kind, unknown if there is none or all of them started to count anew.
 priv fn device_total(old: Vec<Row>, new: Vec<Row>, names: Names, prefix: str) -> i64 {
     let sum = UNKNOWN
     for d in new {
         if !names.list[d.name.to_u64()].starts_with(prefix) { continue }
         let before = find(old, d) ?? continue
-        sum = std.num.max(sum, 0) + std.num.max(increase(old[before].v[READ], d.v[READ]), 0) + std.num.max(increase(old[before].v[WRITE], d.v[WRITE]), 0)
+        let read = increase(old[before].v[READ], d.v[READ])
+        let written = increase(old[before].v[WRITE], d.v[WRITE])
+        if read < 0 && written < 0 { continue }
+        sum = std.num.max(sum, 0) + std.num.max(read, 0) + std.num.max(written, 0)
     }
     sum
 }
@@ -133,9 +136,8 @@ pub fn point_between(old: Snapshot, new: Snapshot, names: Names) -> Point {
     let used = if new.system[S_MEM_TOTAL] < 0 || new.system[S_MEM_AVAILABLE] < 0 { UNKNOWN } else { new.system[S_MEM_TOTAL] - new.system[S_MEM_AVAILABLE] }
     let p = Point { wall_ms: new.wall_ms, span_ms: span, cpu: UNKNOWN, memory: share(used, new.system[S_MEM_TOTAL]), cpu_wait: UNKNOWN, memory_wait: UNKNOWN, disk_wait: UNKNOWN, disk: UNKNOWN, net: UNKNOWN }
     if span == 0 { return p }
-    let cores = std.num.max(new.system[S_CORES], 1)
     // Hundredths of a second are 10 ms.
-    p.cpu = share(increase(busy(old), busy(new)), cores * span / 10)
+    if new.system[S_CORES] > 0 { p.cpu = share(increase(busy(old), busy(new)), new.system[S_CORES] * span / 10) }
     p.cpu_wait = share(increase(old.system[S_CPU_SOME], new.system[S_CPU_SOME]), span * 1000)
     p.memory_wait = share(increase(old.system[S_MEM_SOME], new.system[S_MEM_SOME]), span * 1000)
     p.disk_wait = share(increase(old.system[S_IO_SOME], new.system[S_IO_SOME]), span * 1000)
