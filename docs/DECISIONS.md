@@ -1,0 +1,67 @@
+# Decisions
+
+Newest last. A decision can be changed by a new entry that says why.
+
+## Made
+
+**D1. History comes before the interface.** (2026-12-30) The first version records and answers in plain text. The unknown is whether the data names the culprit, and that needs no interface. [ROADMAP.md](ROADMAP.md)
+
+**D2. Live and history are one view.** (2026-12-30) One snapshot type and one screen with a time cursor. This replaces separate "live" and "replay" programs.
+
+**D3. Files are the only connection between recorder and views.** (2026-12-30) No socket and no protocol. The cost is up to one minute of delay in recorded data. [ARCHITECTURE.md](ARCHITECTURE.md)
+
+**D4. Works as a normal user.** (2026-12-30) Rights are optional extras. Disk use of other users' processes is therefore shown per service or container, not per process.
+
+**D5. Control groups belong to the first version.** (2026-12-30) They are the only complete source of disk activity without root. cgroup v2 only, as on all current distributions.
+
+**D6. No arguments, no environment.** (2026-12-30) Not recorded by default. atop and below do record arguments. [STORAGE.md](STORAGE.md#privacy)
+
+**D7. Blood is pinned to 0.0.27.** (2026-12-30) Upgrades happen alone and for a reason. [BLOOD.md](BLOOD.md#upgrade-policy)
+
+**D8. The desktop version is a separate binary after 1.0.** (2026-12-30) It shares data and logic, not views.
+
+**D9. No shared view layer for terminal and window.** (2026-12-30) Blood's two packages have no common widgets, and inventing a layer now would be guesswork.
+
+## Provisional
+
+**P1. Plain segment files instead of SQLite.** Measured advantage in memory, writes, binary size and build time. Final after 24 hours of real recording. The fallback is SQLite with the same compressed blocks. [STORAGE.md](STORAGE.md)
+
+**P2. 10 second interval, 256 MB limit.** Final after the first long run.
+
+**P3. Commands.** Of the proposed list we would keep `record`, `history`, `inspect`, `compare`, `export`, `fetch` and `doctor`.
+
+| Proposed | Instead | Why |
+|---|---|---|
+| `live` | `marrow` | the default |
+| `replay` | `marrow --at 14:30` | same screen, other time |
+| `daemon` | `record` under systemd | one way to run it |
+| `config` | edit the file | nothing to add |
+| `gui` | separate `marrow-desktop` | graphics libraries stay out |
+| `version` | `--version` | convention |
+
+**P4. Visual direction A, "Core".** [DESIGN.md](DESIGN.md)
+
+## Open
+
+| | Question | Suggestion | Needed by |
+|---|---|---|---|
+| O1 | **License** | Apache-2.0: permissive, with a patent clause, compatible with code from Blood (MIT) and below | before the first code |
+| O2 | Privileged helper: process accounting, kernel process events or eBPF | decide after measuring how much load stays unattributed | 0.6, earlier if the MVP test fails |
+| O3 | Recorder on by default after installation | no, one clear command to turn it on | 0.1 |
+| O4 | Follow a program across restarts by name, by group or both | both, name first | 0.1 |
+| O5 | Fetch directly after 0.1 for more visibility | possible, does not block anything | after 0.1 |
+| O6 | Distribution logos | own artwork, trademark rules checked one by one | 0.4 |
+
+## Risks
+
+| Risk | Likelihood | Effect | What we do |
+|---|---|---|---|
+| Blood breaks things between releases | certain | medium | pin, wrapper modules, upgrades alone |
+| Compiler or runtime bug in a long-running recorder | likely | high | 24 hour and 30 day runs, crash-safe files, systemd restart |
+| Blood is abandoned or changes direction | possible | very high | documented file format, small code base, no hard dependency on its packages in `model` |
+| Short-lived programs stay invisible without root | certain | high | show as unattributed, control group totals, optional helper |
+| Not different enough from below | possible | high | run the same tests on below, publish, change course if needed |
+| Wrong culprit is blamed | possible | high | show the rule and the numbers, never claim a cause |
+| Private data in recordings | possible | high | collect less, private files, secret test |
+| Few contributors know Blood | certain | medium | small modules, plain code, good documents |
+| Scope grows | likely | high | one milestone at a time, "out" lists |

@@ -1,0 +1,54 @@
+# MVP
+
+**The first version answers one question: why was my computer slow three hours ago?**
+
+It is a recorder and a few commands with plain text output. No terminal interface, no fetch, no graphs. That is deliberate. If recorded data cannot answer the question in text, a beautiful interface will not save it.
+
+## In
+
+- `marrow record`: system, processes, control groups and pressure every 10 seconds, as a normal user
+- `marrow history [--last 24h]`: load spikes with time, length and the top programs
+- `marrow --at 14:30`: the system at that moment, processes sorted by CPU, memory or disk
+- `marrow inspect NAME`: one program or service over time
+- `marrow doctor`: what is recorded, what cannot be seen, and why
+- JSON output for all of them
+- A hard size limit that deletes the oldest data
+- A systemd user service file
+- Linux on x86-64
+
+## Out, for now
+
+Terminal interface, fetch, downsampling, range comparison, GPU, temperatures, container names, themes, configuration file, arm64, macOS, desktop version.
+
+Without downsampling, 256 MB hold however many days they hold. Measuring that number is one of the goals.
+
+## How a spike is found
+
+Plain rules, no learning:
+
+- CPU above 80 % of all cores, or memory pressure or I/O pressure above 10 %, for at least 30 seconds
+- neighbouring spikes less than a minute apart are one spike
+- the culprits are the programs and groups with the largest increase over the ten minutes before
+
+The numbers are first guesses. They get tuned with recorded data, and the output always shows which rule matched.
+
+## It works when
+
+| | Test | Goal |
+|---|---|---|
+| 1 | Five scripted incidents at known times: a compile, a memory hog, a disk writer in a container, a shell loop with thousands of tiny programs, a busy loop | the right culprit is first in `marrow history` for at least four, and the shell loop is shown as unattributed load rather than blamed on something else |
+| 2 | Recorder over 24 hours on a desktop and a server | under 0.1 % of one core and under 10 MB of memory |
+| 3 | Size limit during a process storm | never exceeded, measured after every write |
+| 4 | `kill -9`, full disk, cut-off file | at most one minute lost, everything else readable |
+| 5 | Secret in arguments and environment | found in no file, log or export |
+| 6 | Three people who do not know Marrow look for one incident each | all three find it in under a minute |
+
+The resource goals follow from the first measurements: a process scan took 1.6 ms, which is 0.016 % of a core every 10 seconds. The rest of the budget is for control groups, encoding and writing.
+
+## When we stop or change course
+
+- **More than one incident is missed in test 1.** Then a recorder without root is too blind. We decide whether to require a privileged helper before building any interface.
+- **A quiet desktop needs more than 20 MB per day.** Then the encoding is wrong and comes first.
+- **below with its default settings answers all six tests as well.** Then the honest result is to improve below, or to narrow Marrow to what remains.
+
+Test 1 and test 6 are run with atop and below too, and the results are published.

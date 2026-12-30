@@ -1,0 +1,49 @@
+# Benchmarks
+
+There are no Marrow results yet, because there is no Marrow yet. The early measurements in [BLOOD.md](BLOOD.md#measurements) and [STORAGE.md](STORAGE.md#measurements) come from throwaway programs.
+
+## Rules
+
+- Every published number has a command, a commit, compiler versions, hardware, kernel and the date.
+- Raw results go into the repository, including the ones that make us look bad.
+- We compare the same work: same interval, same terminal size, same process count, same rights. Where tools differ, the difference is listed next to the number.
+- Other tools run with their defaults and once with matched settings.
+- Medians and 95th percentiles, at least ten runs, order shuffled. No single best runs.
+- Goals are marked as goals.
+
+## What we measure
+
+| | Measure | How | Goal | Compared with |
+|---|---|---|---|---|
+| 1 | Recorder CPU | CPU time over 1 h, idle and with load | < 0.1 % of one core at 10 s | atop, below |
+| 2 | Recorder memory | peak and proportional memory after 24 h | < 10 MB | atop, below |
+| 3 | Wakeups | context switches per minute | one per sample plus one per write | atop, below |
+| 4 | Disk per day | directory size after 24 h | measured first, goal after 0.1 | atop, below |
+| 5 | Written per day | `write_bytes` of the process | < 20 MB on a quiet desktop | atop, below |
+| 6 | Query time | last hour, day, week and one program, cold and warm cache | < 100 ms warm for a day | atop, below |
+| 7 | Live view idle | CPU and output bytes with a 1.5 s refresh | not above htop | htop, btop, bottom |
+| 8 | Drawing | time and bytes per frame while scrubbing, 80×24 to 300×80 | < 16 ms per frame | none |
+| 9 | Many processes | 1,000, 10,000 and 50,000 processes | grows linearly, no lost samples at 10 s | htop, btop, below |
+| 10 | Start | time to exit for `--version`, `fetch` and `--at` | fetch < 10 ms | fastfetch |
+| 11 | Binary | stripped size and shared libraries | < 3 MB | all |
+| 12 | Long run | 30 days: memory, open files, gaps | no growth after the first day | none |
+
+Row 11 is realistic: `bpm`, a comparable Blood terminal program, is 1.6 MB.
+
+## Workloads
+
+- **Quiet:** a logged-in desktop doing nothing.
+- **Compile:** a large parallel build.
+- **Storm:** 200 short programs per second for ten minutes.
+- **Crowd:** many sleeping processes, for the scan cost.
+- **Replay:** a recorded `/proc` tree played back to the collector. This is the only fully repeatable one, and it is used to catch regressions.
+
+Playback files are recorded from machines without private data and checked before publishing.
+
+## In continuous integration
+
+Shared runners are too noisy for time limits. There we check only what is stable: allocations per sample, bytes per recorded sample, binary size and output bytes per frame. Times are measured on one fixed machine before each release.
+
+## Judging Blood
+
+For each milestone we write down what the language made easy, what it made hard, compiler bugs we hit, build times and the cost of upgrades. A slower or larger result than C or Rust is a result.
