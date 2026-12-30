@@ -1,0 +1,122 @@
+/// Plain text answers: `marrow history` and `marrow --at`.
+namespace marrow.show
+
+/// `s` in `w` columns, cut with `…` or filled with spaces.
+priv fn left(s: str, w: u64) -> str {
+    let out = ""
+    let n: u64 = 0
+    let have = s.str_width()
+    for c in s.chars() {
+        let one = ""
+        one.push_char(c)
+        let cw = one.str_width()
+        if n + cw + (if have > w { 1 } else { 0 }) > w { break }
+        out.push(one)
+        n += cw
+    }
+    if have > w && w > 0 { out.push("…"); n += 1 }
+    out.push(" ".repeat(w - std.num.min(w, n)))
+    out
+}
+
+priv fn right(s: str, w: u64) -> str {
+    let have = s.str_width()
+    if have >= w { s.clone() } else { "${" ".repeat(w - have)}$s" }
+}
+
+/// `+` in front of what grew.
+priv fn signed(n: i64, f: fn(i64) -> str) -> str { if n < 0 { "-${f(-n)}" } else { "+${f(n)}" } }
+
+/// The figures of one change that are worth mentioning.
+pub fn figures(c: marrow.timeline.Change) -> str {
+    let parts: Vec<str> = []
+    if c.cpu().abs() >= 50 { parts.push("${signed(c.cpu(), marrow.text.percent)}% cpu") }
+    if c.memory().abs() >= 50 * 1024 { parts.push("${signed(c.memory(), marrow.text.size)} memory") }
+    if c.now.write - c.before.write >= 100 { parts.push("${marrow.text.size(c.now.write)}/s written") }
+    if c.now.read - c.before.read >= 100 { parts.push("${marrow.text.size(c.now.read)}/s read") }
+    std.text.join(parts, "   ")
+}
+
+/// Name of what changed, with the number of processes if there were several.
+pub fn title(c: marrow.timeline.Change, names: marrow.model.Names) -> str {
+    let name = names.list[c.now.name.to_u64()].clone()
+    if c.now.is_group { return marrow.text.group(name) }
+    let one = marrow.text.clean(name)
+    if c.now.count > 1 { "$one ×${c.now.count}" } else { one }
+}
+
+/// Which rule a spike broke, in words.
+pub fn reason(s: marrow.timeline.Spike) -> str {
+    let parts: Vec<str> = []
+    if s.cpu > marrow.timeline.CPU_HIGH { parts.push("cpu ${marrow.text.whole_percent(s.cpu)}") }
+    if s.memory_wait > marrow.timeline.WAIT_HIGH { parts.push("waiting for memory ${marrow.text.whole_percent(s.memory_wait)}") }
+    if s.disk_wait > marrow.timeline.WAIT_HIGH { parts.push("waiting for disks ${marrow.text.whole_percent(s.disk_wait)}") }
+    std.text.join(parts, ", ")
+}
+
+/// `marrow history`: the load spikes of a stretch of time, newest last.
+pub fn history(dir: str, from_ms: i64, now_ms: i64) -> str needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    let points = marrow.timeline.points(dir, from_ms, now_ms)?
+    if points.len() == 0 { return "Nothing was recorded in this time.\n" }
+    let spikes = marrow.timeline.spikes(points)
+    let first = points[0].wall_ms
+    let out = "${marrow.text.moment(first, now_ms)} to ${marrow.text.moment(points[points.len() - 1].wall_ms, now_ms)}, ${if spikes.len() == 1 { "1 load spike" } else { "${spikes.len()} load spikes" }}\n"
+    for s in spikes {
+        out.push("\n${marrow.text.moment(s.from_ms, now_ms)}   ${marrow.text.span(s.to_ms - s.from_ms)}   ${reason(s)}\n")
+        let c = marrow.timeline.cause(dir, s.from_ms, s.to_ms)?
+        let list = marrow.timeline.culprits(c, s.kind, 3)
+        for x in list {
+            out.push("    ${left(title(x, c.names), 26)}  ${figures(x)}\n")
+        }
+        let more = c.unexplained - c.unexplained_before
+        if more >= 200 { out.push("    ${left("(no program seen)", 26)}  +${marrow.text.percent(more)}% cpu, likely programs that ran only briefly\n") }
+        if list.len() == 0 && more < 200 { out.push("    no program stands out\n") }
+        if !c.has_before { out.push("    nothing was recorded just before, so all of this looks new\n") }
+    }
+    out
+}
+
+/// What the process table is sorted by.
+@derive(Copy, Eq)
+pub enum Sort { Cpu, Memory, Disk, Name }
+
+pub fn sort_usages(mut list: Vec<marrow.model.Usage>, by: Sort, names: marrow.model.Names) {
+    list.sort_by { a, b =>
+        let first: Ordering = match by {
+            .Cpu => b.work().cmp(a.work()),
+            .Memory => b.memory.cmp(a.memory),
+            .Disk => b.disk().cmp(a.disk()),
+            .Name => names.list[a.name.to_u64()].cmp(names.list[b.name.to_u64()]),
+        }
+        // Equal rows keep a fixed order, so that nothing jumps.
+        let second: Ordering = if first is .Equal { b.work().cmp(a.work()) } else { first }
+        if second is .Equal { a.id.cmp(b.id) } else { second }
+    }
+}
+
+/// `marrow --at`: one moment as a table.
+pub fn moment(m: marrow.timeline.Moment, by: Sort, most: u64, now_ms: i64) -> str needs { std.sys.Clock } {
+    let p = m.frame.point
+    let out = "${marrow.text.moment(p.wall_ms, now_ms)}   ${marrow.text.span(now_ms - p.wall_ms)} ago\n"
+    if p.span_ms == 0 { out.push("The first snapshot after a gap, so there are no rates yet.\n") }
+    out.push("cpu ${marrow.text.whole_percent(p.cpu)}   memory ${marrow.text.whole_percent(p.memory)}   disks ${marrow.text.size(p.disk)}/s   network ${marrow.text.size(p.net)}/s\n")
+    out.push("waiting for cpu ${marrow.text.whole_percent(p.cpu_wait)}   memory ${marrow.text.whole_percent(p.memory_wait)}   disks ${marrow.text.whole_percent(p.disk_wait)}\n\n")
+    out.push("${right("pid", 8)}  ${left("name", 18)}${right("cpu%", 7)}${right("mem", 7)}${right("read/s", 8)}${right("write/s", 8)}  group\n")
+    let list = m.frame.processes.clone()
+    sort_usages(mut list, by, m.names)
+    for i in 0..std.num.min(most, list.len()) { out.push(table_line(list[i], m.names)) }
+    if m.frame.unexplained >= 50 { out.push("${right("", 8)}  ${left("(no program seen)", 18)}${right(marrow.text.percent(m.frame.unexplained), 7)}${" ".repeat(25)}${if m.frame.unexplained_in > 0 { marrow.text.group(m.names.list[m.frame.unexplained_in.to_u64()]) } else { "" }}\n") }
+    out.push("\n${right("", 8)}  ${left("group", 28)}${right("cpu%", 7)}${right("mem", 7)}${right("read/s", 8)}${right("write/s", 8)}\n")
+    let groups = m.frame.groups.clone()
+    sort_usages(mut groups, by, m.names)
+    for i in 0..std.num.min(most / 2, groups.len()) {
+        let g = groups[i]
+        out.push("${right("", 8)}  ${left(marrow.text.group(m.names.list[g.name.to_u64()]), 28)}${right(marrow.text.percent(g.cpu), 7)}${right(marrow.text.size(g.memory), 7)}${right(marrow.text.size(g.read), 8)}${right(marrow.text.size(g.write), 8)}\n")
+    }
+    out
+}
+
+priv fn table_line(u: marrow.model.Usage, names: marrow.model.Names) -> str {
+    let cpu = marrow.text.percent(if u.cpu < 0 { u.cpu } else { u.work() })
+    "${right("${u.id}", 8)}  ${left(marrow.text.clean(names.list[u.name.to_u64()]), 18)}${right(cpu, 7)}${right(marrow.text.size(u.memory), 7)}${right(marrow.text.size(u.read), 8)}${right(marrow.text.size(u.write), 8)}  ${marrow.text.group(names.list[u.group.to_u64()])}\n"
+}

@@ -1,0 +1,122 @@
+namespace marrow.model
+
+/// A machine with two cores, all of whose processor time goes into `user`.
+priv fn at(second: i64, user: i64) -> Snapshot {
+    let s = Snapshot { wall_ms: 1_000_000 + second * 1000, boot_ms: 100_000 + second * 1000, awake_ms: 100_000 + second * 1000 }
+    for i in 0..SYSTEM_VALUES { s.system[i] = 0 }
+    s.system[S_USER] = user
+    s.system[S_CORES] = 2
+    s.system[S_MEM_TOTAL] = 1000
+    s.system[S_MEM_AVAILABLE] = 250
+    s
+}
+
+priv fn process(id: u64, start: u64, name: u32, group: u32, cpu: i64, children: i64, parent: i64) -> Row {
+    Row { id, start, name, group, v: [cpu, 100, 0, 0, 1, parent, 0, children] }
+}
+
+priv fn group(name: u32, names: Names, cpu: i64) -> Row {
+    Row { id: name_id(names.list[name.to_u64()]), start: 0, name, group: 0, v: [cpu, 100, 0, 0, -1, -1, -1, -1] }
+}
+
+test "rates come from differences" {
+    let names = Names.new()
+    let sh = names.id("sh")
+    let a = at(0, 0)
+    let b = at(10, 1000)
+    b.system[S_IO_SOME] = 2_500_000
+    a.processes.push(process(5, 1, sh, 0, 100, 0, 1))
+    b.processes.push(process(5, 1, sh, 0, 600, 0, 1))
+    let f = frame_between(a, b, names)
+    // 10 s of 20 s of processor time.
+    assert f.point.cpu == 500
+    assert f.point.memory == 750
+    assert f.point.disk_wait == 250
+    assert f.processes[0].cpu == 500
+    // One core was busy, half of one is accounted for.
+    assert f.unexplained == 500
+}
+
+test "no rate is made up over a gap, a reboot or a counter that went back" {
+    let names = Names.new()
+    let a = at(100, 5000)
+    let later = at(400, 9000)
+    assert frame_between(a, later, names).point.cpu == UNKNOWN
+    let reboot = at(110, 10)
+    reboot.boot_ms = 5000
+    assert frame_between(a, reboot, names).point.cpu == UNKNOWN
+    assert frame_between(Snapshot {}, a, names).point.cpu == UNKNOWN
+    assert frame_between(Snapshot {}, a, names).point.memory == 750
+    let back = at(110, 4000)
+    assert frame_between(a, back, names).point.cpu == UNKNOWN
+}
+
+test "a new process counts from zero, an old one seen late does not" {
+    let names = Names.new()
+    let n = names.id("cc")
+    let a = at(0, 0)
+    let b = at(10, 1000)
+    // The first snapshot was 100 s after boot, which is 10,000 hundredths.
+    b.processes.push(process(7, 10_500, n, 0, 300, 0, 1))
+    b.processes.push(process(8, 50, n, 0, 90_000, 0, 1))
+    let f = frame_between(a, b, names)
+    assert f.processes[0].cpu == 300
+    assert f.processes[1].cpu == UNKNOWN
+}
+
+test "short-lived children are shown with their parent, once" {
+    let names = Names.new()
+    let sh = names.id("sh")
+    let g = names.id("/work.scope")
+    let a = at(0, 0)
+    let b = at(10, 1000)
+    a.processes.push(process(5, 1, sh, g, 0, 0, 1))
+    // This child had already used 50 s before the first snapshot and ends in between.
+    a.processes.push(process(6, 2, sh, g, 5000, 0, 5))
+    b.processes.push(process(5, 1, sh, g, 0, 5800, 1))
+    a.groups.push(group(g, names, 5000))
+    b.groups.push(group(g, names, 5800))
+    let f = frame_between(a, b, names)
+    assert f.processes[0].children == 800
+    assert f.processes[0].work() == 800
+    assert f.unexplained == 200
+}
+
+test "init is not blamed for orphans it inherits" {
+    let names = Names.new()
+    let init = names.id("systemd")
+    let own = names.id("/init.scope")
+    let loop_in = names.id("/session.scope")
+    let a = at(0, 0)
+    let b = at(10, 1000)
+    a.processes.push(process(1, 1, init, own, 0, 0, 0))
+    b.processes.push(process(1, 1, init, own, 10, 900, 0))
+    for r in [(own, 0i64), (loop_in, 0)] { let (n, cpu) = r; a.groups.push(group(n, names, cpu)) }
+    for r in [(own, 10i64), (loop_in, 900)] { let (n, cpu) = r; b.groups.push(group(n, names, cpu)) }
+    a.groups.sort_by { x, y => x.order(y) }
+    b.groups.sort_by { x, y => x.order(y) }
+    let f = frame_between(a, b, names)
+    assert f.processes[0].work() <= 30
+    assert f.unexplained >= 900
+    assert f.unexplained_in == loop_in
+}
+
+test "groups are shown without their subgroups" {
+    let names = Names.new()
+    let outer = names.id("/a")
+    let inner = names.id("/a/b")
+    let other = names.id("/ab")
+    let a = at(0, 0)
+    let b = at(10, 1000)
+    for n in [outer, inner, other] { a.groups.push(group(n, names, 0)) }
+    b.groups.push(group(outer, names, 700))
+    b.groups.push(group(inner, names, 500))
+    b.groups.push(group(other, names, 100))
+    a.groups.sort_by { x, y => x.order(y) }
+    b.groups.sort_by { x, y => x.order(y) }
+    for g in frame_between(a, b, names).groups {
+        if g.name == outer { assert g.cpu == 200 }
+        if g.name == inner { assert g.cpu == 500 }
+        if g.name == other { assert g.cpu == 100 }
+    }
+}

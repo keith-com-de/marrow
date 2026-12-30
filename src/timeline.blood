@@ -1,0 +1,247 @@
+/// The recorded past: one point per snapshot, the load spikes in them, and any moment in full.
+namespace marrow.timeline
+
+/// A stretch of time in which the machine was under load.
+@derive(Copy)
+pub struct Spike {
+    pub from_ms: i64,
+    pub to_ms: i64,
+    /// Highest values inside, thousandths.
+    pub cpu: i64 = 0,
+    pub memory_wait: i64 = 0,
+    pub disk_wait: i64 = 0,
+    /// Which rule it broke most clearly.
+    pub kind: Kind = .Cpu,
+}
+
+@derive(Copy, Eq)
+pub enum Kind { Cpu, Memory, Disk }
+
+pub fn Kind.text(k: Kind) -> str { match k { .Cpu => "cpu", .Memory => "memory", .Disk => "disk" } }
+
+// The rules from docs/MVP.md, in thousandths.
+pub const CPU_HIGH: i64 = 800
+pub const WAIT_HIGH: i64 = 100
+const SPIKE_MIN_MS: i64 = 30_000
+const SPIKE_JOIN_MS: i64 = 60_000
+
+/// All points between two wall times. Recordings of different boots follow each other.
+pub fn points(dir: str, from_ms: i64, to_ms: i64) -> Vec<marrow.model.Point> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out: Vec<marrow.model.Point> = []
+    let c = marrow.store.Cursor.open(dir, from_ms, to_ms)?
+    let last = marrow.model.Snapshot {}
+    while c.next() {
+        let now: view marrow.model.Snapshot = c.now()
+        if now.wall_ms >= from_ms { out.push(marrow.model.point_between(last, now, c.names)) }
+        last = marrow.model.Snapshot { wall_ms: now.wall_ms, boot_ms: now.boot_ms, awake_ms: now.awake_ms, system: now.system, devices: now.devices.clone() }
+    }
+    out
+}
+
+priv fn is_high(p: marrow.model.Point) -> bool { p.cpu > CPU_HIGH || p.memory_wait > WAIT_HIGH || p.disk_wait > WAIT_HIGH }
+
+/// Finds the load spikes in points that are in order.
+pub fn spikes(points: Vec<marrow.model.Point>) -> Vec<Spike> {
+    let out: Vec<Spike> = []
+    for p in points {
+        if !is_high(p) { continue }
+        let from = p.wall_ms - p.span_ms
+        let last = out.len()
+        if last == 0 || from - out[last - 1].to_ms >= SPIKE_JOIN_MS {
+            out.push(Spike { from_ms: from, to_ms: p.wall_ms })
+        }
+        let i = out.len() - 1
+        out[i].to_ms = p.wall_ms
+        out[i].cpu = std.num.max(out[i].cpu, p.cpu)
+        out[i].memory_wait = std.num.max(out[i].memory_wait, p.memory_wait)
+        out[i].disk_wait = std.num.max(out[i].disk_wait, p.disk_wait)
+    }
+    out.retain { s => s.to_ms - s.from_ms >= SPIKE_MIN_MS }
+    for i in 0..out.len() {
+        let s = out[i]
+        // How far each value is above its limit. Waiting for memory or a disk hurts more than a
+        // busy processor, so it wins a tie.
+        let cpu = s.cpu * 100 / CPU_HIGH
+        let memory = s.memory_wait * 100 / WAIT_HIGH
+        let disk = s.disk_wait * 100 / WAIT_HIGH
+        out[i].kind = if memory > 100 && memory >= disk { .Memory } else if disk > 100 && disk >= cpu { .Disk } else { .Cpu }
+    }
+    out
+}
+
+/// Everything about the last snapshot at or before `at_ms`, or `None` if nothing was recorded
+/// in the ten minutes before it.
+pub fn frame_at(dir: str, at_ms: i64) -> Option<Moment> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let c = marrow.store.Cursor.open(dir, at_ms - 600_000, at_ms)?
+    let before = marrow.model.Snapshot {}
+    let last = marrow.model.Snapshot {}
+    let boot = ""
+    while c.next() {
+        before = last
+        last = c.now().to_owned()
+        boot = c.boot.clone()
+    }
+    if last.wall_ms == 0 || at_ms - last.wall_ms > 600_000 { return .None }
+    let frame = marrow.model.frame_between(before, last, c.names)
+    .Some(Moment { frame, names: c.names, boot })
+}
+
+pub struct Moment { pub frame: marrow.model.Frame, pub names: marrow.model.Names, pub boot: str }
+
+/// What one program or group did on average over a stretch of time.
+@derive(Copy)
+pub struct Total {
+    pub name: u32,
+    /// The control group of a program. 0 if this is a group.
+    pub group: u32,
+    pub is_group: bool,
+    /// Thousandths of one core.
+    pub cpu: i64 = 0,
+    /// Highest, in KiB, over all processes of the program together.
+    pub memory: i64 = 0,
+    /// KiB per second.
+    pub read: i64 = 0,
+    pub write: i64 = 0,
+    /// Highest number of processes at once.
+    pub count: i64 = 0,
+    /// First snapshot it was in.
+    pub first_ms: i64 = 0,
+}
+
+/// Averages for every program and group in a stretch of time.
+pub struct Totals {
+    pub list: Vec<Total> = [],
+    /// CPU time of no program we saw, thousandths of one core.
+    pub unexplained: i64 = 0,
+    pub covered_ms: i64 = 0,
+}
+
+/// Adds up intervals. Programs are told apart by name and control group, because process
+/// numbers change with every restart.
+pub struct Summer {
+    priv index: Map<u64, u64>,
+    priv out: Totals,
+    /// Memory and number of processes of every entry in the current snapshot.
+    priv held: Vec<(i64, i64)>,
+}
+
+pub fn Summer.new() -> Summer { Summer { index: Map.new(), out: Totals {}, held: [] } }
+
+pub fn Summer.add(mut s: Summer, f: marrow.model.Frame) {
+    let span = f.point.span_ms
+    if span == 0 { return }
+    s.out.covered_ms += span
+    s.out.unexplained += std.num.max(f.unexplained, 0) * span
+    for i in 0..s.held.len() { s.held[i] = (0, 0) }
+    for p in f.processes { s.add_one(p, false, f.point) }
+    for g in f.groups { s.add_one(g, true, f.point) }
+    for i in 0..s.held.len() {
+        let (memory, count) = s.held[i]
+        s.out.list[i].memory = std.num.max(s.out.list[i].memory, memory)
+        s.out.list[i].count = std.num.max(s.out.list[i].count, count)
+    }
+}
+
+priv fn Summer.add_one(mut s: Summer, u: marrow.model.Usage, is_group: bool, at: marrow.model.Point) {
+    let key = (u.name.to_u64() << 32) | (u.group.to_u64() << 1) | (if is_group { 1 } else { 0 })
+    let i: u64 = if s.index.get_view(key) is .Some(n) { n } else {
+        s.index.insert(key, s.out.list.len())
+        s.out.list.push(Total { name: u.name, group: u.group, is_group, first_ms: at.wall_ms })
+        s.held.push((0, 0))
+        s.out.list.len() - 1
+    }
+    s.out.list[i].cpu += u.work() * at.span_ms
+    s.out.list[i].read += std.num.max(u.read, 0) * at.span_ms
+    s.out.list[i].write += std.num.max(u.write, 0) * at.span_ms
+    let (memory, count) = s.held[i]
+    s.held[i] = (memory + std.num.max(u.memory, 0), count + 1)
+}
+
+/// The averages so far.
+pub fn Summer.finish(move s: Summer) -> Totals {
+    let t = s.out
+    let ms = std.num.max(t.covered_ms, 1)
+    t.unexplained = t.unexplained / ms
+    for i in 0..t.list.len() {
+        t.list[i].cpu = t.list[i].cpu / ms
+        t.list[i].read = t.list[i].read / ms
+        t.list[i].write = t.list[i].write / ms
+    }
+    t
+}
+
+/// How much one program or group used, and how much more than before.
+@derive(Copy)
+pub struct Change { pub now: Total, pub before: Total }
+
+pub fn Change.cpu(c: Change) -> i64 { c.now.cpu - c.before.cpu }
+pub fn Change.memory(c: Change) -> i64 { c.now.memory - c.before.memory }
+pub fn Change.disk(c: Change) -> i64 { c.now.read + c.now.write - c.before.read - c.before.write }
+
+pub fn Change.by(c: Change, k: Kind) -> i64 { match k { .Cpu => c.cpu(), .Memory => c.memory(), .Disk => c.disk() } }
+
+/// What changed in a stretch of time against the ten minutes before it.
+pub struct Cause {
+    pub changes: Vec<Change> = [],
+    pub unexplained: i64 = 0,
+    pub unexplained_before: i64 = 0,
+    /// False if there is nothing recorded before, so that everything looks new.
+    pub has_before: bool = false,
+    pub names: marrow.model.Names,
+}
+
+pub const BEFORE_MS: i64 = 600_000
+
+/// Compares `from_ms..to_ms` with the time before it.
+pub fn cause(dir: str, from_ms: i64, to_ms: i64) -> Cause needs { std.sys.Fs } fails { std.sys.IoError } {
+    let c = marrow.store.Cursor.open(dir, from_ms - BEFORE_MS, to_ms)?
+    let before = Summer.new()
+    let during = Summer.new()
+    let last = marrow.model.Snapshot {}
+    while c.next() {
+        if c.now().wall_ms > from_ms - BEFORE_MS {
+            let f = marrow.model.frame_between(last, c.now(), c.names)
+            // An interval belongs to the side where it ends.
+            if f.point.wall_ms <= from_ms { before.add(f) } else { during.add(f) }
+        }
+        last = c.now().to_owned()
+    }
+    let was = before.finish()
+    let is = during.finish()
+    let index: Map<u64, u64> = Map.new()
+    for i in 0..was.list.len() { index.insert(change_key(was.list[i]), i) }
+    let changes: Vec<Change> = []
+    for t in is.list {
+        let old = if index.get_view(change_key(t)) is .Some(i) { was.list[i] } else { Total { name: t.name, group: t.group, is_group: t.is_group } }
+        changes.push(Change { now: t, before: old })
+    }
+    Cause { changes, unexplained: is.unexplained, unexplained_before: was.unexplained, has_before: was.covered_ms > 0, names: c.names }
+}
+
+priv fn change_key(t: Total) -> u64 { (t.name.to_u64() << 32) | (t.group.to_u64() << 1) | (if t.is_group { 1 } else { 0 }) }
+
+/// The changes that explain a spike of this kind best, most important first. Small changes are
+/// left out. A group is listed only if no program in it is, because it is the same load.
+pub fn culprits(c: Cause, kind: Kind, most: u64) -> Vec<Change> {
+    let least: i64 = match kind { .Cpu => 50, .Memory => 50 * 1024, .Disk => 100 }
+    let sorted: Vec<Change> = []
+    for x in c.changes { if x.by(kind) >= least { sorted.push(x) } }
+    sorted.sort_by { a, b => b.by(kind).cmp(a.by(kind)) }
+    let out: Vec<Change> = []
+    // Programs first claim their groups, unless the group did much more than they did.
+    for x in sorted {
+        if out.len() >= most { break }
+        if x.now.is_group {
+            let told: i64 = 0
+            for y in sorted { if !y.now.is_group && y.now.group == x.now.name { told += y.by(kind) } }
+            if told * 2 >= x.by(kind) { continue }
+        } else {
+            // A program that did only a small part of what its group did is not the answer.
+            let group: i64 = 0
+            for y in sorted { if y.now.is_group && y.now.name == x.now.group { group = y.by(kind) } }
+            if group > x.by(kind) * 4 && out.len() > 0 { continue }
+        }
+        out.push(x)
+    }
+    out
+}

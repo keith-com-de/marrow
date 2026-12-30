@@ -3,14 +3,30 @@ namespace marrow
 
 const VERSION: str = "marrow 0.1.0-dev"
 
+/// What `marrow` does without a command.
+@derive(cli.Command)
+priv struct View {
+    @cli.Command(value_name: "TIME", help: "a moment in the past: 14:30, 3h, 'yesterday 9:15' or '2026-12-30 14:30'") at: Option<str>,
+    @cli.Command(default: "cpu", value_name: "KEY", help: "order processes by cpu, mem, disk or name") sort: str,
+    @cli.Command(short: "n", default: "15", value_name: "COUNT", help: "how many processes to print") lines: u64,
+    @cli.Command(value_name: "DIR", help: "where the history is [default: ~/.local/state/marrow]") dir: Option<str>,
+}
+
 /// A system monitor with memory.
 @derive(cli.Command)
 priv enum Cli {
+    @cli.Command(root: true)
+    Look(View),
     /// Record this machine until stopped.
     Record {
         @cli.Command(default: "10", value_name: "SECONDS", help: "time between two snapshots") interval: u64,
         @cli.Command(default: "256MB", value_name: "SIZE", help: "delete the oldest data above this size") limit: str,
         @cli.Command(value_name: "DIR", help: "where to keep the history [default: ~/.local/state/marrow]") dir: Option<str>,
+    },
+    /// List load spikes and what caused them.
+    History {
+        @cli.Command(default: "24h", value_name: "TIME", help: "how far to look back, such as 90m, 24h or 7d") last: str,
+        @cli.Command(value_name: "DIR", help: "where the history is [default: ~/.local/state/marrow]") dir: Option<str>,
     },
     /// Show what is recorded, what Marrow can see here and what it cannot.
     Doctor {
@@ -51,16 +67,57 @@ priv fn record(interval: u64, limit: str, dir: Option<str>) -> u8 needs { std.sy
     if interval < 1 || interval > 60 { return refuse("--interval takes 1 to 60 seconds") }
     let bytes = parse_size(limit) ?? return refuse("--limit takes a size such as 256MB")
     if bytes < LIMIT_MIN { return refuse("--limit must be at least ${LIMIT_MIN / 1_000_000}MB") }
-    let to = home_dir(dir) ?? return refuse("neither XDG_STATE_HOME nor HOME is set, use --dir")
+    let to = home_dir(dir) ?? return refuse(NO_HOME)
     try { marrow.record.run(marrow.record.Options { dir: to, interval_s: interval, limit: bytes })? } catch {
         std.sys.IoError { kind, path } => { std.sys.Stdio.eprintln("marrow: $path: $kind"); 1 },
     }
 }
 
 priv fn doctor(dir: Option<str>) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdio } {
-    let at = home_dir(dir) ?? return refuse("neither XDG_STATE_HOME nor HOME is set, use --dir")
+    let at = home_dir(dir) ?? return refuse(NO_HOME)
     try { std.sys.Stdio.write_out(marrow.doctor.report(at)?)?; 0 } catch {
         std.sys.IoError { kind, path } => { std.sys.Stdio.eprintln("marrow: $path: $kind"); 1 },
+    }
+}
+
+const NO_HOME: str = "neither XDG_STATE_HOME nor HOME is set, use --dir"
+
+priv fn wall_ms() -> i64 needs { std.sys.Clock } { std.sys.Clock.wall().ns / 1_000_000 }
+
+/// Prints an answer or says what went wrong.
+priv fn answer(text: str) -> u8 needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out(text)?; 0 } catch { std.sys.IoError { .. } => 1 }
+}
+
+priv fn failed(e: std.sys.IoError) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("marrow: ${e.path}: ${e.kind}")
+    1
+}
+
+priv fn raw_or_refuse(dir: Option<str>) -> Option<str> needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+    let home = home_dir(dir) ?? { let _ = refuse(NO_HOME); return .None }
+    let raw = marrow.record.raw_dir(home)
+    if std.sys.Fs.exists(raw) ?? false { return .Some(raw) }
+    std.sys.Stdio.eprintln("marrow: nothing is recorded in $home yet, start with `marrow record`")
+    .None
+}
+
+priv fn history(last: str, dir: Option<str>) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdio } {
+    let back = marrow.when.length(last) ?? return refuse("--last takes a length of time such as 90m, 24h or 7d")
+    let raw = raw_or_refuse(dir) ?? return 1
+    let now = wall_ms()
+    answer(marrow.show.history(raw, now - back, now) catch { e => return failed(e) })
+}
+
+priv fn look(v: View) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdio } {
+    let sort: marrow.show.Sort = match v.sort { "cpu" => .Cpu, "mem" => .Memory, "disk" => .Disk, "name" => .Name, _ => return refuse("--sort takes cpu, mem, disk or name") }
+    let now = wall_ms()
+    let at = if v.at is .Some(t) { marrow.when.moment(t, now) ?? return refuse("--at takes a time such as 14:30, 3h, 'yesterday 9:15' or '2026-12-30 14:30'") } else { now }
+    let raw = raw_or_refuse(v.dir) ?? return 1
+    let found = marrow.timeline.frame_at(raw, at) catch { e => return failed(e) }
+    match found {
+        .Some(m) => answer(marrow.show.moment(m, sort, v.lines, now)),
+        .None => { std.sys.Stdio.eprintln("marrow: nothing was recorded around ${marrow.text.moment(at, now)}"); 1 },
     }
 }
 
@@ -72,6 +129,8 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Sign
         },
     }
     match c {
+        .Look(v) => look(v),
+        .History { last, dir } => history(last, dir),
         .Record { interval, limit, dir } => record(interval, limit, dir),
         .Doctor { dir } => doctor(dir),
     }

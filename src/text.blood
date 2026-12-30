@@ -1,0 +1,94 @@
+/// Numbers, times and names as people read them. Used by the plain output and the terminal view.
+namespace marrow.text
+
+/// Three significant digits at most: `812K`, `1.4G`. `·` if unknown. Units are powers of 1024.
+pub fn size(kib: i64) -> str {
+    if kib < 0 { return "·" }
+    if kib == 0 { return "0" }
+    if kib < 1000 { return "${kib}K" }
+    let unit: view str = "KMGTP"
+    let i: u64 = 0
+    // Tenths, so that small values keep one decimal.
+    let v = kib * 10
+    while v >= 9995 && i < 4 { v = (v + 512) / 1024; i += 1 }
+    let name = unit[i..i + 1]
+    if v < 100 { "${v / 10}.${v % 10}$name" } else { "${(v + 5) / 10}$name" }
+}
+
+/// Thousandths as a percentage: `0.4`, `99.1`, `512`.
+pub fn percent(thousandths: i64) -> str {
+    if thousandths < 0 { return "·" }
+    if thousandths < 1000 { "${thousandths / 10}.${thousandths % 10}" } else { "${(thousandths + 5) / 10}" }
+}
+
+/// Thousandths as a whole percentage.
+pub fn whole_percent(thousandths: i64) -> str { if thousandths < 0 { "·" } else { "${(thousandths + 5) / 10}%" } }
+
+/// `42 s`, `24 min`, `3 h 04 min`, `2 d 5 h`.
+pub fn span(ms: i64) -> str {
+    let s = std.num.max(ms, 0) / 1000
+    if s < 60 { return "$s s" }
+    let m = s / 60
+    if m < 60 { return "$m min" }
+    let h = m / 60
+    if h < 24 { return "$h h ${two(m % 60)} min" }
+    "${h / 24} d ${h % 24} h"
+}
+
+pub fn two(n: i64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+/// Local wall time in a format of [[std.time.format_civil]]. Falls back to UTC, which every
+/// machine knows.
+pub fn time(ms: i64, format: str) -> str needs { std.sys.Clock } {
+    let t = std.time.Timestamp { ns: ms * 1_000_000 }
+    std.time.format_civil(std.time.local(t) ?? std.time.utc(t), format)
+}
+
+/// Clock time, with the date in front if it is not today.
+pub fn moment(ms: i64, now_ms: i64) -> str needs { std.sys.Clock } {
+    if time(ms, "%Y%m%d") == time(now_ms, "%Y%m%d") { time(ms, "%H:%M:%S") } else { time(ms, "%a %d %b %H:%M") }
+}
+
+/// A name that is safe to print. Programs choose their names freely, control characters
+/// included.
+pub fn clean(name: str) -> str {
+    for c in name.chars() { if is_unsafe(c) { return cleaned(name) } }
+    name.clone()
+}
+
+/// Control characters, and characters that reorder or hide text.
+priv fn is_unsafe(c: u32) -> bool {
+    c < 0x20 || (c >= 0x7f && c < 0xa0) || (c >= 0x200b && c <= 0x200f) || (c >= 0x2028 && c <= 0x202e) || (c >= 0x2060 && c <= 0x206f) || c == 0xfeff
+}
+
+priv fn cleaned(name: str) -> str {
+    let out = ""
+    for c in name.chars() { if is_unsafe(c) { out.push("?") } else { out.push_char(c) } }
+    out
+}
+
+/// The part of a control group path a person would call it by. Systemd units lose their
+/// ending, containers show the first 12 characters of their id, like Docker does.
+pub fn group(path: str) -> str {
+    let p = clean(path)
+    if p.len() == 0 { return "·" }
+    if p == "/" { return "kernel" }
+    let parts = std.text.split(p, "/")
+    let last = parts[parts.len() - 1].clone()
+    // `x.service/udev` is named after the service, `user@1000.service/init.scope` after the user.
+    if parts.len() > 1 && !last.contains(".") && parts[parts.len() - 2].contains(".") { last = "${unit(parts[parts.len() - 2])}/$last"; return last }
+    unit(last)
+}
+
+priv fn unit(name: str) -> str {
+    let to = name.len()
+    for end in [".service", ".scope", ".slice"] { if name[0..to].ends_with(end) { to -= end.len(); break } }
+    for start in ["docker-", "libpod-", "crio-", "cri-containerd-"] {
+        let id = start.len()
+        if name.starts_with(start) && to >= id + 64 { return "${start[0..id - 1]} ${name[id..id + 12]}" }
+    }
+    let from: u64 = if name.starts_with("app-") && to > 4 { 4 } else { 0 }
+    // systemd writes `-` inside names as `\x2d`.
+    let out: str = name[from..to].clone()
+    std.text.replace(out, "\\x2d", "-").clone()
+}

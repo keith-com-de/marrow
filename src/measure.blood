@@ -1,0 +1,262 @@
+/// What happened between two snapshots. Rates are never stored, they are always calculated here,
+/// for live data and for history alike.
+namespace marrow.model
+
+/// Everything that is a share is given in thousandths.
+pub const FULL: i64 = 1000
+
+/// The machine as a whole over one interval, small enough to keep one for every sample.
+@derive(Copy)
+pub struct Point {
+    /// End of the interval.
+    pub wall_ms: i64,
+    /// Length of the interval without sleep. 0 if there is no earlier snapshot to compare with:
+    /// the first after a boot or a gap. Only `memory` is known then.
+    pub span_ms: i64,
+    /// Busy share of all cores.
+    pub cpu: i64,
+    /// Share of memory in use.
+    pub memory: i64,
+    /// Share of time in which some task waited for a core, for memory or for a disk.
+    pub cpu_wait: i64,
+    pub memory_wait: i64,
+    pub disk_wait: i64,
+    /// KiB per second over all disks and all network cards.
+    pub disk: i64,
+    pub net: i64,
+}
+
+/// One process, group or device over one interval.
+@derive(Copy)
+pub struct Usage {
+    pub id: u64,
+    pub start: u64,
+    pub name: u32,
+    pub group: u32,
+    /// Thousandths of one core. For a disk the share of time it was busy.
+    pub cpu: i64,
+    /// The same for children that ended in this interval, minus what was already counted while
+    /// they ran.
+    pub children: i64,
+    /// KiB.
+    pub memory: i64,
+    /// KiB per second.
+    pub read: i64,
+    pub write: i64,
+    pub threads: i64,
+    pub parent: i64,
+    pub uid: i64,
+}
+
+/// CPU of a process together with its short-lived children, thousandths of one core.
+pub fn Usage.work(u: Usage) -> i64 { std.num.max(u.cpu, 0) + std.num.max(u.children, 0) }
+
+/// KiB per second read and written, 0 where unknown.
+pub fn Usage.disk(u: Usage) -> i64 { std.num.max(u.read, 0) + std.num.max(u.write, 0) }
+
+/// Everything there is to say about one moment.
+pub struct Frame {
+    pub point: Point,
+    pub processes: Vec<Usage> = [],
+    /// Without what their own subgroups used.
+    pub groups: Vec<Usage> = [],
+    pub devices: Vec<Usage> = [],
+    /// CPU time that belongs to no process we saw, thousandths of one core.
+    pub unexplained: i64 = UNKNOWN,
+    /// The group in which most of it happened, if the groups can tell. 0 if not.
+    pub unexplained_in: u32 = 0,
+    pub system: [i64; 21] = [-1; 21],
+}
+
+/// The increase of a counter, or [[UNKNOWN]] if either value is or if it went backwards.
+priv fn increase(from: i64, to: i64) -> i64 { if from < 0 || to < from { UNKNOWN } else { to - from } }
+
+priv fn rate(amount: i64, per: i64, span_ms: i64) -> i64 {
+    if amount < 0 || span_ms <= 0 { UNKNOWN } else { amount.saturating_mul(per) / span_ms }
+}
+
+priv fn share(part: i64, whole: i64) -> i64 {
+    if part < 0 || whole <= 0 { UNKNOWN } else { std.num.min(part.saturating_mul(FULL) / whole, FULL) }
+}
+
+/// Snapshots further apart than this are not compared. What happened between them would be
+/// spread evenly over a time nobody watched.
+const GAP_MS: i64 = 150_000
+
+/// The interval between two snapshots, or 0 if they do not belong together.
+pub fn span_between(old: Snapshot, new: Snapshot) -> i64 {
+    let awake = new.awake_ms - old.awake_ms
+    if old.wall_ms == 0 || new.boot_ms <= old.boot_ms || awake <= 0 || awake > GAP_MS { 0 } else { awake }
+}
+
+/// CPU time spent working, in hundredths of a second. Waiting for a disk is not work, and time
+/// taken by the host of a virtual machine is not ours.
+priv fn busy(s: Snapshot) -> i64 {
+    let sum: i64 = 0
+    for i in [S_USER, S_NICE, S_SYSTEM, S_IRQ, S_SOFTIRQ] {
+        if s.system[i] < 0 { return UNKNOWN }
+        sum += s.system[i]
+    }
+    sum
+}
+
+priv fn device_total(old: Vec<Row>, new: Vec<Row>, names: Names, prefix: str) -> i64 {
+    let sum: i64 = 0
+    for d in new {
+        if !names.list[d.name.to_u64()].starts_with(prefix) { continue }
+        let before = find(old, d) ?? continue
+        sum += std.num.max(increase(old[before].v[READ], d.v[READ]), 0) + std.num.max(increase(old[before].v[WRITE], d.v[WRITE]), 0)
+    }
+    sum
+}
+
+/// Where the same thing is in a sorted list.
+priv fn find(rows: Vec<Row>, r: Row) -> Option<u64> {
+    let low: u64 = 0
+    let high = rows.len()
+    while low < high {
+        let mid = (low + high) / 2
+        match rows[mid].order(r) {
+            .Equal => return .Some(mid),
+            .Less => { low = mid + 1 },
+            .Greater => { high = mid },
+        }
+    }
+    .None
+}
+
+/// The system values between two snapshots. Both must use the same `names`.
+pub fn point_between(old: Snapshot, new: Snapshot, names: Names) -> Point {
+    let span = span_between(old, new)
+    let used = if new.system[S_MEM_TOTAL] < 0 || new.system[S_MEM_AVAILABLE] < 0 { UNKNOWN } else { new.system[S_MEM_TOTAL] - new.system[S_MEM_AVAILABLE] }
+    let p = Point { wall_ms: new.wall_ms, span_ms: span, cpu: UNKNOWN, memory: share(used, new.system[S_MEM_TOTAL]), cpu_wait: UNKNOWN, memory_wait: UNKNOWN, disk_wait: UNKNOWN, disk: UNKNOWN, net: UNKNOWN }
+    if span == 0 { return p }
+    let cores = std.num.max(new.system[S_CORES], 1)
+    // Hundredths of a second are 10 ms.
+    p.cpu = share(increase(busy(old), busy(new)), cores * span / 10)
+    p.cpu_wait = share(increase(old.system[S_CPU_SOME], new.system[S_CPU_SOME]), span * 1000)
+    p.memory_wait = share(increase(old.system[S_MEM_SOME], new.system[S_MEM_SOME]), span * 1000)
+    p.disk_wait = share(increase(old.system[S_IO_SOME], new.system[S_IO_SOME]), span * 1000)
+    p.disk = rate(device_total(old.devices, new.devices, names, "disk:"), 1000, span)
+    p.net = rate(device_total(old.devices, new.devices, names, "net:"), 1000, span)
+    p
+}
+
+/// `from` is the row before, or `None` if the thing is new and all its counters started at zero.
+priv fn usage(from: Option<Row>, to: Row, span: i64) -> Usage {
+    let zero: [i64; 8] = [0; 8]
+    let old = if from is .Some(r) { r.v } else { zero }
+    Usage {
+        id: to.id, start: to.start, name: to.name, group: to.group,
+        cpu: rate(increase(old[CPU], to.v[CPU]), 10_000, span),
+        children: rate(increase(old[CHILD_CPU], to.v[CHILD_CPU]), 10_000, span),
+        memory: to.v[MEMORY],
+        read: rate(increase(old[READ], to.v[READ]), 1000, span),
+        write: rate(increase(old[WRITE], to.v[WRITE]), 1000, span),
+        threads: to.v[THREADS], parent: to.v[PARENT], uid: to.v[UID],
+    }
+}
+
+/// A row whose past is unknown: only what it is now can be said.
+priv fn usage_unknown(to: Row) -> Usage {
+    Usage { id: to.id, start: to.start, name: to.name, group: to.group, cpu: UNKNOWN, children: UNKNOWN, memory: to.v[MEMORY], read: UNKNOWN, write: UNKNOWN, threads: to.v[THREADS], parent: to.v[PARENT], uid: to.v[UID] }
+}
+
+/// Everything between two snapshots. Both must use the same `names`.
+pub fn frame_between(old: Snapshot, new: Snapshot, names: Names) -> Frame {
+    let f = Frame { point: point_between(old, new, names), system: new.system }
+    let span = f.point.span_ms
+    if span == 0 {
+        for p in new.processes { f.processes.push(usage_unknown(p)) }
+        for g in new.groups { f.groups.push(usage_unknown(g)) }
+        for d in new.devices { f.devices.push(usage_unknown(d)) }
+        return f
+    }
+    for p in new.processes {
+        if find(old.processes, p) is .Some(i) { f.processes.push(usage(.Some(old.processes[i]), p, span)) }
+        // Start times are hundredths of a second after boot, like `boot_ms / 10`.
+        else if p.start.to_i64() * 10 >= old.boot_ms - 10 { f.processes.push(usage(.None, p, span)) }
+        else { f.processes.push(usage_unknown(p)) }
+    }
+    subtract_ended(old.processes, new.processes, mut f.processes, span)
+    for g in new.groups { f.groups.push(if find(old.groups, g) is .Some(i) { usage(.Some(old.groups[i]), g, span) } else { usage_unknown(g) }) }
+    subtract_nested(mut f.groups, names)
+    f.unexplained_in = settle_children(mut f.processes, f.groups)
+    for d in new.devices { f.devices.push(if find(old.devices, d) is .Some(i) { usage(.Some(old.devices[i]), d, span) } else { usage_unknown(d) }) }
+
+    let work = increase(busy(old), busy(new))
+    if work >= 0 {
+        let seen: i64 = 0
+        for p in f.processes { seen += p.work() }
+        // Interrupts belong to no process, and nobody could do anything about them.
+        let interrupts = std.num.max(increase(old.system[S_IRQ], new.system[S_IRQ]), 0) + std.num.max(increase(old.system[S_SOFTIRQ], new.system[S_SOFTIRQ]), 0)
+        f.unexplained = std.num.max(rate(work - std.num.min(work, interrupts), 10_000, span) - seen, 0)
+    }
+    f
+}
+
+/// When a process ends, the kernel adds all the CPU time of its life to its parent. What we saw
+/// of it before was already counted, so it is taken off again.
+priv fn subtract_ended(old: Vec<Row>, new: Vec<Row>, mut out: Vec<Usage>, span: i64) {
+    let j: u64 = 0
+    for o in old {
+        while j < new.len() && new[j].order(o) is .Less { j += 1 }
+        if j < new.len() && new[j].order(o) is .Equal { continue }
+        let counted = std.num.max(o.v[CPU], 0) + std.num.max(o.v[CHILD_CPU], 0)
+        if counted == 0 { continue }
+        for k in 0..out.len() {
+            if out[k].id.to_i64() != o.v[PARENT] { continue }
+            if out[k].children > 0 { out[k].children = std.num.max(out[k].children - rate(counted, 10_000, span), 0) }
+            break
+        }
+    }
+}
+
+/// When a parent is gone, its children are handed to the init process or to another manager, and
+/// their CPU time ends up there. The work was done in the group they ran in, so a process gets
+/// no more of it than its own group used. What is cut off stays unexplained. Returns the group
+/// with the most CPU time that none of its processes accounts for.
+priv fn settle_children(mut processes: Vec<Usage>, groups: Vec<Usage>) -> u32 {
+    let left: Map<u32, i64> = Map.new()
+    for g in groups { if g.cpu >= 0 { left.insert(g.name, g.cpu) } }
+    for p in processes { if left.get_view(p.group) is .Some(n) { left.insert(p.group, n - std.num.max(p.cpu, 0)) } }
+    for i in 0..processes.len() {
+        let p = processes[i]
+        if p.children <= 0 { continue }
+        if left.get_view(p.group) is .Some(n) {
+            // Two counters read a moment apart never agree exactly.
+            let most = std.num.max(n + 20, 0)
+            processes[i].children = std.num.min(p.children, most)
+            left.insert(p.group, n - processes[i].children)
+        } else if p.id == 1 { processes[i].children = 0 }
+    }
+    let where: u32 = 0
+    let most: i64 = 49
+    for g in groups {
+        let n = if left.get_view(g.name) is .Some(x) { x } else { 0 }
+        if n > most { most = n; where = g.name }
+    }
+    where
+}
+
+/// The counters of a group include its subgroups. Takes them off, so that groups can be added up.
+priv fn subtract_nested(mut groups: Vec<Usage>, names: Names) {
+    let whole = groups.clone()
+    for i in 0..whole.len() {
+        let inner: view str = names.list[whole[i].name.to_u64()]
+        // The closest group around it is the one with the longest name.
+        let around: Option<u64> = .None
+        let longest: u64 = 0
+        for k in 0..whole.len() {
+            let outer: view str = names.list[whole[k].name.to_u64()]
+            if outer.len() <= longest || outer.len() >= inner.len() || !inner.starts_with(outer) || inner.byte(outer.len()) != '/' { continue }
+            longest = outer.len()
+            around = .Some(k)
+        }
+        let k = around ?? continue
+        if groups[k].cpu > 0 { groups[k].cpu = std.num.max(groups[k].cpu - std.num.max(whole[i].cpu, 0), 0) }
+        if groups[k].memory > 0 { groups[k].memory = std.num.max(groups[k].memory - std.num.max(whole[i].memory, 0), 0) }
+        if groups[k].read > 0 { groups[k].read = std.num.max(groups[k].read - std.num.max(whole[i].read, 0), 0) }
+        if groups[k].write > 0 { groups[k].write = std.num.max(groups[k].write - std.num.max(whole[i].write, 0), 0) }
+    }
+}

@@ -1,0 +1,76 @@
+namespace marrow.timeline
+
+const BOOT: str = "01234567-89ab-cdef-0123-456789abcdef"
+
+priv fn point(second: i64, cpu: i64, disk_wait: i64) -> marrow.model.Point {
+    marrow.model.Point { wall_ms: second * 1000, span_ms: 10_000, cpu, memory: 500, cpu_wait: 0, memory_wait: 0, disk_wait, disk: 0, net: 0 }
+}
+
+test "spikes need thirty seconds and join over short pauses" {
+    let points: Vec<marrow.model.Point> = []
+    for s in 1..=60i64 {
+        let t = s * 10
+        // 20 s, too short. Then 40 s, a pause of 30 s and 40 s more. Then only disks.
+        let cpu: i64 = if t == 20 || t == 30 || (t > 100 && t <= 140) || (t > 170 && t <= 210) { 900 } else { 100 }
+        points.push(point(t, cpu, if t > 400 && t <= 460 { 400 } else { 0 }))
+    }
+    let found = spikes(points)
+    assert found.len() == 2
+    assert found[0].from_ms == 100_000 && found[0].to_ms == 210_000
+    assert found[0].kind == .Cpu && found[0].cpu == 900
+    assert found[1].from_ms == 400_000 && found[1].kind == .Disk
+}
+
+/// Writes a recording of twenty minutes in which `cc` starts to work after fifteen.
+priv fn record_compile() needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all("/raw")?
+    let w = marrow.store.Writer.open("/raw", BOOT, 100_000_000)?
+    let names = marrow.model.Names.new()
+    let steady = names.id("steady")
+    let cc = names.id("cc")
+    let work = names.id("/build.scope")
+    let e = marrow.store.Encoder.new()
+    for i in 0..120i64 {
+        let s = marrow.model.Snapshot { wall_ms: 10_000_000 + i * 10_000, boot_ms: 500_000 + i * 10_000, awake_ms: 500_000 + i * 10_000 }
+        let late = std.num.max(i - 90, 0)
+        for k in 0..marrow.model.SYSTEM_VALUES { s.system[k] = 0 }
+        s.system[marrow.model.S_CORES] = 1
+        s.system[marrow.model.S_USER] = i * 100 + late * 850
+        s.processes.push(marrow.model.Row { id: 10, start: 1, name: steady, group: 0, v: [i * 100, 1000, 0, 0, 1, 1, 0, 0] })
+        s.processes.push(marrow.model.Row { id: 20, start: 2, name: cc, group: work, v: [late * 850, 2000, 0, 0, 1, 1, 0, 0] })
+        s.groups.push(marrow.model.Row { id: marrow.model.name_id("/build.scope"), start: 0, name: work, group: 0, v: [late * 850, 2000, 0, 0, -1, -1, -1, -1] })
+        e.add(s, names)
+        if e.count == 6 { w.append(marrow.store.seal(e), e.first_ms)?; e.clear() }
+    }
+}
+
+test "the program that started to work is the cause, the steady one is not" {
+    provide { std.sys.MemFs } {
+        record_compile()?
+        let all = points("/raw", 0, std.i64.MAX)?
+        assert all.len() == 120
+        assert all[0].span_ms == 0 && all[1].cpu == 100
+        let found = spikes(all)
+        assert found.len() == 1
+        assert found[0].from_ms == 10_900_000
+        let c = cause("/raw", found[0].from_ms, found[0].to_ms)?
+        assert c.has_before
+        let list = culprits(c, found[0].kind, 3)
+        assert list.len() == 1
+        assert c.names.list[list[0].now.name.to_u64()] == "cc"
+        assert !list[0].now.is_group
+        assert list[0].cpu() == 850
+    }
+}
+
+test "a moment is the last snapshot before it" {
+    provide { std.sys.MemFs } {
+        record_compile()?
+        let m = frame_at("/raw", 11_005_000)?.get()?
+        assert m.frame.point.wall_ms == 11_000_000
+        assert m.frame.processes.len() == 2
+        assert m.frame.processes[1].cpu == 850
+        assert frame_at("/raw", 9_000_000)? is .None
+        assert frame_at("/raw", 20_000_000)? is .None
+    }
+}
