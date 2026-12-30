@@ -85,6 +85,10 @@ Measured on 2026-12-30 with the two timelines. The view with a single one, run a
 
 `CI=true python3 service.py MARROW` installs the real background service with `marrow setup`, changes it, removes it and checks each step, on Linux, macOS and Windows. On Windows it also tries this as a user without administrator rights. It uses the settings and the history of the user who runs it, so it is only for throwaway machines.
 
+## install.py
+
+`python3 install.py MARROW` serves a program and the filled installers from a web server on this machine and installs them into a temporary home directory: first time, update during a recording, damaged and missing download, script that breaks off. On Linux and macOS also the questions in a pseudo terminal. It changes nothing else, so it can run anywhere.
+
 ## screens.py
 
 `python3 screens.py MARROW OUT [ARGS]` drives the terminal view in a real pseudo terminal on Linux, macOS and Windows and keeps what it drew.

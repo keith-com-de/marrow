@@ -4,3 +4,4 @@
 *.local.md
 /desktop/src/shared/
 /desktop/marrow-window
+__pycache__/
