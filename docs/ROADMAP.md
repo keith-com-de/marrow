@@ -4,7 +4,7 @@ Planned order of work. There are no dates. A milestone is done when its test pas
 
 ## Where we are
 
-As of 2026-12-30. **No milestone is done and nothing is released.** The code for 0.1 is nearly complete, its proof is not.
+As of 2026-12-30. **No milestone is done.** There is a test version, 0.1.0-alpha.1, for people who want to try it. The code for 0.1 is nearly complete, its proof is not.
 
 | Part | Works | Missing |
 |---|---|---|
@@ -14,7 +14,7 @@ As of 2026-12-30. **No milestone is done and nothing is released.** The code for
 | Terminal view | live and past on one screen, a far and a near timeline, details of a program in wide windows, day and month overview, one program over time, sorting, filter, mouse, narrow and ASCII layouts | process tree, trial with new users, a week of real data |
 | Window | [prototype](../desktop/README.md) with graphs, spikes and process table | everything else, on purpose |
 | macOS and Windows | recording, answers, terminal view and background job. Continuous integration compares the numbers with `psutil` and installs, changes and removes the job | long runs, somebody using it, a restart after a crash on Windows, which can take ten minutes and is not tested |
-| Installer, releases | scripts of one line, [a page](INSTALL.md) for people and coding agents, and a workflow that drafts a release from a tag. Continuous integration installs from a local web server on all three systems | the first release itself, so nobody has installed from GitHub yet. The part that drafts it has not run |
+| Installer, releases | scripts of one line, [a page](INSTALL.md) for people and coding agents, and a workflow that drafts a release from a tag. Continuous integration installs from a local web server on all three systems | trials on ordinary computers, above all Windows and macOS |
 | Long memory, fetch, GPU, temperatures, container names | | not started |
 
 The six tests of [MVP.md](MVP.md#it-works-when):
@@ -34,7 +34,7 @@ The six tests of [MVP.md](MVP.md#it-works-when):
 2. Run the five [incident scripts](../probes/README.md#incidents) against Marrow, atop and below, and publish the results, also if they are bad.
 3. Close the gaps in tests 3 to 5 with real processes and a real disk, and add JSON to `doctor`.
 4. Test 2 on a desktop, then test 6.
-5. Try the drafting of a release once. This can be done next to steps 1 to 4.
+5. Collect what testers of 0.1.0-alpha.1 report. This can be done next to steps 1 to 4.
 6. Decide with the results: release 0.1, or change course as described in [MVP.md](MVP.md#when-we-stop-or-change-course).
 
 After that 0.2 needs its process tree and its trial with new users. O5 decides whether fetch comes first.

@@ -163,4 +163,7 @@ jobs:
         with:
           subject-path: release/*
       - name: Make the draft
-        run: gh release create "$TAG" release/* --draft --verify-tag --title "Marrow ${TAG#v}" --notes-file packaging/notes.md
+        run: |
+          sed "s/@VERSION@/${TAG#v}/g" packaging/notes.md > notes.md
+          case "$TAG" in *-*) early=--prerelease ;; *) early= ;; esac
+          gh release create "$TAG" release/* --draft $early --verify-tag --title "Marrow ${TAG#v}" --notes-file notes.md
