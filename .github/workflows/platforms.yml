@@ -1,8 +1,10 @@
 # Builds, tests and records on all three systems, and installs the real background service there.
+# A tag such as v0.1.0 also puts the same programs into a draft of a release. A person publishes it.
 name: platforms
 on:
   push:
     branches: [main, "probe/**"]
+    tags: ["v*"]
   pull_request:
 permissions:
   contents: read
@@ -16,12 +18,15 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04
+            program: marrow-linux-x64
             archive: linux-x86_64.tar.gz
             sha256: cf8ed8424b7a6bf28425c3464ba9f4d4c005bd0a3c424a14df612ece0e28878a
           - os: macos-15
+            program: marrow-macos-arm64
             archive: macos-arm64.tar.gz
             sha256: cc95dee3f8a31e936fe7514a99278d6b0498cbb72079a117b37cb08515e1ce2a
           - os: windows-2025
+            program: marrow-windows-x64.exe
             archive: windows-x86_64.zip
             sha256: 38552892462cdf22eb3e1cf50a91ad9946105e298c2b87b2864ae0acc6eb0051
     runs-on: ${{ matrix.os }}
@@ -56,7 +61,35 @@ jobs:
       - name: Build
         id: build
         if: ${{ !cancelled() }}
-        run: blood build && ls -l marrow* && ./marrow --version
+        env:
+          BLOOD_CPU: generic # otherwise it needs a processor with AVX2
+        run: |
+          blood build && ls -l marrow* && ./marrow --version
+          mkdir program && cp "marrow${{ runner.os == 'Windows' && '.exe' || '' }}" "program/${{ matrix.program }}"
+      - name: Look at what the program needs
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          at="program/${{ matrix.program }}"
+          case "$RUNNER_OS" in
+            Linux)
+              if objdump -d "$at" | grep -q '%ymm'; then echo "it needs AVX"; exit 1; fi
+              docker run --rm -v "$PWD/program:/p:ro" almalinux:9 "/p/${{ matrix.program }}" --version # glibc 2.34
+              ;;
+            macOS)
+              codesign -dv "$at"
+              otool -L "$at"
+              otool -l "$at" | grep -A 4 LC_BUILD_VERSION
+              ;;
+            Windows)
+              objdump -p "$at" | grep 'DLL Name' | tee needs.txt
+              test -s needs.txt
+              # Windows does not come with these.
+              if grep -i 'vcruntime\|msvcp' needs.txt; then exit 1; fi
+              ;;
+          esac
+      - name: Install it from a web server
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: python3 probes/install.py "program/${{ matrix.program }}"
       - name: Read an invented recording
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
@@ -92,3 +125,41 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then py="$RUNNER_TEMP/venv/Scripts/python.exe" program=marrow.exe; fi
           if [ "$RUNNER_OS" = Linux ]; then sudo loginctl enable-linger "$USER"; sleep 2; fi
           "$py" probes/service.py "$program"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: program-${{ matrix.program }}
+          path: program
+          if-no-files-found: error
+  draft:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: try
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: program-*
+          path: release
+          merge-multiple: true
+      - name: Fill the installers
+        run: |
+          chmod +x release/marrow-linux-x64
+          test "v$(release/marrow-linux-x64 --version | cut -d ' ' -f 2)" = "$TAG"
+          cp packaging/LICENSES.txt release/
+          python3 packaging/release.py release "${TAG#v}"
+          cat release/SHA256SUMS
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release/*
+      - name: Make the draft
+        run: gh release create "$TAG" release/* --draft --verify-tag --title "Marrow ${TAG#v}" --notes-file packaging/notes.md
