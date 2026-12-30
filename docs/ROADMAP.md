@@ -13,8 +13,8 @@ As of 2026-12-30. **No milestone is done and nothing is released.** The code for
 | JSON | `history`, `--at`, `inspect` | `doctor` |
 | Terminal view | live and past on one screen, a far and a near timeline, details of a program in wide windows, day and month overview, one program over time, sorting, filter, mouse, narrow and ASCII layouts | process tree, trial with new users, a week of real data |
 | Window | [prototype](../desktop/README.md) with graphs, spikes and process table | everything else, on purpose |
-| macOS and Windows | recording, answers and terminal view, compared with `psutil` in continuous integration | long runs, somebody using it |
-| Installer, releases | | not started |
+| macOS and Windows | recording, answers, terminal view and background job. Continuous integration compares the numbers with `psutil` and installs, changes and removes the job | long runs, somebody using it, a restart after a crash on Windows, which can take ten minutes and is not tested |
+| Installer, releases | | not started. A script of one line, a page for coding agents, and ready-made programs for all three systems. O8 and O9 in [DECISIONS.md](DECISIONS.md#open) come first |
 | Long memory, fetch, GPU, temperatures, container names | | not started |
 
 The six tests of [MVP.md](MVP.md#it-works-when):
@@ -34,7 +34,8 @@ The six tests of [MVP.md](MVP.md#it-works-when):
 2. Run the five [incident scripts](../probes/README.md#incidents) against Marrow, atop and below, and publish the results, also if they are bad.
 3. Close the gaps in tests 3 to 5 with real processes and a real disk, and add JSON to `doctor`.
 4. Test 2 on a desktop, then test 6.
-5. Decide with the results: release 0.1, or change course as described in [MVP.md](MVP.md#when-we-stop-or-change-course).
+5. Prepare the installation: a script of one line, a page that coding agents can follow, and a workflow that builds the programs. This can be done next to steps 1 to 4.
+6. Decide with the results: release 0.1, or change course as described in [MVP.md](MVP.md#when-we-stop-or-change-course).
 
 After that 0.2 needs its process tree and its trial with new users. O5 decides whether fetch comes first.
 

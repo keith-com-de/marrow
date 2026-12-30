@@ -46,6 +46,8 @@ Newest last. A decision can be changed by a new entry that says why.
 
 **D21. `marrow setup` and a small settings file.** (2026-12-30) Flags in a service file would be a second place for the same settings and different on every system. The file has three lines. Recording in the background has to be chosen, Enter alone never starts it. With flags, setup shows a preview, and only `--yes` changes something, so scripts and coding agents can show a person what will happen. This settles O3.
 
+**D22. The system starts the recorder, and the recorder says what it runs with.** (2026-12-30) systemd, launchd and the Windows Task Scheduler do the work, each as the user and without administrator rights. A recorder writes its settings and its program into a small file after its first snapshot. `marrow setup` compares that, because a settings file only tells what somebody wanted. On Windows, ending a task does not reach the program in it, so the recorder watches its console and ends with it.
+
 ## Provisional
 
 **P1. Plain segment files instead of SQLite.** Measured advantage in memory, binary size and build time. CPU and writes would be acceptable with either. Final after 24 hours of real recording. The fallback is SQLite with the same compressed blocks. [STORAGE.md](STORAGE.md)

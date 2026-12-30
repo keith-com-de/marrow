@@ -1,8 +1,9 @@
-# An experiment: how far Marrow gets on macOS and Windows. Runs only on this branch.
+# Builds, tests and records on all three systems, and installs the real background service there.
 name: platforms
 on:
   push:
-    branches: ["probe/**"]
+    branches: [main, "probe/**"]
+  pull_request:
 permissions:
   contents: read
 concurrency:

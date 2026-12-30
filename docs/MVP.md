@@ -22,7 +22,7 @@ How far each test is: [ROADMAP.md](ROADMAP.md#where-we-are).
 
 Fetch, downsampling, range comparison, GPU, temperatures, container names, themes, arm64 on Linux, desktop version.
 
-macOS and Windows are being prepared (D20 in [DECISIONS.md](DECISIONS.md)). The tests below are for Linux, the others get their own round.
+macOS and Windows record and answer too (D20 in [DECISIONS.md](DECISIONS.md)). The tests below are for Linux, the others get their own round.
 
 Without downsampling, 256 MB hold however many days they hold. Measuring that number is one of the goals.
 
