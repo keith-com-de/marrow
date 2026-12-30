@@ -9,11 +9,11 @@
   Written in Blood.
 </p>
 
-> **Status: early.** Recording, looking back in the terminal, `history` and `inspect` work on Linux. Whether they name the right culprit has not been tested systematically yet, see [where we are](docs/ROADMAP.md#where-we-are). There is no release, and recordings made now may become unreadable.
+> **Status: early.** Recording, looking back in the terminal, `history` and `inspect` work on Linux, and in tests on macOS and Windows. Whether they name the right culprit has not been tested systematically yet, see [where we are](docs/ROADMAP.md#where-we-are). There is no release, and recordings made now may become unreadable.
 
 ## Try it
 
-You need Linux on x86-64, [Blood 0.0.27](https://github.com/anomalyco/blood/releases/tag/v0.0.27) and `clang`.
+You need Linux on x86-64, macOS 15 on Apple silicon or Windows on x86-64, [Blood 0.0.27](https://github.com/anomalyco/blood/releases/tag/v0.0.27) and `clang`.
 
 ```sh
 blood build

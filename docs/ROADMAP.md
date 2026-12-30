@@ -13,7 +13,7 @@ As of 2026-12-30. **No milestone is done and nothing is released.** The code for
 | JSON | `history`, `--at`, `inspect` | `doctor` |
 | Terminal view | live and past on one screen, a far and a near timeline, details of a program in wide windows, day and month overview, one program over time, sorting, filter, mouse, narrow and ASCII layouts | process tree, trial with new users, a week of real data |
 | Window | [prototype](../desktop/README.md) with graphs, spikes and process table | everything else, on purpose |
-| macOS and Windows | builds, tests, reading recordings and the terminal view run on both in continuous integration | reading the machine, background service |
+| macOS and Windows | recording, answers and terminal view, compared with `psutil` in continuous integration | background service, disks on macOS, long runs, somebody using it |
 | Installer, releases | | not started |
 | Long memory, fetch, GPU, temperatures, container names | | not started |
 

@@ -42,7 +42,7 @@ Newest last. A decision can be changed by a new entry that says why.
 
 **D19. The main view has two timelines and lists programs.** (2026-12-30) The far one shows the day, the near one the hour around the moment, so that one always sees where one is. Processes of the same name and group are one row, because a build with eleven compilers filled the table with one answer. Chosen from three drafts. The others were the old layout without lines, and boxes like btop's. [DESIGN.md](DESIGN.md#what-came-out-differently)
 
-**D20. Linux, macOS and Windows.** (2026-12-30) Marrow is developed for all three from now on, and the first release with ready-made programs waits for all three. An experiment showed that everything except reading the machine already works on macOS 15 and Windows Server 2025. Blood itself calls Windows experimental. This replaces "macOS after 1.0".
+**D20. Linux, macOS and Windows.** (2026-12-30) Marrow is developed for all three from now on, and the first release with ready-made programs waits for all three. Continuous integration builds, tests and records on macOS 15 and Windows Server 2025. Blood itself calls Windows experimental. This replaces "macOS after 1.0".
 
 **D21. `marrow setup` and a small settings file.** (2026-12-30) Flags in a service file would be a second place for the same settings and different on every system. The file has three lines. Recording in the background has to be chosen, Enter alone never starts it. With flags, setup shows a preview, and only `--yes` changes something, so scripts and coding agents can show a person what will happen. This settles O3.
 

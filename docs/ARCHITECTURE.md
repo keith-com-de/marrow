@@ -30,7 +30,7 @@ The price of the second idea is that the last minute of recorded history may not
 
 | Module | Does | Does not | State |
 |---|---|---|---|
-| `collect` | turns what the system tells into snapshots of raw counters, one file per system | compute rates, keep history | Linux: system, processes, groups, pressure, disks, networks. macOS and Windows: planned |
+| `collect` | turns what the system tells into snapshots of raw counters, one file per system | compute rates, keep history | Linux: system, processes, groups, pressure, disks, networks. macOS: no groups, pressure or disks. Windows: no groups or pressure |
 | `model` | snapshot, identity, units, rates, process tree, culprit ranking | read files, draw | exists, without the process tree |
 | `store` | segments, blocks, limits, recovery | know where data came from | raw series only |
 | `record` | sampling loop, coarse buckets, incidents, service behaviour | talk to user interfaces | sampling loop only |
@@ -42,7 +42,7 @@ The price of the second idea is that the last minute of recorded history may not
 | `main`, `show`, `inspect`, `export`, `doctor` | arguments, text and JSON output | contain logic of their own | exist, `doctor` without JSON |
 | `text`, `when` | numbers, names and times as people write them | know where a value came from | exist |
 
-There was a plan for a module `os` around system calls and the C interface. Blood's standard library covers everything needed so far, so it does not exist. It comes with the first C function, probably `statvfs`.
+There was a plan for a module `os` around system calls and the C interface. It does not exist: Linux needs only files, and the calls for macOS and Windows are in the file of `collect` that uses them.
 
 These are modules in one Blood package, not ten packages. They get split only when a second program needs them. `model` has no access to the file system or the clock, so all calculations can be tested with plain data.
 
@@ -137,7 +137,12 @@ Nothing more is needed now. Blood's terminal and window packages share no widget
 
 ## Other systems
 
-Marrow is meant for Linux, macOS and Windows (D20). Only `collect` and `service` know the system. `collect` has one file per system, and all of them fill the same snapshot. What a system does not tell stays unknown. Pressure and control groups exist only on Linux, so the others will show less and find spikes by CPU use only, until we know better sources.
+Marrow is meant for Linux, macOS and Windows (D20). Only `collect` and `service` know the system. `collect` has one file per system, and all of them fill the same snapshot. What a system does not tell stays unknown. Pressure and control groups exist only on Linux, so the others show less and find spikes by CPU use only, until we know better sources.
+
+- **macOS** tells CPU time, memory and disk use only for processes of the same user. The rest are names. Helpers are grouped by the application they belong to. The use of whole disks needs another interface (IOKit) and is not read yet.
+- **Windows** counts all input and output of a process, also from memory, pipes and devices. Whole disks and cards are counted by themselves.
+
+`marrow doctor` says this on each system.
 
 The Linux reader needs nothing but files, so its tests run on every system.
 

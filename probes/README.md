@@ -89,6 +89,20 @@ Measured on 2026-12-30 with the two timelines. The view with a single one, run a
 
 `python3 screens.py MARROW OUT [ARGS]` drives the terminal view in a real pseudo terminal on Linux, macOS and Windows and keeps what it drew.
 
+## native.py
+
+`python3 native.py MARROW DIR` records the machine for half a minute next to a busy loop and a program that writes, and compares Marrow with `psutil`. It runs in continuous integration on Linux, macOS and Windows. On 2026-12-30, at commit `c3561a0` on GitHub's `windows-2025`:
+
+```
+cost of the recorder: 0.05 s of CPU in 30 s at one snapshot every 2 s, 5.1 MB
+CPU of the busy loop in %: marrow 100.0, psutil 100
+memory of the busy loop: marrow 14143488, psutil 14118912
+memory in use in %: marrow 15.9, psutil 15.97
+number of processes: marrow 149, psutil 150
+```
+
+On a Mac the memory in use differs by about ten points, because `psutil` also counts memory that programs have not touched for a while. Marrow counts applications, the kernel and what is compressed.
+
 ## incidents
 
 The five incidents of [test 1](../docs/MVP.md#it-works-when). **None of them has been run yet**, so whether each load is strong enough is still open.
