@@ -37,6 +37,15 @@ pub fn figures(c: marrow.timeline.Change) -> str {
     std.text.join(parts, "   ")
 }
 
+/// Only the figure that a spike of this kind is about.
+pub fn main_figure(c: marrow.timeline.Change, kind: marrow.timeline.Kind) -> str {
+    match kind {
+        .Cpu => "${signed(c.cpu(), marrow.text.percent)}% cpu",
+        .Memory => "${signed(c.memory(), marrow.text.size)} memory",
+        .Disk => "${marrow.text.size(c.now.read + c.now.write)}/s disk",
+    }
+}
+
 /// Name of what changed, with the number of processes if there were several.
 pub fn title(c: marrow.timeline.Change, names: marrow.model.Names) -> str {
     let name = names.list[c.now.name.to_u64()].clone()

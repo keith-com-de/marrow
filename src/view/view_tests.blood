@@ -51,11 +51,13 @@ priv fn picture(mut u: Ui, cols: u64, rows: u64) -> str {
 test "every size and page paints, in Unicode and in ASCII" {
     for ascii in [false, true] {
         for page in [Page.Core, .Strata, .Program, .Help] {
-            for size in [(1u64, 1u64), (29, 8), (30, 8), (40, 12), (56, 14), (60, 20), (78, 22), (80, 24), (100, 30), (140, 44), (250, 80)] {
+            for rows_of in [Rows.Programs, .Processes, .Groups] { for size in [(1u64, 1u64), (29, 8), (30, 8), (40, 12), (56, 14), (60, 20), (78, 22), (80, 24), (100, 30), (140, 44), (250, 80)] {
                 let (cols, rows) = size
                 let u = sample_ui()
                 u.look.ascii = ascii
                 u.page = page
+                u.rows = rows_of
+                u.arrange()
                 u.program = .Some(Program { title: "cc", group: "build", name: "cc", to_ms: T0 + 3_600_000, at: [T0 + 1_800_000, T0 + 1_810_000], cpu: [100, 900], memory: [10, 20], disk: [0, 0], count: [1, 2] })
                 u.notes.push(Note { title: "cc ×14", figures: "+900% cpu", group: "build" })
                 for back in [false, true] {
@@ -63,7 +65,7 @@ test "every size and page paints, in Unicode and in ASCII" {
                     let p = picture(mut u, cols, rows)
                     assert !ascii || p.is_ascii()
                 }
-            }
+            } }
         }
     }
 }
@@ -120,6 +122,8 @@ test "brackets jump to the worst moment of a spike" {
 
 test "the table sorts, filters and keeps its selection" {
     let u = sample_ui()
+    u.rows = .Processes
+    u.arrange()
     let _ = picture(mut u, 100, 30)
     assert chosen(u) == 101
     let _ = press(mut u, terminal.KEY_DOWN)
@@ -162,8 +166,97 @@ test "a bucket shows the highest value and what is missing" {
 }
 
 test "zero is drawn and unknown is not" {
-    assert dots(0, 1000, 2, 0) == 1
-    assert dots(-1, 1000, 2, 0) == 0
-    assert dots(1000, 1000, 2, 1) == 4
-    assert dots(5000, 1000, 2, 1) == 4
+    assert eighths(0, 1000, 2, 0) == 1
+    assert eighths(-1, 1000, 2, 0) == 0
+    assert eighths(1000, 1000, 2, 1) == 8
+    assert eighths(5000, 1000, 2, 1) == 8
+}
+
+test "processes of a program are one row, and unknown is not zero" {
+    let u = sample_ui()
+    let f = u.frame.clone()
+    let twin = f.processes[1]
+    twin.id = 200
+    twin.read = -1
+    f.processes.push(twin)
+    // The same name in another group is another program.
+    let other = f.processes[1]
+    other.id = 201
+    other.group = f.processes[0].group
+    f.processes.push(other)
+    for i in 0..f.processes.len() { f.processes[i].write = -1 }
+    u.set_frame(f, u.names.clone())
+    assert u.rows == .Programs && u.order.len() == 4
+    let e = u.list()[u.order[0]]
+    assert e.cpu == 1800 && u.counts[u.order[0]] == 2 && u.members(e).len() == 2
+    assert e.read == 0 && e.write == -1
+
+    // The number of a process finds its program.
+    u.filter = "200"
+    u.arrange()
+    assert u.order.len() == 1 && u.list()[u.order[0]].id == e.id
+}
+
+test "a selected program stays selected when names are numbered anew" {
+    let u = sample_ui()
+    let _ = press(mut u, terminal.KEY_DOWN)
+    assert (picture(mut u, 100, 30)).contains("postgres")
+    let id = chosen(u)
+    let names = marrow.model.Names.new()
+    let f = u.frame.clone()
+    let _ = names.id("something else")
+    for i in 0..f.processes.len() {
+        f.processes[i].name = names.id(u.names.list[f.processes[i].name.to_u64()])
+        f.processes[i].group = names.id(u.names.list[f.processes[i].group.to_u64()])
+    }
+    f.groups = []
+    u.set_frame(f, names)
+    assert chosen(u) == id && u.selected is .Some(_)
+}
+
+test "the far timeline always holds what the graphs show" {
+    let u = sample_ui()
+    for zoom in 0..SPANS.len {
+        u.zoom = zoom
+        for back in [0i64, 1, 5, 40, 200] {
+            u.cursor = .Some(1)
+            u.edge_ms = u.now_ms - back * 7_000_000
+            assert u.end() <= u.far_end() && u.far_end() <= u.now_ms
+            if u.span() < u.far_span() { assert u.start() >= u.far_start() }
+        }
+    }
+}
+
+test "a click on the far timeline goes to that moment" {
+    let u = sample_ui()
+    u.zoom = 0
+    let _ = picture(mut u, 140, 44)
+    assert u.far_top > 0 && u.graph_top >= u.far_bottom
+    click(mut u, u.graph_x + u.graph_w - 3, u.far_top)
+    assert !u.is_live() && u.now_ms - u.moment() >= 86_400_000 * 2 / u.graph_w.to_i64()
+    assert u.start() < u.moment() && u.moment() <= u.end()
+}
+
+test "wide windows show details and other spikes of the program" {
+    let u = sample_ui()
+    u.causes.insert(u.spikes[0].from_ms, Told { line: "cc", who: [Blame { name: "cc", group: "/build.scope", is_group: false, figure: "+850% cpu" }] })
+    let wide = picture(mut u, 140, 44)
+    assert u.has_details && wide.contains("also behind these spikes") && wide.contains("+850% cpu")
+    // Not for a program that had nothing to do with it.
+    let _ = press(mut u, terminal.KEY_DOWN)
+    assert !picture(mut u, 140, 44).contains("also behind")
+    // And not for the spike one is looking at.
+    let _ = press(mut u, terminal.KEY_HOME)
+    u.go(peak_of(u, u.spikes[0]))
+    assert !picture(mut u, 140, 44).contains("also behind")
+    let _ = picture(mut u, 139, 44)
+    assert !u.has_details && u.table_w == 139
+}
+
+test "a flat view never sets a background except for marks" {
+    let u = sample_ui()
+    u.look = u.look.without_surface()
+    let g = terminal.new_grid(120, 40)
+    paint(mut g, mut u)
+    for y in 0..40u64 { for x in 0..120u64 { assert terminal.cell_style(g, x, y).bg is terminal.Color.Default } }
 }

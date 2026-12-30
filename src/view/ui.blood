@@ -5,7 +5,7 @@ namespace marrow.view
 /// The recorded time a screen is about.
 @derive(Copy, Eq)
 pub enum Page {
-    /// Timeline, changes and table.
+    /// Two timelines, changes and table.
     Core,
     /// Layers of heat and a list of events.
     Strata,
@@ -14,9 +14,9 @@ pub enum Page {
     Help,
 }
 
-/// What the table lists.
+/// What the table lists. Programs are all processes with the same name in the same group.
 @derive(Copy, Eq)
-pub enum Rows { Processes, Groups }
+pub enum Rows { Programs, Processes, Groups }
 
 /// What a key asks for beyond a repaint.
 @derive(Copy, Eq)
@@ -24,6 +24,12 @@ pub enum Act { None, Quit }
 
 /// One line of "what changed".
 pub struct Note { pub title: str, pub figures: str, pub group: str = "", pub grew: bool = true }
+
+/// What is known about a spike.
+pub struct Told { pub line: str, pub who: Vec<Blame> = [] }
+
+/// One program or group that a spike is put down to.
+pub struct Blame { pub name: str, pub group: str, pub is_group: bool, pub figure: str }
 
 /// One program over time, for its own page.
 pub struct Program {
@@ -67,7 +73,10 @@ pub struct Ui {
     /// Whether `frame` belongs to the cursor. False shows that nothing was recorded there.
     pub has_frame: bool = false,
     pub sort: marrow.show.Sort = .Cpu,
-    pub rows: Rows = .Processes,
+    pub rows: Rows = .Programs,
+    /// The processes of the frame added up, and how many there are of each.
+    pub programs: Vec<marrow.model.Usage> = [],
+    pub counts: Vec<i64> = [],
     pub filter: str = "",
     pub typing: bool = false,
     /// Indexes into the frame's list, filtered and sorted.
@@ -81,8 +90,8 @@ pub struct Ui {
     pub event: u64 = 0,
     pub notes: Vec<Note> = [],
     pub notes_title: str = "",
-    /// Names of the causes of spikes, by start time, filled in as they are worked out.
-    pub causes: Map<i64, str>,
+    /// The causes of spikes, by start time, filled in as they are worked out.
+    pub causes: Map<i64, Told>,
     pub program: Option<Program> = .None,
     pub recording: bool = false,
     pub look: Look,
@@ -93,7 +102,13 @@ pub struct Ui {
     pub graph_w: u64 = 1,
     pub graph_top: u64 = 0,
     pub graph_bottom: u64 = 0,
+    /// The far timeline.
+    pub far_top: u64 = 0,
+    pub far_bottom: u64 = 0,
     pub table_top: u64 = 0,
+    /// The details of a program stand to the right of the table.
+    pub table_w: u64 = 0,
+    pub has_details: bool = false,
     pub table_rows: u64 = 1,
 }
 
@@ -113,11 +128,24 @@ pub fn Ui.is_live(u: Ui) -> bool { u.cursor is .None }
 pub fn Ui.end(u: Ui) -> i64 { if u.cursor is .None { u.now_ms } else { u.edge_ms } }
 pub fn Ui.start(u: Ui) -> i64 { u.end() - u.span() }
 
+/// The far timeline shows at least seven times as much, so that one sees where one is.
+pub fn Ui.far_span(u: Ui) -> i64 {
+    let s = u.span()
+    if s <= 10_800_000 { 86_400_000 } else if s <= 32_400_000 { 259_200_000 } else if s <= 86_400_000 { 604_800_000 } else { 2_592_000_000 }
+}
+/// It ends in the present as long as possible, then moves by halves. So it stands still while
+/// one steps through it, and what the graphs show is never at its edge.
+pub fn Ui.far_end(u: Ui) -> i64 {
+    let half = u.far_span() / 2
+    u.now_ms - std.num.max(u.now_ms - u.end() - half / 2, 0) / half * half
+}
+pub fn Ui.far_start(u: Ui) -> i64 { u.far_end() - u.far_span() }
+
 /// Milliseconds of one column of the timeline.
 pub fn Ui.column(u: Ui) -> i64 { std.num.max(u.span() / u.graph_w.to_i64(), 1) }
 
 /// The list the table shows.
-pub fn Ui.list(u: Ui) -> view Vec<marrow.model.Usage> { match u.rows { .Processes => u.frame.processes, .Groups => u.frame.groups } }
+pub fn Ui.list(u: Ui) -> view Vec<marrow.model.Usage> { match u.rows { .Programs => u.programs, .Processes => u.frame.processes, .Groups => u.frame.groups } }
 
 /// Index of the last point at or before `ms`, if there is one.
 pub fn Ui.point_before(u: Ui, ms: i64) -> Option<u64> {
@@ -144,13 +172,80 @@ pub fn Ui.set_frame(mut u: Ui, move frame: marrow.model.Frame, move names: marro
     u.frame = frame
     u.names = names
     u.has_frame = true
+    u.add_up()
     u.arrange()
 }
 
 pub fn Ui.clear_frame(mut u: Ui) {
     u.frame = nothing()
     u.has_frame = false
+    u.add_up()
     u.arrange()
+}
+
+priv fn plus(a: i64, b: i64) -> i64 { if a < 0 { b } else if b < 0 { a } else { a + b } }
+
+/// Adds the processes up to programs. A value stays unknown only if no process has it.
+priv fn Ui.add_up(mut u: Ui) {
+    let out: Vec<marrow.model.Usage> = []
+    let counts: Vec<i64> = []
+    let index: Map<u64, u64> = Map.new()
+    for p in u.frame.processes {
+        let key = (p.name.to_u64() << 32) | p.group.to_u64()
+        if index.get_view(key) is .Some(i) {
+            out[i].cpu = plus(out[i].cpu, p.cpu)
+            out[i].children = plus(out[i].children, p.children)
+            out[i].memory = plus(out[i].memory, p.memory)
+            out[i].read = plus(out[i].read, p.read)
+            out[i].write = plus(out[i].write, p.write)
+            out[i].threads = plus(out[i].threads, p.threads)
+            counts[i] += 1
+            continue
+        }
+        index.insert(key, out.len())
+        // Indexes of names differ between frames, so the names themselves tell who it is.
+        let e = p
+        e.id = std.hash.xxh64("${u.names.list[p.name.to_u64()]}\n${u.names.list[p.group.to_u64()]}", 0)
+        e.start = 0
+        out.push(e)
+        counts.push(1)
+    }
+    u.programs = out
+    u.counts = counts
+}
+
+/// The processes behind a row of the table, busiest first.
+pub fn Ui.members(u: Ui, e: marrow.model.Usage) -> Vec<marrow.model.Usage> {
+    let out: Vec<marrow.model.Usage> = []
+    for p in u.frame.processes { if (if u.rows == .Groups { p.group == e.name } else { p.name == e.name && p.group == e.group }) { out.push(p) } }
+    let names: view Vec<str> = u.names.list
+    out.sort_by { a, b => marrow.show.compare(a, b, .Cpu, names) }
+    out
+}
+
+/// Whether `pid` is a process of a program.
+priv fn Ui.runs(u: Ui, e: marrow.model.Usage, pid: str) -> bool {
+    for p in u.frame.processes { if p.name == e.name && p.group == e.group && "${p.id}" == pid { return true } }
+    false
+}
+
+/// Spikes in the far timeline that are put down to a row of the table, newest first, without
+/// the one on the screen.
+pub fn Ui.blamed(u: Ui, e: marrow.model.Usage) -> Vec<(marrow.timeline.Spike, str)> {
+    let out: Vec<(marrow.timeline.Spike, str)> = []
+    let i = u.spikes.len()
+    while i > 0 {
+        i -= 1
+        let s = u.spikes[i]
+        if s.to_ms <= u.far_start() || s.from_ms >= u.far_end() || (s.from_ms < u.moment() && u.moment() <= s.to_ms) { continue }
+        if u.causes.get_view(s.from_ms) is .Some(t) {
+            for b in t.who {
+                if b.is_group != (u.rows == .Groups) || b.name != u.names.list[e.name.to_u64()] { continue }
+                if b.is_group || b.group == u.names.list[e.group.to_u64()] { out.push((s, b.figure.clone())); break }
+            }
+        }
+    }
+    out
 }
 
 /// Filters and sorts the table.
@@ -163,7 +258,7 @@ pub fn Ui.arrange(mut u: Ui) {
         if want.len() > 0 {
             let name = std.text.lower(u.names.list[e.name.to_u64()])
             let group = std.text.lower(u.names.list[e.group.to_u64()])
-            if !name.contains(want) && !group.contains(want) && "${e.id}" != want { continue }
+            if !name.contains(want) && !group.contains(want) && !(if u.rows == .Programs { u.runs(e, want) } else { "${e.id}" == want }) { continue }
         }
         keep.push(i)
     }
@@ -295,7 +390,7 @@ const PAGE_STEP: i64 = 10
 pub fn Ui.on(mut u: Ui, ev: terminal.Event) -> Act {
     match ev {
         terminal.Event.Mouse { kind, button, col, row, .. } => { u.on_mouse(kind, button, col.to_u64(), row.to_u64()); .None },
-        terminal.Event.Background { light, .. } => { u.look = u.look.on_ground(light); .None },
+        terminal.Event.Background { light, rgb } => { u.look = u.look.on_ground(light, rgb); .None },
         terminal.Event.Key { code, mods, kind, .. } => {
             if kind == terminal.KEY_RELEASE { return .None }
             if (mods & terminal.MOD_CTRL) != 0 && (code == 'c' || code == 3) { return .Quit }
@@ -389,7 +484,7 @@ priv fn Ui.on_table(mut u: Ui, code: u32) {
     else if code == terminal.KEY_HOME { u.selected = .None; u.at = 0; u.scroll = 0 }
     else if code == terminal.KEY_END { u.select(u.order.len().to_i64()) }
     else if code == '/' { u.typing = true }
-    else if code == 'g' { u.rows = if u.rows == .Processes { .Groups } else { .Processes }; u.selected = .None; u.arrange() }
+    else if code == 'g' { u.rows = match u.rows { .Programs => .Processes, .Processes => .Groups, .Groups => .Programs }; u.selected = .None; u.arrange() }
     else if code == 's' { u.sort = match u.sort { .Cpu => .Memory, .Memory => .Disk, .Disk => .Name, .Name => .Cpu }; u.arrange() }
     else if code == 'c' { u.sort = .Cpu; u.arrange() }
     else if code == 'm' { u.sort = .Memory; u.arrange() }
@@ -411,15 +506,17 @@ priv fn Ui.on_table(mut u: Ui, code: u32) {
 
 priv fn Ui.on_mouse(mut u: Ui, kind: u8, button: u8, col: u64, row: u64) {
     if u.page == .Help { if kind == terminal.MOUSE_PRESS { u.page = u.before_help }; return }
+    let on_far = u.page == .Core && row >= u.far_top && row < u.far_bottom && col >= u.graph_x && col < u.graph_x + u.graph_w
     let on_graph = row >= u.graph_top && row < u.graph_bottom && col >= u.graph_x && col < u.graph_x + u.graph_w
-    if kind == terminal.MOUSE_SCROLL_UP { if on_graph { u.zoom_by(true) } else { u.select(-3) } }
-    else if kind == terminal.MOUSE_SCROLL_DOWN { if on_graph { u.zoom_by(false) } else { u.select(3) } }
+    if kind == terminal.MOUSE_SCROLL_UP { if on_graph || on_far { u.zoom_by(true) } else { u.select(-3) } }
+    else if kind == terminal.MOUSE_SCROLL_DOWN { if on_graph || on_far { u.zoom_by(false) } else { u.select(3) } }
     else if (kind == terminal.MOUSE_PRESS || kind == terminal.MOUSE_DRAG) && button == 0 {
-        if on_graph {
+        if on_graph || on_far {
+            let (from, span) = if on_far { (u.far_start(), u.far_span()) } else { (u.start(), u.span()) }
             // The end of the column, so that the whole of it is before the cursor.
-            let ms = u.start() + (col - u.graph_x + 1).to_i64() * u.span() / u.graph_w.to_i64()
+            let ms = from + (col - u.graph_x + 1).to_i64() * span / u.graph_w.to_i64()
             if u.point_before(ms) is .Some(i) { u.go(u.points[i].wall_ms) }
-        } else if u.page == .Core && row >= u.table_top && row < u.table_top + u.table_rows && kind == terminal.MOUSE_PRESS {
+        } else if u.page == .Core && row >= u.table_top && row < u.table_top + u.table_rows && col < u.table_w && kind == terminal.MOUSE_PRESS {
             let k = u.scroll + row - u.table_top
             if k < u.order.len() { u.at = k; u.select(0) }
         }

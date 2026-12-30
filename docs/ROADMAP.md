@@ -11,7 +11,7 @@ As of 2026-12-30. **No milestone is done and nothing is released.** The code for
 | Recorder | system, processes, control groups, pressure, disks, networks. Size limit, damaged files, systemd user service | result of the first 24-hour run, which is under way |
 | Answers as text | `history`, `--at`, `inspect`, `doctor` | tests with real incidents |
 | JSON | `history`, `--at`, `inspect` | `doctor` |
-| Terminal view | live and past on one screen, day and month overview, one program over time, sorting, filter, mouse, narrow and ASCII layouts | process tree, trial with new users, a week of real data |
+| Terminal view | live and past on one screen, a far and a near timeline, details of a program in wide windows, day and month overview, one program over time, sorting, filter, mouse, narrow and ASCII layouts | process tree, trial with new users, a week of real data |
 | Window | [prototype](../desktop/README.md) with graphs, spikes and process table | everything else, on purpose |
 | Long memory, fetch, GPU, temperatures, container names | | not started |
 

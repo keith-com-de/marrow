@@ -12,6 +12,13 @@ pub struct Look {
     /// Behind the selected row, and behind the column of the time cursor.
     pub selected: terminal.Color,
     pub cursor: terminal.Color,
+    /// Lines between areas, and the empty part of a bar.
+    pub line: terminal.Color,
+    pub track: terminal.Color,
+    /// Behind the far timeline and the key hints. The terminal's own if `flat`.
+    pub surface: terminal.Color,
+    /// What a graph turns into under the time cursor.
+    pub lit: u32,
     /// Load from none to full, as 24-bit colours.
     pub ramp: [u32; 5],
     /// The same without red, for memory, which is meant to be used.
@@ -22,16 +29,18 @@ pub struct Look {
     /// `NO_COLOR`: only bold, dim and reverse.
     pub mono: bool = false,
     pub ascii: bool = false,
+    pub flat: bool = false,
 }
 
 pub fn Look.dark() -> Look {
     Look {
         bone: terminal.hex_color(0xf0efef), text: terminal.hex_color(0xcac8c6), muted: terminal.hex_color(0xa9a6a5), faint: terminal.hex_color(0x878483),
         glow: terminal.hex_color(0xff5442), selected: terminal.hex_color(0x35292a), cursor: terminal.hex_color(0x4a1a1e),
+        line: terminal.hex_color(0x453b3c), track: terminal.hex_color(0x2b2324), surface: terminal.hex_color(0x1f191a), lit: 0xf0efef,
         ramp: [0x5e4b4b, 0x8c1a22, 0xc4182a, 0xee3530, 0xff6a4d],
         calm: [0x4d4746, 0x6b6564, 0x8a8483, 0xa9a6a5, 0xff5442],
-        layer: [0x261d1e, 0x5c161c, 0xa81826, 0xee3530, 0xff7a5a],
-        calm_layer: [0x241f1f, 0x3b3535, 0x57504f, 0x8a8483, 0xff5442],
+        layer: [0x33282a, 0x5c161c, 0xa81826, 0xee3530, 0xff7a5a],
+        calm_layer: [0x332d2d, 0x3b3535, 0x57504f, 0x8a8483, 0xff5442],
     }
 }
 
@@ -39,6 +48,7 @@ pub fn Look.light() -> Look {
     Look {
         bone: terminal.hex_color(0x1d1718), text: terminal.hex_color(0x3b3435), muted: terminal.hex_color(0x5f5758), faint: terminal.hex_color(0x756d6e),
         glow: terminal.hex_color(0xc41420), selected: terminal.hex_color(0xe9e2e0), cursor: terminal.hex_color(0xf6cfcb),
+        line: terminal.hex_color(0xc9c1bf), track: terminal.hex_color(0xe4dcda), surface: terminal.hex_color(0xf3eeec), lit: 0x1d1718,
         ramp: [0xc9bcba, 0xd89a96, 0xd8534f, 0xd61822, 0xa80f1a],
         calm: [0xd2cbc9, 0xb8b0ae, 0x9b9391, 0x7d7573, 0xd61822],
         layer: [0xf2eae8, 0xeec4bf, 0xe2807a, 0xd61822, 0x8f0a14],
@@ -47,17 +57,28 @@ pub fn Look.light() -> Look {
 }
 
 /// Follows what the terminal says about its background.
-pub fn Look.on_ground(l: Look, light: bool) -> Look {
+pub fn Look.on_ground(l: Look, light: bool, rgb: Option<u32>) -> Look {
     if l.mono { return l }
     let to = if light { Look.light() } else { Look.dark() }
     to.ascii = l.ascii
+    // A step from the terminal's own background, so that it fits any colour scheme.
+    if rgb is .Some(c) { to.surface = terminal.hex_color(mix(c, to.lit, 12)) }
+    if l.flat { return to.without_surface() }
+    to
+}
+
+/// Leaves the terminal's background alone, for transparent windows.
+pub fn Look.without_surface(l: Look) -> Look {
+    let to = l
+    to.flat = true
+    to.surface = terminal.Color.Default
     to
 }
 
 pub fn Look.without_colour() -> Look {
     let d = terminal.Color.Default
     let l = Look.dark()
-    l.bone = d; l.text = d; l.muted = d; l.faint = d; l.glow = d; l.selected = d; l.cursor = d
+    l.bone = d; l.text = d; l.muted = d; l.faint = d; l.glow = d; l.selected = d; l.cursor = d; l.line = d; l.track = d; l.surface = d
     l.mono = true
     l
 }
@@ -76,11 +97,19 @@ priv fn mix(a: u32, b: u32, t: i64) -> u32 {
 pub fn Look.heat(l: Look, load: i64, calm: bool) -> terminal.Color { l.along(if calm { l.calm } else { l.ramp }, load) }
 pub fn Look.layer_heat(l: Look, load: i64, calm: bool) -> terminal.Color { l.along(if calm { l.calm_layer } else { l.layer }, load) }
 
+/// The same under the time cursor.
+pub fn Look.lit_heat(l: Look, load: i64, calm: bool) -> terminal.Color {
+    if l.mono { terminal.Color.Default } else { terminal.hex_color(mix(along(if calm { l.calm } else { l.ramp }, load), l.lit, 150)) }
+}
+
 priv fn Look.along(l: Look, r: [u32; 5], load: i64) -> terminal.Color {
-    if l.mono { return terminal.Color.Default }
+    if l.mono { terminal.Color.Default } else { terminal.hex_color(along(r, load)) }
+}
+
+priv fn along(r: [u32; 5], load: i64) -> u32 {
     let v = std.num.min(std.num.max(load, 0), 999)
     let i = (v / 250).to_u64()
-    terminal.hex_color(mix(r[i], r[i + 1], v % 250))
+    mix(r[i], r[i + 1], v % 250)
 }
 
 pub fn Look.ink(_l: Look, c: terminal.Color) -> terminal.Style { terminal.style_fg(c) }

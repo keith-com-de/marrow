@@ -25,7 +25,7 @@ Taken from the title image.
 
 The last column is the contrast ratio. Text needs 4.5, so **marrow, deep and ember are for shapes only and never for text.**
 
-- The background stays the terminal's own by default, so transparency works.
+- The background stays the terminal's own, except behind the far timeline and the key hints. That surface is a small step from the background the terminal reports. `--flat` leaves it out, for transparent windows.
 - On light terminals the bone tones flip to dark greys. The reds stay.
 - With 256 or 16 colours each role maps to a fixed entry. With `NO_COLOR` the view uses bold, dim and reverse.
 - Load is never shown by colour alone. A number stands next to it.
@@ -37,17 +37,23 @@ The last column is the contrast ratio. Text needs 4.5, so **marrow, deep and emb
 - `·` means not available. `×` in a graph means not recorded. `0` means zero.
 - The selected process stays selected when the order changes.
 - One line of key hints at the bottom, everything else behind `?`.
-- No Nerd Font needed. Three glyph sets: Braille, blocks, ASCII.
+- No Nerd Font needed. Two glyph sets: blocks and ASCII.
 - Nothing moves without a reason. No animation, no blinking.
 
 ## What came out differently
 
 - **Red still means load, so the network is grey.** Nobody can say how much a network can carry, and its graph is scaled to its own maximum. Memory is grey too until it gets tight, because memory is meant to be used.
-- **The time cursor in the overview is a thin bone line.** A red one looked like load.
 - **"unexplained" is called "short-lived"** and stands above the table instead of below. It is often the most important line.
 - **`·` in a graph means not recorded.** The mockups used `×`.
 - **`+` after a CPU figure** means that most of it is the work of children that have already ended.
-- Arrow keys move by one column of the graph, whatever the zoom. `,` and `.` move by one snapshot. `g` switches to control groups, `o` opens the overview.
+- Arrow keys move by one column of the graph, whatever the zoom. `,` and `.` move by one snapshot. `g` switches between programs, processes and control groups, `o` opens the overview.
+- **Two timelines instead of one.** At the top the whole day as ribbons of heat, below it the hour around the moment, large. A bracket in the ribbons shows where that hour is. The far one covers at least seven times as much at every zoom, except at 30 days, where both are the same.
+- **Graphs are solid areas, not Braille.** They show one value per column instead of two, always the highest, and are much calmer to look at.
+- **The table lists programs.** Eleven compilers are one row, `rustc ×11`. Their memory is added up, so memory they share counts more than once. A bar is full when the whole machine is busy, in the list of single processes at one core.
+- **From 140 columns on, details stand next to the table:** the processes of the selected program, and the other spikes it was behind.
+- **"What changed" is one line,** two in tall windows. It keeps its place when there is nothing to say.
+- Numbers are red only in `glow`, from half a core on. The darker reds are for shapes, as the table of colours demands.
+- **The time cursor is bone, not red,** in the graphs too.
 - Not there yet: the process tree, going to a typed time inside the view, comparing two ranges.
 
 ## Terminal view
@@ -152,7 +158,7 @@ No graphs, only layers of heat and a list of events. The view for "what happened
 
 ### Small terminals
 
-Below 80 columns: two values per process, one line per graph. Below 40 columns or 12 rows only the table is shown.
+The mockup is the plan. As built, the height decides: below 30 rows only the processor has a far timeline, below 22 there is none, below 14 only the table is left. Below 78 columns reading and writing share a column, below 60 it is left out.
 
 ```
 marrow                         14:32:10  -3h 04m
@@ -207,7 +213,7 @@ left/right step   ] next spike   space live   / filter   ? help
 | `↑` `↓` `j` `k` | move in the table |
 | `/` | filter |
 | `,` `.` | one snapshot back or forward |
-| `g` | programs or control groups |
+| `g` | programs, processes or control groups |
 | `o` | overview |
 | `s` or `c` `m` `d` `n` | sort |
 | `Enter` | the program over time |

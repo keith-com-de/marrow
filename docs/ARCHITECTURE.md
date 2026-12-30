@@ -113,7 +113,7 @@ It draws straight onto the cells of Blood's `terminal` package. There are three 
 - **Drawing** (`paint.blood`, `graph.blood`, `look.blood`): the same state always gives the same picture. Tests paint every page at eleven sizes.
 - **Loop** (`run.blood`): waits for keys or the next live snapshot, every two seconds. What the screen needs is read before a picture, explanations after it, one at a time, so that keys get their turn in between.
 
-There is no worker task. With a week of invented history, one step takes about 3 ms close up and 10 ms zoomed out ([numbers](../probes/README.md#keys)), so it was not worth the complexity. This has to be looked at again for months of history.
+There is no worker task. With a week of invented history, one step takes about 3 ms close up and 15 ms zoomed out ([numbers](../probes/README.md#keys)), so it was not worth the complexity. This has to be looked at again for months of history.
 
 The recorder writes once a minute, so the view keeps its own last two minutes in memory.
 

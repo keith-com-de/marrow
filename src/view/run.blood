@@ -22,13 +22,18 @@ priv struct Source {
 /// A little more than the recorder keeps in memory.
 const RECENT: u64 = 60
 
+/// What the user asked for on the command line.
+@derive(Copy)
+pub struct Drawing { pub ascii: bool = false, pub flat: bool = false }
+
 /// Runs until the user quits. Returns the exit code. `at` starts in the past.
-pub fn run(dir: str, at: Option<i64>, sort: marrow.show.Sort, ascii: bool) -> u8
+pub fn run(dir: str, at: Option<i64>, sort: marrow.show.Sort, drawing: Drawing) -> u8
     needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio, std.sys.Env, terminal.HostSys, std.os.Libc, std.os.ExitCleanup }
 {
     let caps = terminal.caps_from_env()
     let look = if caps.color is .Mono { Look.without_colour() } else { Look.dark() }
-    look.ascii = ascii
+    look.ascii = drawing.ascii
+    if drawing.flat { look = look.without_surface() }
     let host = terminal.Host.open()
     if !host.is_tty() {
         let _ = terminal.Host.close(move host)
@@ -191,7 +196,8 @@ priv fn Source.fill_later(mut s: Source, mut u: Ui) -> bool needs { std.sys.Fs }
     let at = u.moment()
     let now = u.is_live()
     let about = if now { at / 60_000 * 60_000 } else { at }
-    if u.page != .Core || s.noted == .Some(about) { return false }
+    if u.page != .Core { return false }
+    if s.noted == .Some(about) { return u.has_details && s.explain_far(raw, mut u) }
     s.noted = .Some(about)
     let (from, to, kind): (i64, i64, marrow.timeline.Kind) = match u.spike_at(at) {
         .Some(e) => (e.from_ms, e.to_ms, e.kind),
@@ -199,8 +205,22 @@ priv fn Source.fill_later(mut s: Source, mut u: Ui) -> bool needs { std.sys.Fs }
     }
     let c = marrow.timeline.cause(raw, from, to) catch { std.sys.IoError { .. } => { u.notes = []; return true } }
     u.notes = notes_of(c, kind)
-    u.notes_title = if to - from <= 60_000 { "in the minute before, against the ten minutes earlier" } else { "${u.when(from, false)} to ${u.clock(to, "%H:%M")}, against the ten minutes before" }
+    u.notes_title = if to - from <= 60_000 { "in the last minute" } else { "${u.clock(from, "%H:%M")} to ${u.clock(to, "%H:%M")}" }
     true
+}
+
+/// The cause of one more spike in the far timeline, for the details of a program.
+priv fn Source.explain_far(s: Source, raw: str, mut u: Ui) -> bool needs { std.sys.Fs } {
+    let i = u.spikes.len()
+    while i > 0 {
+        i -= 1
+        let e = u.spikes[i]
+        if e.to_ms <= u.far_start() { break }
+        if e.from_ms >= u.far_end() || u.causes.get_view(e.from_ms) is .Some(_) { continue }
+        u.causes.insert(e.from_ms, name_cause(raw, e))
+        return true
+    }
+    false
 }
 
 priv fn notes_of(c: marrow.timeline.Cause, kind: marrow.timeline.Kind) -> Vec<Note> {
@@ -225,16 +245,18 @@ priv fn notes_of(c: marrow.timeline.Cause, kind: marrow.timeline.Kind) -> Vec<No
     out
 }
 
-/// One line that names what caused a spike.
-priv fn name_cause(raw: str, e: marrow.timeline.Spike) -> str needs { std.sys.Fs } {
-    let c = marrow.timeline.cause(raw, e.from_ms, e.to_ms) catch { std.sys.IoError { .. } => return "cannot be read" }
+/// What caused a spike, as one line and as names to look up.
+priv fn name_cause(raw: str, e: marrow.timeline.Spike) -> Told needs { std.sys.Fs } {
+    let c = marrow.timeline.cause(raw, e.from_ms, e.to_ms) catch { std.sys.IoError { .. } => return Told { line: "cannot be read" } }
     let list = marrow.timeline.culprits(c, e.kind, 2)
     let parts: Vec<str> = []
+    let who: Vec<Blame> = []
+    for x in list { who.push(Blame { name: c.names.list[x.now.name.to_u64()].clone(), group: c.names.list[x.now.group.to_u64()].clone(), is_group: x.now.is_group, figure: marrow.show.main_figure(x, e.kind) }) }
     for x in list { parts.push("${marrow.show.title(x, c.names)}  ${marrow.show.figures(x)}") }
     let more = c.unexplained - c.unexplained_before
     if parts.len() == 0 && more >= 200 { parts.push("programs that ran only briefly  +${marrow.text.percent(more)}% cpu") }
-    if parts.len() == 0 { return "no program stands out" }
-    std.text.join(parts, "      ")
+    if parts.len() == 0 { return Told { line: "no program stands out" } }
+    Told { line: std.text.join(parts, "      "), who }
 }
 
 /// Follows a program, or a group, through the visible time.

@@ -33,7 +33,7 @@ To record all the time, put `marrow` into `~/.local/bin` and follow the four lin
 
 The history is in `~/.local/state/marrow`. Delete that directory to remove it.
 
-![The main view: graphs of nine hours with load spikes in red, the program behind the selected spike, and the processes at that moment](docs/images/core.png)
+![The main view: a day as ribbons of heat, below it the hour around a load spike, the program behind it, and what ran at that moment](docs/images/core.png)
 
 Press `o` for the overview of a day or a month, and Enter on a program to follow it through time.
 

@@ -12,6 +12,7 @@ priv struct View {
     @cli.Command(help: "print text instead of opening the live view") plain: bool,
     @cli.Command(help: "print JSON with all processes") json: bool,
     @cli.Command(help: "draw with plain ASCII characters") ascii: bool,
+    @cli.Command(help: "leave the background of the terminal alone, for transparent windows") flat: bool,
     @cli.Command(value_name: "DIR", help: "where the history is [default: ~/.local/state/marrow]") dir: Option<str>,
 }
 
@@ -152,7 +153,7 @@ priv fn look(v: View) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.
     let at = if v.at is .Some(t) { marrow.when.moment(t, now) ?? return refuse("--at takes a time such as 14:30, 3h, 'yesterday 9:15' or '2026-12-30 14:30'") } else { now }
     if !v.plain && !v.json && std.sys.Stdio.is_tty(1) {
         let home = home_dir(v.dir) ?? return refuse(NO_HOME)
-        return marrow.view.run(home, if v.at is .Some(_) { .Some(at) } else { .None }, sort, v.ascii || !is_utf8())
+        return marrow.view.run(home, if v.at is .Some(_) { .Some(at) } else { .None }, sort, marrow.view.Drawing { ascii: v.ascii || !is_utf8(), flat: v.flat })
     }
     let raw = raw_or_refuse(v.dir) ?? return 1
     let found = marrow.timeline.frame_at(raw, at) catch { e => return failed(e) }

@@ -1,4 +1,4 @@
-/// Values over time, two to a column.
+/// Values over time, one to a column.
 namespace marrow.view
 
 /// The highest value in each of `n` equal parts of the time from `start` to `start + span`, or
@@ -18,53 +18,42 @@ pub fn buckets(at: Vec<i64>, spans: Vec<i64>, values: Vec<i64>, start: i64, span
 
 /// What a graph looks like. A `cool` one never turns red, because its top is only its own maximum.
 @derive(Copy)
-pub struct Plot { pub x: u64, pub y: u64, pub w: u64, pub h: u64, pub full: i64, pub calm: bool = false, pub cool: bool = false }
+pub struct Plot { pub x: u64, pub y: u64, pub w: u64, pub h: u64, pub full: i64, pub calm: bool = false, pub cool: bool = false, pub slim: bool = false }
 
-// Which dot of a Braille cell is which bit: columns of four, counted from the bottom.
-const LEFT_DOTS: [u8; 5] = [0x00, 0x40, 0x44, 0x46, 0x47]
-const RIGHT_DOTS: [u8; 5] = [0x00, 0x80, 0xa0, 0xb0, 0xb8]
-
-/// Dots of `v` in the cell `row` rows above the bottom.
-priv fn dots(v: i64, full: i64, h: u64, row: u64) -> u64 {
+/// Eighths of the cell `row` rows above the bottom that `v` fills.
+priv fn eighths(v: i64, full: i64, h: u64, row: u64) -> u64 {
     if v < 0 { return 0 }
-    let all = (h * 4).to_i64()
-    // The lowest dot is always there, so that zero differs from not recorded.
+    let all = (h * 8).to_i64()
+    // The lowest eighth is always there, so that zero differs from not recorded.
     let n = std.num.min(std.num.max((v * all + full / 2) / std.num.max(full, 1), 1), all).to_u64()
-    std.num.min(n - std.num.min(n, row * 4), 4)
+    std.num.min(n - std.num.min(n, row * 8), 8)
 }
 
 /// How strong the colour of a value is.
 priv fn Plot.shade(p: Plot, v: i64) -> i64 { std.num.min(v * 1000 / std.num.max(p.full, 1), if p.cool { 700 } else { 1000 }) }
 
-/// Draws a filled graph. `values` holds two values per column.
+/// Draws a filled area. `values` holds one value per column.
 pub fn plot(mut g: terminal.Grid, l: Look, p: Plot, values: Vec<i64>, cursor: Option<u64>) {
     for c in 0..p.w {
-        let a = values[c * 2]
-        let b = values[c * 2 + 1]
+        let v = values[c]
         let here = cursor is .Some(k) && k == c
         let bg = if here { l.cursor } else { terminal.Color.Default }
         let turn = if here && l.mono { terminal.ATTR_REVERSE } else { terminal.ATTR_NONE }
         for r in 0..p.h {
             let y = p.y + p.h - 1 - r
-            if a < 0 && b < 0 {
+            if v < 0 {
                 if r == 0 { put_glyph(mut g, p.x + c, y, if l.ascii { "." } else { "·" }, terminal.Style { fg: l.faint, bg, attr: terminal.attr_with(turn, terminal.ATTR_DIM) }) }
                 else { put_glyph(mut g, p.x + c, y, " ", terminal.Style { fg: l.faint, bg, attr: turn }) }
                 continue
             }
-            let top = std.num.max(a, b)
             // Deep at the foot, glowing at the tip of high load.
             let height = (r.to_i64() * 1000 + 500) / p.h.to_i64()
-            let share = p.shade(top)
-            let style = terminal.Style { fg: l.heat((share * 2 + std.num.min(height, share)) / 3, p.calm), bg, attr: turn }
-            let left = dots(a, p.full, p.h, r)
-            let right = dots(b, p.full, p.h, r)
-            if l.ascii {
-                let n = std.num.max(left, right)
-                put_glyph(mut g, p.x + c, y, if n >= 3 { "#" } else if n >= 1 { ":" } else { " " }, style)
-            } else {
-                let mask = LEFT_DOTS[left] | RIGHT_DOTS[right]
-                put_code(mut g, p.x + c, y, if mask == 0 { 0x20 } else { 0x2800 + mask.to_u32() }, style)
-            }
+            let share = p.shade(v)
+            let heat = (share * 45 + std.num.min(height, share) * 55) / 100
+            let style = terminal.Style { fg: if here { l.lit_heat(heat, p.calm) } else { l.heat(heat, p.calm) }, bg, attr: turn }
+            let n = eighths(v, p.full, p.h, r)
+            if l.ascii { put_glyph(mut g, p.x + c, y, if n >= 5 { "#" } else if n >= 1 { ":" } else { " " }, style) }
+            else { terminal.put_eighth_v(mut g, p.x + c, y, n.to_u8(), style) }
         }
     }
 }
@@ -76,7 +65,7 @@ const SHADES_ASCII: [str; 5] = [" ", ".", ":", "x", "#"]
 /// Without colours, shades take their place.
 pub fn layer(mut g: terminal.Grid, l: Look, p: Plot, values: Vec<i64>, cursor: Option<u64>) {
     for c in 0..p.w {
-        let v = std.num.max(values[c * 2], values[c * 2 + 1])
+        let v = values[c]
         let here = cursor is .Some(k) && k == c
         let bg = if here { l.cursor } else { terminal.Color.Default }
         for r in 0..p.h {
@@ -91,11 +80,10 @@ pub fn layer(mut g: terminal.Grid, l: Look, p: Plot, values: Vec<i64>, cursor: O
                 let heat = l.layer_heat(p.shade(v), p.calm)
                 // The cursor is a thin line, so that the load below it stays readable.
                 if here { put_glyph(mut g, x, y, "▏", terminal.style_fg_bg(l.bone, heat)) }
-                else { put_glyph(mut g, x, y, if r == 0 { "▆" } else { "█" }, terminal.style_fg(heat)) }
+                else { put_glyph(mut g, x, y, if p.slim { "▄" } else if r == 0 { "▆" } else { "█" }, terminal.style_fg(heat)) }
             }
         }
     }
 }
 
 priv fn put_glyph(mut g: terminal.Grid, x: u64, y: u64, s: str, style: terminal.Style) { let _ = terminal.put_str(mut g, x, y, s, style) }
-priv fn put_code(mut g: terminal.Grid, x: u64, y: u64, code: u32, style: terminal.Style) { terminal.put_char(mut g, x, y, std.text.Char(code), style) }

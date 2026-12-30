@@ -64,14 +64,16 @@ htop -d 15 (1.5 s)        39.9 s   35                  73,661         91        
 `python3 keys.py MARROW ARGS` runs the terminal view at 140×44, presses keys and waits for the first bytes. With an invented week from `demo.py WEEK --hours 168` (60,480 snapshots, 24 MB, 45 to 60 processes):
 
 ```
-start: first bytes after 2 ms, settled after 545 ms, 10105 bytes
-left: median 2.5 ms, worst 3.5 ms, 60 keys
-spike: median 2.7 ms, worst 3.0 ms, 8 keys
-zoom out: median 1.4 ms, worst 7.9 ms, 5 keys
-left, far out: median 10.0 ms, worst 10.5 ms, 40 keys
-overview: median 9.7 ms, worst 9.7 ms, 1 keys
-live: 0.60% of one core over 30 s, 1222 bytes/s, peak memory 21.9 MiB
+start: first bytes after 2 ms, settled after 536 ms, 10663 bytes
+left: median 2.7 ms, worst 2.9 ms, 60 keys
+spike: median 3.3 ms, worst 3.8 ms, 8 keys
+zoom out: median 10.2 ms, worst 24.7 ms, 5 keys
+left, far out: median 15.2 ms, worst 23.6 ms, 40 keys
+overview: median 8.3 ms, worst 8.3 ms, 1 keys
+live: 0.89% of one core over 30 s, 939 bytes/s, peak memory 19.8 MiB
 ```
+
+Measured on 2026-12-30 with the two timelines. The view with a single one, run at the same time, took 9.7 ms for a step far out and 0.60 % when live.
 
 "First bytes" includes the terminal setup, the picture follows. The week is read after the first picture, and keys wait for that once. With half an hour of real history of about 250 processes the live view used 0.16 % of one core and 4.8 MiB.
 

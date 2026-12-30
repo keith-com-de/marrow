@@ -40,6 +40,8 @@ Newest last. A decision can be changed by a new entry that says why.
 
 **D18. `inspect` follows a name.** (2026-12-30) Programs of that name in any group count together, so restarts do not matter. If no program has the name, the group with that short name is followed.
 
+**D19. The main view has two timelines and lists programs.** (2026-12-30) The far one shows the day, the near one the hour around the moment, so that one always sees where one is. Processes of the same name and group are one row, because a build with eleven compilers filled the table with one answer. Chosen from three drafts. The others were the old layout without lines, and boxes like btop's. [DESIGN.md](DESIGN.md#what-came-out-differently)
+
 ## Provisional
 
 **P1. Plain segment files instead of SQLite.** Measured advantage in memory, binary size and build time. CPU and writes would be acceptable with either. Final after 24 hours of real recording. The fallback is SQLite with the same compressed blocks. [STORAGE.md](STORAGE.md)
