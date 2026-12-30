@@ -1,6 +1,6 @@
 # Design
 
-Mockups with invented data. Nothing here is implemented. GitHub may render Braille slightly off the grid, a terminal does not.
+The terminal view exists, see the pictures in the [README](../README.md). The mockups below with their invented data are the plan it was built from, and the fetch is still only a plan. GitHub may render Braille slightly off the grid, a terminal does not.
 
 ## Idea
 
@@ -39,6 +39,16 @@ The last column is the contrast ratio. Text needs 4.5, so **marrow, deep and emb
 - One line of key hints at the bottom, everything else behind `?`.
 - No Nerd Font needed. Three glyph sets: Braille, blocks, ASCII.
 - Nothing moves without a reason. No animation, no blinking.
+
+## What came out differently
+
+- **Red still means load, so the network is grey.** Nobody can say how much a network can carry, and its graph is scaled to its own maximum. Memory is grey too until it gets tight, because memory is meant to be used.
+- **The time cursor in the overview is a thin bone line.** A red one looked like load.
+- **"unexplained" is called "short-lived"** and stands above the table instead of below. It is often the most important line.
+- **`·` in a graph means not recorded.** The mockups used `×`.
+- **`+` after a CPU figure** means that most of it is the work of children that have already ended.
+- Arrow keys move by one column of the graph, whatever the zoom. `,` and `.` move by one snapshot. `g` switches to control groups, `o` opens the overview.
+- Not there yet: the process tree, going to a typed time inside the view, comparing two ranges.
 
 ## Terminal view
 
@@ -189,16 +199,18 @@ left/right step   ] next spike   space live   / filter   ? help
 
 | Key | Does |
 |---|---|
-| `←` `→` | one sample back or forward |
-| `Shift` + `←` `→` | one minute |
+| `←` `→` | one column of the graph back or forward |
+| `Shift` + `←` `→` | ten columns |
 | `[` `]` | previous or next spike |
 | `+` `-` | zoom |
-| `g` | go to a time |
-| `Space` | back to live |
+| `Space` | stop here, or back to live |
 | `↑` `↓` `j` `k` | move in the table |
 | `/` | filter |
-| `s` `t` | sort, tree |
-| `Enter` | inspect the program |
+| `,` `.` | one snapshot back or forward |
+| `g` | programs or control groups |
+| `o` | overview |
+| `s` or `c` `m` `d` `n` | sort |
+| `Enter` | the program over time |
 | `?` `q` | help, quit |
 
 Everything works without a mouse. With one, you can drag the cursor.

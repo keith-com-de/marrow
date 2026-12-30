@@ -9,7 +9,7 @@
   Written in Blood.
 </p>
 
-> **Status: early.** Two commands work today: `marrow record` and `marrow doctor`. Everything else below is planned. There is no release yet, and recordings made now may become unreadable.
+> **Status: early.** Recording, looking back in the terminal and `history` work on Linux. `inspect` and `fetch` are planned. There is no release yet, and recordings made now may become unreadable.
 
 ## Try it
 
@@ -17,27 +17,43 @@ You need Linux on x86-64, [Blood 0.0.27](https://github.com/anomalyco/blood/rele
 
 ```sh
 blood build
-./marrow record     # stop with Ctrl-C
+./marrow record     # in one terminal, stop with Ctrl-C
+./marrow            # in another: live, press ← to go back in time
 ./marrow doctor     # what was recorded, and what Marrow cannot see here
+```
+
+To look around without waiting for something to go wrong, use an invented day. The pictures below show it.
+
+```sh
+python3 probes/demo.py /tmp/demo
+./marrow --dir /tmp/demo --at 'yesterday 13:21'
 ```
 
 The history is in `~/.local/state/marrow`. Delete that directory to remove it.
 
+![The main view: graphs of nine hours with load spikes in red, the program behind the selected spike, and the processes at that moment](docs/images/core.png)
+
+Press `o` for the overview of a day or a month, and Enter on a program to follow it through time.
+
+![The overview: layers of heat over a day and a list of load spikes with their causes](docs/images/strata.png)
+
+![One program over three hours: its memory grows until it is restarted](docs/images/program.png)
+
 ## The idea
 
-Your computer was slow three hours ago. Every system monitor can tell you what it is doing now. Marrow is meant to tell you what it was doing then, and which program was responsible.
+Your computer was slow three hours ago. Every system monitor can tell you what it is doing now. Marrow tells you what it was doing then, and which program was responsible.
 
-It will record system and process activity on your own machine, in a file that never grows past the size you set. You move back through that history with the arrow keys.
+It records system and process activity on your own machine, in a file that never grows past the size you set. You move back through that history with the arrow keys.
 
 ```
 marrow                    live view, press ← to go back in time
-marrow --at 14:30         the machine as it was at 14:30
+marrow --at 14:30         the same view at 14:30, or as text with --plain
 marrow history            load spikes of the last day and who caused them
-marrow inspect firefox    one program over time
-marrow fetch              system summary with the bone
+marrow inspect firefox    one program over time               (planned)
+marrow fetch              system summary with the bone        (planned)
 ```
 
-The commands are a proposal and may change before the first release.
+The commands may change before the first release.
 
 ## What we want to get right
 
@@ -64,7 +80,7 @@ The commands are a proposal and may change before the first release.
 | [Architecture](docs/ARCHITECTURE.md) | Modules, data model, data sources |
 | [Storage](docs/STORAGE.md) | How history is kept small |
 | [Blood](docs/BLOOD.md) | Feasibility, measurements, upgrade policy |
-| [Design](docs/DESIGN.md) | Terminal and fetch mockups, colours |
+| [Design](docs/DESIGN.md) | How it looks and why, fetch mockups |
 | [Benchmarks](docs/BENCHMARKS.md) | What we measure and how |
 | [Probes](probes/README.md) | The small experiments behind the first numbers |
 | [Decisions](docs/DECISIONS.md) | What is decided, what is open |

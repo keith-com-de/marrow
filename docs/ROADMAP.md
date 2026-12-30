@@ -42,7 +42,7 @@ The desktop application comes after 1.0, because Blood's window framework needs 
 
 ## First steps
 
-Each step is one reviewable change. Steps 1 to 4 and the recorder are done.
+Each step is one reviewable change. Steps 1 to 6 and `doctor` are done, the 24-hour run is under way. The terminal view of 0.2 exists in a first form ([why now](DECISIONS.md)).
 
 1. Project skeleton, pinned toolchain, continuous integration with tests, check and lint.
 2. `collect` for system and processes, tested with stored `/proc` files.

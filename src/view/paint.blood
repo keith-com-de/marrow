@@ -1,0 +1,568 @@
+/// Draws the state on a grid of cells. Pure: the same state always gives the same picture.
+namespace marrow.view
+
+const MIN_WIDTH: u64 = 30
+const MIN_HEIGHT: u64 = 8
+
+pub fn paint(mut g: terminal.Grid, mut u: Ui) {
+    terminal.clear(mut g)
+    terminal.hide_cursor(mut g)
+    u.width = g.cols
+    u.height = g.rows
+    if u.width < MIN_WIDTH || u.height < MIN_HEIGHT {
+        let _ = terminal.put_str_clipped(mut g, 0, 0, u.width, "window too small", terminal.default_style())
+        return
+    }
+    paint_head(mut g, u)
+    match u.page {
+        .Core => paint_core(mut g, mut u),
+        .Strata => paint_strata(mut g, mut u),
+        .Program => paint_program(mut g, mut u),
+        .Help => paint_help(mut g, u),
+    }
+    paint_foot(mut g, u)
+}
+
+// ── small pieces ────────────────────────────────────────────────────────────────────────────
+
+/// Every text goes through here, because names of programs may hold anything.
+priv fn plain_text(l: Look, s: str) -> str {
+    if !l.ascii || s.is_ascii() { return s.clone() }
+    let out = ""
+    for c in s.chars() {
+        if c < 0x80 { out.push_char(c) } else { out.push(match c { 0xd7 => "x", 0xb7 => "-", 0x2026 => "~", _ => "?" }) }
+    }
+    out
+}
+
+priv fn put(mut g: terminal.Grid, l: Look, x: u64, y: u64, s: str, style: terminal.Style) -> u64 {
+    if x >= g.cols || y >= g.rows { return x }
+    terminal.put_str_clipped(mut g, x, y, g.cols - x, plain_text(l, s), style)
+}
+
+/// Text that ends before column `end`. Returns where it starts.
+priv fn put_right(mut g: terminal.Grid, l: Look, end: u64, y: u64, s: str, style: terminal.Style) -> u64 {
+    let w = s.str_width()
+    if w > end { return end }
+    let _ = put(mut g, l, end - w, y, s, style)
+    end - w
+}
+
+/// Text in at most `w` columns, cut with `…`.
+priv fn put_fit(mut g: terminal.Grid, l: Look, x: u64, y: u64, w: u64, s: str, style: terminal.Style) {
+    if x >= g.cols || w == 0 { return }
+    let room = std.num.min(w, g.cols - x)
+    let text = plain_text(l, s)
+    // Without `…` the text just ends.
+    if l.ascii { let _ = terminal.put_str_clipped(mut g, x, y, room, text, style) }
+    else { let _ = terminal.put_str_fit(mut g, x, y, room, text, style, .Right) }
+}
+
+/// A rule across the screen with a title in it.
+priv fn rule(mut g: terminal.Grid, l: Look, y: u64, title: str, right: str) {
+    let line = if l.ascii { "-" } else { "─" }
+    for x in 0..g.cols { let _ = put(mut g, l, x, y, line, l.quiet()) }
+    if title.len() > 0 { let _ = put(mut g, l, 1, y, " $title ", l.ink(l.muted)) }
+    if right.len() > 0 { let _ = put_right(mut g, l, g.cols - 1, y, " $right ", l.quiet()) }
+}
+
+/// Wall time as local text.
+pub fn Ui.clock(u: Ui, ms: i64, format: str) -> str {
+    std.time.format_civil(std.time.utc(std.time.Timestamp { ns: (ms + u.zone_ms) * 1_000_000 }), format)
+}
+
+priv fn Ui.day_of(u: Ui, ms: i64) -> i64 { (ms + u.zone_ms) / 86_400_000 }
+
+/// Clock time, with the date if it is not today.
+pub fn Ui.when(u: Ui, ms: i64, seconds: bool) -> str {
+    let clock = if seconds { "%H:%M:%S" } else { "%H:%M" }
+    if u.day_of(ms) == u.day_of(u.now_ms) { u.clock(ms, clock) } else { u.clock(ms, "%a %d %b $clock") }
+}
+
+priv fn paint_head(mut g: terminal.Grid, u: Ui) {
+    let l = u.look
+    let x = put(mut g, l, 1, 0, "marrow", l.strong(l.bone))
+    let end = u.width - 1
+    let live = u.is_live()
+    let state = if live { if l.ascii { "* live" } else { "● live" } } else { "${marrow.text.span(u.now_ms - u.moment())} ago" }
+    let at = put_right(mut g, l, end, 0, state, if live { l.ink(l.muted) } else { l.strong(l.glow) })
+    at = put_right(mut g, l, at - 2, 0, u.when(u.moment(), true), l.strong(l.bone))
+    if x + 2 + u.host.str_width() < at { x = put(mut g, l, x + 2, 0, u.host, l.quiet()) }
+    let hint = "not recording, start it with: marrow record"
+    if !u.recording && x + 4 + hint.len() + 2 < at { let _ = put(mut g, l, x + 4, 0, hint, l.ink(l.muted)) }
+}
+
+priv fn hints(mut g: terminal.Grid, u: Ui, list: Vec<(str, str)>) {
+    let l = u.look
+    let y = u.height - 1
+    let x: u64 = 1
+    for h in list {
+        let (key, word) = h
+        if x + key.str_width() + 1 + word.str_width() + 1 > u.width { break }
+        x = put(mut g, l, x, y, key, l.strong(l.muted)) + 1
+        x = put(mut g, l, x, y, word, l.quiet()) + 2
+    }
+}
+
+priv fn paint_foot(mut g: terminal.Grid, u: Ui) {
+    let l = u.look
+    if u.typing {
+        let x = put(mut g, l, 1, u.height - 1, "/", l.strong(l.glow))
+        x = put(mut g, l, x, u.height - 1, u.filter, l.strong(l.bone))
+        terminal.set_cursor(mut g, std.num.min(x, u.width - 1), u.height - 1, true)
+        let _ = put_right(mut g, l, u.width - 1, u.height - 1, "enter keep   esc clear", l.quiet())
+        return
+    }
+    let arrows = if l.ascii { "left/right" } else { "←→" }
+    let updown = if l.ascii { "up/down" } else { "↑↓" }
+    let go = if l.ascii { "enter" } else { "↵" }
+    match u.page {
+        .Core => hints(mut g, u, [(arrows, "time"), ("[ ]", "spikes"), ("+-", "zoom"), ("space", if u.is_live() { "look back" } else { "live" }), (go, "program"), ("o", "overview"), ("/", "find"), ("g", if u.rows == .Processes { "groups" } else { "processes" }), ("s", "sort"), ("?", "help"), ("q", "quit")]),
+        .Strata => hints(mut g, u, [(updown, "event"), (go, "open that moment"), ("+-", "zoom"), (arrows, "time"), ("o", "back"), ("?", "help"), ("q", "quit")]),
+        .Program => hints(mut g, u, [(arrows, "time"), ("+-", "zoom"), ("[ ]", "spikes"), ("esc", "back"), ("?", "help"), ("q", "quit")]),
+        .Help => hints(mut g, u, [("any key", "back")]),
+    }
+}
+
+// ── the timeline ────────────────────────────────────────────────────────────────────────────
+
+/// What can be drawn over time.
+@derive(Copy, Eq)
+priv enum Metric { Cpu, Memory, Disk, Net, Wait }
+
+priv fn Metric.of(m: Metric, p: marrow.model.Point) -> i64 {
+    match m {
+        .Cpu => p.cpu,
+        .Memory => p.memory,
+        .Disk => p.disk_wait,
+        .Net => p.net,
+        .Wait => std.num.max(p.cpu_wait, std.num.max(p.memory_wait, p.disk_wait)),
+    }
+}
+
+/// Memory is meant to be used, and nobody knows how much a network can carry. Neither is load.
+priv fn Metric.is_calm(m: Metric) -> bool { m == .Memory || m == .Net }
+
+priv fn Ui.values(u: Ui, m: Metric) -> Vec<i64> {
+    let at: Vec<i64> = []
+    let spans: Vec<i64> = []
+    let values: Vec<i64> = []
+    let from = u.start()
+    let end = u.end()
+    let i = u.point_before(from) ?? 0
+    while i < u.points.len() {
+        let p = u.points[i]
+        if p.wall_ms - p.span_ms > end { break }
+        at.push(p.wall_ms)
+        spans.push(p.span_ms)
+        values.push(m.of(p))
+        i += 1
+    }
+    buckets(at, spans, values, from, u.span(), u.graph_w * 2)
+}
+
+/// The column of a moment, if it is on the screen.
+priv fn Ui.column_of(u: Ui, ms: i64) -> Option<u64> {
+    let t = ms - u.start()
+    if t <= 0 || t > u.span() { return .None }
+    .Some(((t * u.graph_w.to_i64() - 1) / u.span()).to_u64())
+}
+
+priv fn Ui.cursor_column(u: Ui) -> Option<u64> { if u.cursor is .Some(t) { u.column_of(t) } else { .None } }
+
+priv fn highest(values: Vec<i64>) -> i64 {
+    let top: i64 = -1
+    for v in values { top = std.num.max(top, v) }
+    top
+}
+
+const LABEL: u64 = 7
+const VALUE: u64 = 9
+
+/// One metric: label, graph, and the value at the cursor with the highest below it.
+priv fn paint_metric(mut g: terminal.Grid, u: Ui, m: Metric, name: str, y: u64, h: u64) {
+    let l = u.look
+    let values = u.values(m)
+    let top = highest(values)
+    let full: i64 = if m == .Net { std.num.max(top, 1024) } else { 1000 }
+    let p = Plot { x: u.graph_x, y, w: u.graph_w, h, full, calm: m.is_calm(), cool: m == .Net }
+    plot(mut g, l, p, values, u.cursor_column())
+    let _ = put(mut g, l, 1, y, name, l.ink(l.muted))
+    let now = m.of(u.frame.point)
+    let text = if m == .Net { "${marrow.text.size(now)}/s" } else { marrow.text.whole_percent(now) }
+    let hot = m != .Net && now >= 500 && m != .Memory
+    let _ = put_right(mut g, l, u.width - 1, y, text, if hot { l.strong(l.glow) } else { l.strong(l.bone) })
+    if h >= 2 && top >= 0 { let _ = put_right(mut g, l, u.width - 1, y + 1, "max ${if m == .Net { marrow.text.size(top) } else { marrow.text.whole_percent(top) }}", l.quiet()) }
+}
+
+const STEPS: [i64; 12] = [60_000, 120_000, 300_000, 600_000, 1_800_000, 3_600_000, 7_200_000, 21_600_000, 43_200_000, 86_400_000, 172_800_000, 604_800_000]
+
+/// Round times below the graphs, and the time of the cursor.
+priv fn paint_axis(mut g: terminal.Grid, u: Ui, y: u64) {
+    let l = u.look
+    let step = STEPS[STEPS.len - 1]
+    for s in STEPS { if s >= u.span() * 14 / u.graph_w.to_i64() { step = s; break } }
+    let format = if step >= 86_400_000 { "%d %b" } else if step >= 7_200_000 && u.span() > 86_400_000 { "%a %H:%M" } else { "%H:%M" }
+    let cursor = u.cursor_column()
+    let own = if u.cursor is .Some(t) { u.clock(t, "%H:%M:%S") } else { "" }
+    let own_x: u64 = if cursor is .Some(c) { std.num.min(u.graph_x + c - std.num.min(u.graph_x + c, own.len() / 2), u.graph_x + u.graph_w - own.len()) } else { 0 }
+    let t = ((u.start() + u.zone_ms) / step + 1) * step - u.zone_ms
+    while t < u.end() {
+        if u.column_of(t) is .Some(c) {
+            let text = u.clock(t, format)
+            let x = u.graph_x + c
+            let covered = cursor is .Some(_) && x < own_x + own.len() + 2 && x + text.len() + 2 > own_x
+            if x + text.len() <= u.graph_x + u.graph_w && !covered { let _ = put(mut g, l, x, y, text, l.quiet()) }
+        }
+        t += step
+    }
+    if cursor is .Some(_) { let _ = put(mut g, l, own_x, y, own, l.strong(l.glow)) }
+}
+
+/// The rule above the graphs. It turns red where a spike is.
+priv fn paint_timeline_rule(mut g: terminal.Grid, u: Ui, y: u64) {
+    let l = u.look
+    rule(mut g, l, y, "last ${marrow.text.span(u.span())}", "")
+    if !u.is_live() { rule(mut g, l, y, "${marrow.text.span(u.span())}", "") }
+    for s in u.spikes {
+        if s.to_ms <= u.start() || s.from_ms >= u.end() { continue }
+        let from = u.column_of(std.num.max(s.from_ms, u.start()) + 1) ?? 0
+        let to = u.column_of(std.num.min(s.to_ms, u.end())) ?? from
+        for c in from..=to { let _ = put(mut g, l, u.graph_x + c, y, if l.ascii { "=" } else { "━" }, l.strong(l.glow)) }
+    }
+}
+
+// ── the main page ───────────────────────────────────────────────────────────────────────────
+
+priv fn paint_core(mut g: terminal.Grid, mut u: Ui) {
+    let h = u.height
+    u.graph_x = if u.width >= 60 { LABEL } else { 5 }
+    u.graph_w = u.width - u.graph_x - VALUE - 1
+    // Rows for each graph. The table always keeps at least a third.
+    let (cpu, small, net): (u64, u64, u64) = if h >= 50 { (6, 3, 2) } else if h >= 40 { (4, 2, 2) } else if h >= 30 { (3, 2, 0) } else if h >= 22 { (2, 1, 0) } else if h >= 14 { (1, 1, 0) } else { (0, 0, 0) }
+    let y: u64 = 1
+    if cpu > 0 {
+        paint_timeline_rule(mut g, u, y)
+        y += 1
+        u.graph_top = y
+        paint_metric(mut g, u, .Cpu, "cpu", y, cpu)
+        y += cpu
+        paint_metric(mut g, u, .Memory, "mem", y, small)
+        y += small
+        paint_metric(mut g, u, .Disk, "disk", y, small)
+        y += small
+        if net > 0 { paint_metric(mut g, u, .Net, "net", y, net); y += net }
+        u.graph_bottom = y
+        paint_axis(mut g, u, y)
+        y += 1
+    }
+    let notes: u64 = if h >= 40 { 4 } else if h >= 30 { 3 } else if h >= 24 { 2 } else { 0 }
+    if notes > 0 {
+        paint_notes(mut g, u, y, notes)
+        y += notes + 1
+    }
+    paint_table(mut g, mut u, y)
+}
+
+priv fn paint_notes(mut g: terminal.Grid, u: Ui, y: u64, most: u64) {
+    let l = u.look
+    rule(mut g, l, y, "what changed", u.notes_title)
+    if u.notes.len() == 0 {
+        let _ = put(mut g, l, 3, y + 1, if u.has_frame { "nothing unusual" } else { "nothing was recorded here" }, l.quiet())
+        return
+    }
+    let wide = std.num.min(std.num.max(u.width / 4, 18), 34)
+    for i in 0..std.num.min(most, u.notes.len()) {
+        let row = y + 1 + i
+        let n = u.notes[i]
+        let _ = put(mut g, l, 1, row, if l.ascii { "|" } else { "▌" }, if n.grew { l.ink(l.glow) } else { l.quiet() })
+        put_fit(mut g, l, 3, row, wide, n.title, l.strong(l.bone))
+        let x = put(mut g, l, 3 + wide + 2, row, n.figures, l.ink(l.text))
+        if n.group.len() > 0 && x + 5 + n.group.str_width() < u.width { let _ = put(mut g, l, x + 3, row, "in ${n.group}", l.quiet()) }
+    }
+}
+
+/// The columns of the table that fit. 0 is left out.
+@derive(Copy)
+priv struct Columns { priv pid: u64, priv name: u64, priv bar: u64, priv io: bool, priv sum: bool, priv threads: bool, priv group: bool }
+
+priv fn columns(w: u64) -> Columns {
+    Columns {
+        pid: if w >= 56 { 8 } else { 0 },
+        name: if w >= 140 { 28 } else if w >= 100 { 22 } else if w >= 56 { 17 } else { w - 18 },
+        bar: if w >= 140 { 16 } else if w >= 100 { 10 } else { 0 },
+        io: w >= 78, sum: w >= 60 && w < 78, threads: w >= 120, group: w >= 78,
+    }
+}
+
+priv fn Ui.lit(u: Ui, s: marrow.show.Sort) -> terminal.Style { if u.sort == s { u.look.strong(u.look.bone) } else { u.look.quiet() } }
+
+priv fn paint_table(mut g: terminal.Grid, mut u: Ui, top: u64) {
+    let l = u.look
+    let c = columns(u.width)
+    let sorted = match u.sort { .Cpu => "cpu", .Memory => "memory", .Disk => "disk", .Name => "name" }
+    let what = if u.rows == .Processes { "processes" } else { "groups" }
+    let found = if u.filter.len() > 0 { "${u.order.len()} of ${u.list().len()} match '${marrow.text.clean(u.filter)}'" } else { "${u.list().len()}" }
+    rule(mut g, l, top, what, "$found, by $sorted")
+    let y = top + 1
+    let x: u64 = 2
+    if c.pid > 0 { let _ = put_right(mut g, l, x + c.pid - 1, y, if u.rows == .Processes { "pid" } else { "" }, l.quiet()); x += c.pid + 1 }
+    let _ = put(mut g, l, x, y, if u.rows == .Processes { "name" } else { "group" }, u.lit(.Name))
+    x += c.name
+    let _ = put_right(mut g, l, x + 6, y, "cpu%", u.lit(.Cpu))
+    x += 6
+    if c.bar > 0 { x += c.bar + 1 }
+    let _ = put_right(mut g, l, x + 8, y, "mem", u.lit(.Memory))
+    x += 8
+    if c.io { let _ = put_right(mut g, l, x + 9, y, "read/s", u.lit(.Disk)); let _ = put_right(mut g, l, x + 18, y, "write/s", u.lit(.Disk)); x += 18 }
+    if c.sum { let _ = put_right(mut g, l, x + 8, y, "disk/s", u.lit(.Disk)); x += 8 }
+    if c.threads { let _ = put_right(mut g, l, x + 9, y, "threads", l.quiet()); x += 9 }
+    if c.group && u.rows == .Processes { let _ = put(mut g, l, x + 3, y, "group", l.quiet()) }
+
+    // CPU time without a program is a finding of its own, so it comes first.
+    let hidden = u.rows == .Processes && u.has_frame && u.frame.unexplained >= 50 && u.filter.len() == 0
+    u.table_top = y + (if hidden { 2 } else { 1 })
+    let bottom = u.height - 1
+    u.table_rows = std.num.max(bottom - std.num.min(bottom, u.table_top), 1)
+    u.follow()
+    if !u.has_frame { let _ = put(mut g, l, 3, u.table_top, "nothing was recorded at this time", l.ink(l.muted)); return }
+    if hidden && y + 1 < bottom { paint_unexplained(mut g, u, c, y + 1) }
+    for k in 0..std.num.min(u.table_rows, u.order.len() - std.num.min(u.scroll, u.order.len())) {
+        let on = u.scroll + k == u.at && u.selected is .Some(_)
+        paint_row(mut g, u, c, u.list()[u.order[u.scroll + k]], u.table_top + k, on)
+    }
+}
+
+priv fn paint_unexplained(mut g: terminal.Grid, u: Ui, c: Columns, y: u64) {
+    let l = u.look
+    let load = u.frame.unexplained
+    let x: u64 = if c.pid > 0 { 3 + c.pid } else { 2 }
+    put_fit(mut g, l, x, y, c.name - 1, "short-lived", l.strong(l.bone))
+    x += c.name
+    let _ = put_right(mut g, l, x + 6, y, marrow.text.percent(load), l.strong(l.heat(load, false)))
+    x += 6
+    if c.bar > 0 { paint_bar(mut g, l, x + 1, y, c.bar - 1, load, Ground { bg: terminal.Color.Default, turn: terminal.ATTR_NONE }); x += c.bar + 1 }
+    let place = if u.frame.unexplained_in > 0 { "programs that ended before anyone saw them, in ${marrow.text.group(u.names.list[u.frame.unexplained_in.to_u64()])}" } else { "likely programs that ended before anyone saw them" }
+    put_fit(mut g, l, x + 2, y, u.width - std.num.min(u.width, x + 3), place, l.quiet())
+}
+
+/// What a row is written on.
+@derive(Copy)
+priv struct Ground { priv bg: terminal.Color, priv turn: terminal.Attr }
+
+priv fn Ground.plain(b: Ground, c: terminal.Color) -> terminal.Style { terminal.Style { fg: c, bg: b.bg, attr: b.turn } }
+priv fn Ground.bold(b: Ground, c: terminal.Color) -> terminal.Style { terminal.Style { fg: c, bg: b.bg, attr: terminal.attr_with(b.turn, terminal.ATTR_BOLD) } }
+/// KiB per second.
+priv fn Ground.rate(b: Ground, l: Look, v: i64) -> terminal.Style { if v >= 10_240 { b.bold(l.heat(600, false)) } else if v >= 100 { b.plain(l.text) } else { b.plain(l.faint) } }
+
+/// One line of the table. For the colour of a number, one busy core is hot.
+priv fn paint_row(mut g: terminal.Grid, u: Ui, c: Columns, e: marrow.model.Usage, y: u64, on: bool) {
+    let l = u.look
+    let bg = if on { l.selected } else { terminal.Color.Default }
+    let turn = if on && l.mono { terminal.ATTR_REVERSE } else { terminal.ATTR_NONE }
+    let b = Ground { bg, turn }
+    if on {
+        for x in 0..u.width { let _ = put(mut g, l, x, y, " ", b.plain(l.text)) }
+        let _ = put(mut g, l, 0, y, if l.ascii { ">" } else { "▌" }, b.plain(l.bone))
+    }
+    let x: u64 = 2
+    if c.pid > 0 { if u.rows == .Processes { let _ = put_right(mut g, l, x + c.pid - 1, y, "${e.id}", b.plain(l.faint)) }; x += c.pid + 1 }
+    let name = if u.rows == .Processes { marrow.text.clean(u.names.list[e.name.to_u64()]) } else { marrow.text.group(u.names.list[e.name.to_u64()]) }
+    let cpu = if e.cpu < 0 { e.cpu } else { e.work() }
+    let busy = cpu >= 100 || e.disk() >= 1024
+    put_fit(mut g, l, x, y, c.name - 1, name, if on || busy { b.bold(l.bone) } else { b.plain(l.text) })
+    x += c.name
+    // Mostly the work of children that have already ended.
+    let mark = e.children > 20 && e.children > e.cpu
+    let _ = put_right(mut g, l, x + 6, y, marrow.text.percent(cpu), if cpu >= 250 { b.bold(l.heat(cpu, false)) } else if cpu >= 10 { b.plain(l.text) } else { b.plain(l.faint) })
+    if mark { let _ = put(mut g, l, x + 6, y, "+", b.plain(l.muted)) }
+    x += 6
+    if c.bar > 0 { paint_bar(mut g, l, x + 1, y, c.bar - 1, cpu, b); x += c.bar + 1 }
+    let _ = put_right(mut g, l, x + 8, y, marrow.text.size(e.memory), if e.memory >= 1024 * 1024 { b.bold(l.bone) } else if e.memory >= 10 * 1024 { b.plain(l.text) } else { b.plain(l.faint) })
+    x += 8
+    if c.io { let _ = put_right(mut g, l, x + 9, y, marrow.text.size(e.read), b.rate(l, e.read)); let _ = put_right(mut g, l, x + 18, y, marrow.text.size(e.write), b.rate(l, e.write)); x += 18 }
+    if c.sum { let _ = put_right(mut g, l, x + 8, y, if e.read < 0 { "·" } else { marrow.text.size(e.disk()) }, b.rate(l, e.disk())); x += 8 }
+    if c.threads { let _ = put_right(mut g, l, x + 9, y, if e.threads < 0 { "·" } else { "${e.threads}" }, b.plain(l.faint)); x += 9 }
+    if c.group && u.rows == .Processes { put_fit(mut g, l, x + 3, y, u.width - std.num.min(u.width, x + 4), marrow.text.group(u.names.list[e.group.to_u64()]), b.plain(l.muted)) }
+}
+
+/// A bar that is full at one busy core.
+priv fn paint_bar(mut g: terminal.Grid, l: Look, x: u64, y: u64, w: u64, load: i64, b: Ground) {
+    let eighths = (std.num.min(std.num.max(load, 0), 1000) * (w * 8).to_i64() / 1000).to_u64()
+    for i in 0..w {
+        let n = std.num.min(eighths - std.num.min(eighths, i * 8), 8)
+        if n == 0 { break }
+        let style = b.plain(l.heat(load, false))
+        if l.ascii { let _ = put(mut g, l, x + i, y, "=", style) } else { terminal.put_eighth_h(mut g, x + i, y, n.to_u8(), style) }
+    }
+}
+
+// ── the overview ────────────────────────────────────────────────────────────────────────────
+
+priv fn paint_strata(mut g: terminal.Grid, mut u: Ui) {
+    let l = u.look
+    u.graph_x = 10
+    u.graph_w = u.width - 10 - VALUE - 1
+    let from = u.start()
+    let title = "${u.when(from, false)} to ${if u.is_live() { "now" } else { u.when(u.end(), false) }}${if !u.is_live() && u.day_of(u.end()) == u.day_of(u.now_ms) && u.day_of(from) != u.day_of(u.now_ms) { " today" } else { "" }}"
+    rule(mut g, l, 1, marrow.text.span(u.span()), title)
+    let thick: u64 = if u.height >= 34 { 2 } else { 1 }
+    let gap: u64 = if u.height >= 28 { 1 } else { 0 }
+    let y: u64 = 2 + gap
+    u.graph_top = y
+    for m in [("cpu", Metric.Cpu), ("memory", .Memory), ("disk", .Disk), ("network", .Net), ("waiting", .Wait)] {
+        let (name, metric) = m
+        let values = u.values(metric)
+        let top = highest(values)
+        let full: i64 = if metric == .Net { std.num.max(top, 1024) } else { 1000 }
+        let _ = put(mut g, l, 1, y, name, l.ink(l.muted))
+        layer(mut g, l, Plot { x: u.graph_x, y, w: u.graph_w, h: thick, full, calm: metric.is_calm(), cool: metric == .Net }, values, u.cursor_column())
+        let text = if metric == .Net { "${marrow.text.size(top)}/s" } else { marrow.text.whole_percent(top) }
+        let _ = put_right(mut g, l, u.width - 1, y, text, if top >= 500 && metric != .Net && metric != .Memory { l.strong(l.glow) } else { l.ink(l.text) })
+        y += thick + (if u.height >= 40 { 1 } else { 0 })
+    }
+    u.graph_bottom = y
+    paint_axis(mut g, u, y)
+    y += 1 + gap
+    let n = u.events()
+    rule(mut g, l, y, "load spikes", if n == 0 { "" } else { "$n, newest first" })
+    y += 1
+    if u.event >= n { u.event = if n > 0 { n - 1 } else { 0 } }
+    if n == 0 { let _ = put(mut g, l, 3, y, "none in this time", l.quiet()); return }
+    let room = std.num.max((u.height - 1 - std.num.min(u.height - 1, y)) / 2, 1)
+    let first: u64 = if u.event >= room { u.event + 1 - room } else { 0 }
+    for k in first..std.num.min(n, first + room) {
+        paint_event(mut g, u, u.event_at(k), y, k == u.event)
+        y += 2
+    }
+}
+
+priv fn paint_event(mut g: terminal.Grid, u: Ui, s: marrow.timeline.Spike, y: u64, on: bool) {
+    let l = u.look
+    let bg = if on { l.selected } else { terminal.Color.Default }
+    let turn = if on && l.mono { terminal.ATTR_REVERSE } else { terminal.ATTR_NONE }
+    let b = Ground { bg, turn }
+    if on { for r in 0..2u64 { for x in 0..u.width { let _ = put(mut g, l, x, y + r, " ", b.plain(l.text)) } } }
+    let worst = std.num.max(s.cpu, std.num.max(s.memory_wait, s.disk_wait) * 2)
+    let _ = put(mut g, l, 2, y, if l.ascii { "*" } else { "●" }, b.plain(l.heat(worst, false)))
+    let x = put(mut g, l, 4, y, u.when(s.from_ms, false), b.bold(l.bone))
+    x = put(mut g, l, std.num.max(x + 3, 24), y, marrow.text.span(s.to_ms - s.from_ms), b.plain(l.text))
+    let _ = put(mut g, l, std.num.max(x + 3, 38), y, marrow.show.reason(s), b.plain(l.muted))
+    let cause: str = if u.causes.get_view(s.from_ms) is .Some(t) { t.to_owned() } else { "…" }
+    put_fit(mut g, l, 24, y + 1, u.width - 25, cause, b.plain(l.text))
+}
+
+// ── one program ─────────────────────────────────────────────────────────────────────────────
+
+priv fn paint_program(mut g: terminal.Grid, mut u: Ui) {
+    let l = u.look
+    u.graph_x = LABEL
+    u.graph_w = u.width - LABEL - VALUE - 1
+    paint_timeline_rule(mut g, u, 1)
+    if (if u.program is .Some(p) { p.to_ms == 0 } else { true }) { let _ = put(mut g, l, 3, 3, "reading …", l.quiet()); return }
+    let y: u64 = 2
+    if u.program is .Some(p) {
+        let x = put(mut g, l, 1, y, p.title, l.strong(l.bone))
+        put_fit(mut g, l, x + 3, y, u.width - std.num.min(u.width, x + 4), if p.group.len() > 0 { "in ${p.group}" } else { "" }, l.quiet())
+        y += 2
+        // Head, rules, gaps, axis and foot take 9 rows, the summary 5.
+        let h = std.num.min(std.num.max((u.height - std.num.min(u.height, 14)) / 3, 1), 8)
+        u.graph_top = y
+        let spans: Vec<i64> = []
+        for i in 0..p.at.len() { spans.push(if i == 0 { 10_000 } else { std.num.min(p.at[i] - p.at[i - 1], 60_000) }) }
+        let at: u64 = 0
+        for i in 0..p.at.len() { if p.at[i] <= u.moment() { at = i } }
+        for m in [0u64, 1, 2] {
+            let raw: view Vec<i64> = match m { 0 => p.cpu, 1 => p.memory, _ => p.disk }
+            let values = buckets(p.at, spans, raw, u.start(), u.span(), u.graph_w * 2)
+            let top = highest(values)
+            // One core is the least a processor graph is drawn against, 1 MiB the least for the rest.
+            let full = std.num.max(top, if m == 0 { 1000 } else { 1024 })
+            plot(mut g, l, Plot { x: u.graph_x, y, w: u.graph_w, h, full, calm: m == 1 }, values, u.cursor_column())
+            let _ = put(mut g, l, 1, y, match m { 0 => "cpu", 1 => "mem", _ => "disk" }, l.ink(l.muted))
+            let now = if at < raw.len() { raw[at] } else { -1 }
+            let _ = put_right(mut g, l, u.width - 1, y, program_value(m, now), l.strong(l.bone))
+            if h >= 2 { let _ = put_right(mut g, l, u.width - 1, y + 1, "max", l.quiet()) }
+            if h >= 3 { let _ = put_right(mut g, l, u.width - 1, y + 2, program_value(m, top), l.quiet()) }
+            y += h + 1
+        }
+        u.graph_bottom = y
+        paint_axis(mut g, u, y - 1)
+        if y + 5 < u.height { paint_summary(mut g, u, p, y) }
+    }
+}
+
+priv fn program_value(m: u64, v: i64) -> str {
+    if v < 0 { return "·" }
+    match m { 0 => "${marrow.text.percent(v)}%", 1 => marrow.text.size(v), _ => "${marrow.text.size(v)}/s" }
+}
+
+priv fn paint_summary(mut g: terminal.Grid, u: Ui, p: Program, y: u64) {
+    let l = u.look
+    let seen: i64 = 0
+    let cpu: i64 = 0
+    let disk: i64 = 0
+    let memory: i64 = 0
+    let most: i64 = 0
+    for i in 0..p.at.len() {
+        if p.at[i] <= u.start() || p.at[i] > u.end() { continue }
+        let span = if i == 0 { 10_000 } else { std.num.min(p.at[i] - p.at[i - 1], 60_000) }
+        most = std.num.max(most, p.count[i])
+        memory = std.num.max(memory, p.memory[i])
+        if p.count[i] > 0 { seen += span }
+        cpu += std.num.max(p.cpu[i], 0) * span / 1000
+        disk += std.num.max(p.disk[i], 0) * span / 1000
+    }
+    rule(mut g, l, y, "in this time", "")
+    let facts = [("seen for", marrow.text.span(seen)), ("processor time", marrow.text.span(cpu)), ("most memory", marrow.text.size(memory)), ("read and written", marrow.text.size(disk)), ("processes at once", "$most")]
+    let x: u64 = 3
+    let row = y + 1
+    for f in facts {
+        let (name, value) = f
+        if x + 24 > u.width { x = 3; row += 1 }
+        if row + 1 >= u.height { break }
+        let next = put(mut g, l, x, row, name, l.quiet())
+        let _ = put(mut g, l, next + 1, row, value, l.strong(l.bone))
+        x += 34
+    }
+}
+
+// ── help ────────────────────────────────────────────────────────────────────────────────────
+
+priv fn paint_help(mut g: terminal.Grid, u: Ui) {
+    let l = u.look
+    rule(mut g, l, 1, "help", "")
+    let keys = [
+        ("left, right", "move through time, with shift ten times as far"),
+        (", .", "one snapshot back or forth"),
+        ("[ ]", "previous and next load spike"),
+        ("space", "stop at this moment, or return to the present"),
+        ("+ -", "zoom, from 10 minutes to 30 days"),
+        ("o", "overview: layers of heat and a list of spikes"),
+        ("up, down", "select a program"),
+        ("enter", "the selected program over time"),
+        ("g", "programs or control groups"),
+        ("c m d n", "sort by cpu, memory, disk or name"),
+        ("/", "find by name, group or process number"),
+        ("mouse", "click a moment or a program, wheel over the graphs zooms"),
+    ]
+    let y: u64 = 3
+    for k in keys {
+        if y + 1 >= u.height { return }
+        let (key, does) = k
+        let _ = put_right(mut g, l, 16, y, key, l.strong(l.bone))
+        put_fit(mut g, l, 19, y, u.width - 20, does, l.ink(l.text))
+        y += 1
+    }
+    y += 1
+    for line in [
+        "disk     share of time in which some program waited for a disk",
+        "+        most of this is the work of children that have already ended",
+        "·        not known, or not recorded",
+        "red      load, never decoration",
+    ] {
+        if y + 1 >= u.height { return }
+        put_fit(mut g, l, 10, y, u.width - 11, line, l.quiet())
+        y += 1
+    }
+}

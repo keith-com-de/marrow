@@ -63,18 +63,19 @@ pub fn prepare(dir: str) needs { std.sys.Fs } fails { std.sys.IoError } {
 /// Records until a signal arrives. Returns the exit code.
 pub fn run(o: Options) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Signals, std.sys.Stdio } fails { std.sys.IoError } {
     prepare(o.dir)?
-    let lock = std.sys.Fs.try_lock_path(raw_dir(o.dir))?
-    match move lock {
-        .Some(held) => {
-            defer std.sys.Fs.Lock.release(move held)
-            record_until_signal(o)?
-            0
-        },
-        .None => {
-            std.sys.Stdio.eprintln("marrow: another recorder is already writing to ${o.dir}")
-            1
-        },
+    // Viewers hold the lock for a moment to see whether somebody records, so once is not enough.
+    for _ in 0..5u64 {
+        match std.sys.Fs.try_lock_path(raw_dir(o.dir))? {
+            .Some(held) => {
+                defer std.sys.Fs.Lock.release(move held)
+                record_until_signal(o)?
+                return 0
+            },
+            .None => std.sys.Clock.sleep(std.time.millis(50)),
+        }
     }
+    std.sys.Stdio.eprintln("marrow: another recorder is already writing to ${o.dir}")
+    1
 }
 
 priv fn record_until_signal(o: Options) needs { std.sys.Fs, std.sys.Clock, std.sys.Signals, std.sys.Stdio } fails { std.sys.IoError } {

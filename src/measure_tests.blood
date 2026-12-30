@@ -114,9 +114,11 @@ test "groups are shown without their subgroups" {
     b.groups.push(group(other, names, 100))
     a.groups.sort_by { x, y => x.order(y) }
     b.groups.sort_by { x, y => x.order(y) }
-    for g in frame_between(a, b, names).groups {
-        if g.name == outer { assert g.cpu == 200 }
-        if g.name == inner { assert g.cpu == 500 }
-        if g.name == other { assert g.cpu == 100 }
+    let f = frame_between(a, b, names)
+    for want in [(outer, 200i64), (inner, 500), (other, 100)] {
+        let (name, cpu) = want
+        let found: i64 = -1
+        for g in f.groups { if g.name == name { found = g.cpu } }
+        assert found == cpu
     }
 }

@@ -3,12 +3,14 @@ namespace marrow
 
 const VERSION: str = "marrow 0.1.0-dev"
 
-/// What `marrow` does without a command.
+/// What `marrow` does without a command: the live view on a terminal, plain text elsewhere.
 @derive(cli.Command)
 priv struct View {
     @cli.Command(value_name: "TIME", help: "a moment in the past: 14:30, 3h, 'yesterday 9:15' or '2026-12-30 14:30'") at: Option<str>,
     @cli.Command(default: "cpu", value_name: "KEY", help: "order processes by cpu, mem, disk or name") sort: str,
     @cli.Command(short: "n", default: "15", value_name: "COUNT", help: "how many processes to print") lines: u64,
+    @cli.Command(help: "print text instead of opening the live view") plain: bool,
+    @cli.Command(help: "draw with plain ASCII characters") ascii: bool,
     @cli.Command(value_name: "DIR", help: "where the history is [default: ~/.local/state/marrow]") dir: Option<str>,
 }
 
@@ -109,10 +111,23 @@ priv fn history(last: str, dir: Option<str>) -> u8 needs { std.sys.Fs, std.sys.C
     answer(marrow.show.history(raw, now - back, now) catch { e => return failed(e) })
 }
 
-priv fn look(v: View) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdio } {
+/// Whether the locale can show more than ASCII. An unset locale means `C`.
+priv fn is_utf8() -> bool needs { std.sys.Env } {
+    for name in ["LC_ALL", "LC_CTYPE", "LANG"] {
+        let v = std.sys.Env.var(name) ?? ""
+        if v.len() > 0 { let l = v.lower(); return l.contains("utf-8") || l.contains("utf8") }
+    }
+    false
+}
+
+priv fn look(v: View) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdio, terminal.HostSys, std.os.Libc, std.os.ExitCleanup } {
     let sort: marrow.show.Sort = match v.sort { "cpu" => .Cpu, "mem" => .Memory, "disk" => .Disk, "name" => .Name, _ => return refuse("--sort takes cpu, mem, disk or name") }
     let now = wall_ms()
     let at = if v.at is .Some(t) { marrow.when.moment(t, now) ?? return refuse("--at takes a time such as 14:30, 3h, 'yesterday 9:15' or '2026-12-30 14:30'") } else { now }
+    if !v.plain && std.sys.Stdio.is_tty(1) {
+        let home = home_dir(v.dir) ?? return refuse(NO_HOME)
+        return marrow.view.run(home, if v.at is .Some(_) { .Some(at) } else { .None }, sort, v.ascii || !is_utf8())
+    }
     let raw = raw_or_refuse(v.dir) ?? return 1
     let found = marrow.timeline.frame_at(raw, at) catch { e => return failed(e) }
     match found {
@@ -129,7 +144,7 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Sign
         },
     }
     match c {
-        .Look(v) => look(v),
+        .Look(v) => provide { terminal.HostSys, std.os.Libc, std.os.ExitCleanup } { look(v) },
         .History { last, dir } => history(last, dir),
         .Record { interval, limit, dir } => record(interval, limit, dir),
         .Doctor { dir } => doctor(dir),

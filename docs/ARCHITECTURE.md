@@ -16,7 +16,7 @@
                 └──── timeline ────┘
                           │ frames
              ┌────────────┼────────────┐
-           tui           cli        desktop (later, own binary)
+           view          cli        desktop (later, own binary)
 ```
 
 Two ideas carry the design:
@@ -36,8 +36,7 @@ The price of the second idea is that the last minute of recorded history may not
 | `store` | segments, blocks, limits, recovery | know where data came from |
 | `record` | sampling loop, coarse buckets, incidents, service behaviour | talk to user interfaces |
 | `timeline` | time cursor, range queries, live and stored data as one series | know about cells or pixels |
-| `term` | the only user of Blood's `terminal` and `tui` packages, themes, graphs | read data |
-| `tui` | screens and keys | read files |
+| `view` | terminal interface: state and keys, drawing, and a loop that is the only part reading files. The only user of Blood's `terminal` package | compute rates |
 | `fetch` | selected facts, logos, layout | start the terminal interface |
 | `cli` | arguments, text and JSON output, `doctor` | contain logic of its own |
 
@@ -102,7 +101,15 @@ A user service stops at logout unless lingering is enabled. `marrow doctor` repo
 
 ## Terminal view
 
-It uses `tui.Runtime` with one canvas, like Blood's own `bpm`. The view redraws when data or input arrives, never on a fixed timer. History is read in a worker task so that keys stay responsive. Answers for a time the user has already left are dropped.
+It draws straight onto the cells of Blood's `terminal` package. There are three parts:
+
+- **State** (`ui.blood`): what is on the screen and what each key does to it. No files, no clock, so tests press keys.
+- **Drawing** (`paint.blood`, `graph.blood`, `look.blood`): the same state always gives the same picture. Tests paint every page at eleven sizes.
+- **Loop** (`run.blood`): waits for keys or the next live snapshot, every two seconds. What the screen needs is read before a picture, explanations after it, one at a time, so that keys get their turn in between.
+
+There is no worker task. With a week of invented history, one step takes about 3 ms close up and 10 ms zoomed out ([numbers](../probes/README.md#keys)), so it was not worth the complexity. This has to be looked at again for months of history.
+
+The recorder writes once a minute, so the view keeps its own last two minutes in memory.
 
 ## Fetch
 
@@ -110,7 +117,7 @@ It uses `tui.Runtime` with one canvas, like Blood's own `bpm`. The view redraws 
 
 ## Preparing for a desktop version
 
-- `model`, `store` and `timeline` must not import anything from `term`. A check enforces this.
+- `model`, `store` and `timeline` must not import anything from `view`. A check enforces this.
 - Time and zoom live in `timeline` as whole numbers. Cells and pixels are the business of each view.
 - Range queries return a type of their own, not snapshots. They take a number of points and keep minimum, maximum and gaps, so a graph can be 80 or 3,000 points wide.
 - Colours have role names such as "load" or "muted", not terminal codes.

@@ -32,6 +32,10 @@ Newest last. A decision can be changed by a new entry that says why.
 
 **D14. CPU time of finished children is recorded.** (2026-12-30) The kernel adds it to the parent, also for programs too short-lived for any sample, and it can be read without root. It will be shown as "children of", next to the unexplained load. A parent that never waits for its children does not get it.
 
+**D15. The terminal view uses `terminal`, not `tui`.** (2026-12-30) One screen with graphs and a table needs cells, not widgets. It is one dependency less that can break. Text fields, if they come, may change this.
+
+**D16. The terminal view was built before the end of 0.1.** (2026-12-30) While the first 24-hour recording runs, there was time for it. The order of the remaining tests does not change: 0.1 is done when they pass.
+
 ## Provisional
 
 **P1. Plain segment files instead of SQLite.** Measured advantage in memory, binary size and build time. CPU and writes would be acceptable with either. Final after 24 hours of real recording. The fallback is SQLite with the same compressed blocks. [STORAGE.md](STORAGE.md)

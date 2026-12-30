@@ -1,0 +1,424 @@
+/// The state of the terminal view and what every key does to it. Nothing here reads files or
+/// clocks, so tests can press keys.
+namespace marrow.view
+
+/// The recorded time a screen is about.
+@derive(Copy, Eq)
+pub enum Page {
+    /// Timeline, changes and table.
+    Core,
+    /// Layers of heat and a list of events.
+    Strata,
+    /// One program over time.
+    Program,
+    Help,
+}
+
+/// What the table lists.
+@derive(Copy, Eq)
+pub enum Rows { Processes, Groups }
+
+/// What a key asks for beyond a repaint.
+@derive(Copy, Eq)
+pub enum Act { None, Quit }
+
+/// One line of "what changed".
+pub struct Note { pub title: str, pub figures: str, pub group: str = "", pub grew: bool = true }
+
+/// One program over time, for its own page.
+pub struct Program {
+    pub title: str,
+    pub group: str,
+    /// What to look for: a program by name and group, so that restarts and several processes at
+    /// once belong together, or a group.
+    pub name: str,
+    pub in_group: str = "",
+    pub is_group: bool = false,
+    /// The time that was read.
+    pub from_ms: i64 = 0,
+    pub to_ms: i64 = 0,
+    /// CPU in thousandths of a core and memory in KiB at the end of every interval.
+    pub at: Vec<i64> = [],
+    pub cpu: Vec<i64> = [],
+    pub memory: Vec<i64> = [],
+    pub disk: Vec<i64> = [],
+    pub count: Vec<i64> = [],
+}
+
+/// The spans one zooms through.
+const SPANS: [i64; 9] = [600_000, 1_800_000, 3_600_000, 10_800_000, 32_400_000, 86_400_000, 259_200_000, 604_800_000, 2_592_000_000]
+
+pub struct Ui {
+    pub width: u64 = 80,
+    pub height: u64 = 24,
+    pub host: str = "",
+    /// Wall time, moved on by the loop.
+    pub now_ms: i64 = 0,
+    /// Every recorded interval, oldest first, and what was seen live since.
+    pub points: Vec<marrow.model.Point> = [],
+    pub spikes: Vec<marrow.timeline.Spike> = [],
+    /// The moment looked at. `None` follows the present.
+    pub cursor: Option<i64> = .None,
+    pub zoom: u64 = 2,
+    /// Right edge of the timeline while looking back.
+    pub edge_ms: i64 = 0,
+    pub frame: marrow.model.Frame,
+    pub names: marrow.model.Names,
+    /// Whether `frame` belongs to the cursor. False shows that nothing was recorded there.
+    pub has_frame: bool = false,
+    pub sort: marrow.show.Sort = .Cpu,
+    pub rows: Rows = .Processes,
+    pub filter: str = "",
+    pub typing: bool = false,
+    /// Indexes into the frame's list, filtered and sorted.
+    pub order: Vec<u64> = [],
+    pub selected: Option<(u64, u64)> = .None,
+    pub at: u64 = 0,
+    pub scroll: u64 = 0,
+    pub page: Page = .Core,
+    pub before_help: Page = .Core,
+    /// The event selected on the strata page, counted from the newest.
+    pub event: u64 = 0,
+    pub notes: Vec<Note> = [],
+    pub notes_title: str = "",
+    /// Names of the causes of spikes, by start time, filled in as they are worked out.
+    pub causes: Map<i64, str>,
+    pub program: Option<Program> = .None,
+    pub recording: bool = false,
+    pub look: Look,
+    /// Distance of local time from UTC.
+    pub zone_ms: i64 = 0,
+    /// Where the timeline is on the screen, for the mouse.
+    pub graph_x: u64 = 0,
+    pub graph_w: u64 = 1,
+    pub graph_top: u64 = 0,
+    pub graph_bottom: u64 = 0,
+    pub table_top: u64 = 0,
+    pub table_rows: u64 = 1,
+}
+
+pub fn Ui.new(look: Look) -> Ui {
+    Ui { frame: nothing(), names: marrow.model.Names.new(), causes: Map.new(), look }
+}
+
+priv fn nothing() -> marrow.model.Frame {
+    let u = marrow.model.UNKNOWN
+    marrow.model.Frame { point: marrow.model.Point { wall_ms: 0, span_ms: 0, cpu: u, memory: u, cpu_wait: u, memory_wait: u, disk_wait: u, disk: u, net: u } }
+}
+
+pub fn Ui.span(u: Ui) -> i64 { SPANS[u.zoom] }
+/// The moment the screen shows.
+pub fn Ui.moment(u: Ui) -> i64 { if u.cursor is .Some(t) { t } else { u.now_ms } }
+pub fn Ui.is_live(u: Ui) -> bool { u.cursor is .None }
+pub fn Ui.end(u: Ui) -> i64 { if u.cursor is .None { u.now_ms } else { u.edge_ms } }
+pub fn Ui.start(u: Ui) -> i64 { u.end() - u.span() }
+
+/// Milliseconds of one column of the timeline.
+pub fn Ui.column(u: Ui) -> i64 { std.num.max(u.span() / u.graph_w.to_i64(), 1) }
+
+/// The list the table shows.
+pub fn Ui.list(u: Ui) -> view Vec<marrow.model.Usage> { match u.rows { .Processes => u.frame.processes, .Groups => u.frame.groups } }
+
+/// Index of the last point at or before `ms`, if there is one.
+pub fn Ui.point_before(u: Ui, ms: i64) -> Option<u64> {
+    let low: u64 = 0
+    let high = u.points.len()
+    while low < high {
+        let mid = (low + high) / 2
+        if u.points[mid].wall_ms <= ms { low = mid + 1 } else { high = mid }
+    }
+    if low == 0 { .None } else { .Some(low - 1) }
+}
+
+/// Adds points that are newer than what is known.
+pub fn Ui.add_points(mut u: Ui, more: Vec<marrow.model.Point>) {
+    for p in more {
+        if u.points.len() > 0 && p.wall_ms <= u.points[u.points.len() - 1].wall_ms { continue }
+        u.points.push(p)
+    }
+    u.spikes = marrow.timeline.spikes(u.points)
+}
+
+/// Shows a frame and keeps the selected process selected.
+pub fn Ui.set_frame(mut u: Ui, move frame: marrow.model.Frame, move names: marrow.model.Names) {
+    u.frame = frame
+    u.names = names
+    u.has_frame = true
+    u.arrange()
+}
+
+pub fn Ui.clear_frame(mut u: Ui) {
+    u.frame = nothing()
+    u.has_frame = false
+    u.arrange()
+}
+
+/// Filters and sorts the table.
+pub fn Ui.arrange(mut u: Ui) {
+    let want = std.text.lower(u.filter)
+    let keep: Vec<u64> = []
+    let list: Vec<marrow.model.Usage> = u.list().to_owned()
+    for i in 0..list.len() {
+        let e = list[i]
+        if want.len() > 0 {
+            let name = std.text.lower(u.names.list[e.name.to_u64()])
+            let group = std.text.lower(u.names.list[e.group.to_u64()])
+            if !name.contains(want) && !group.contains(want) && "${e.id}" != want { continue }
+        }
+        keep.push(i)
+    }
+    let names: view Vec<str> = u.names.list
+    let by = u.sort
+    keep.sort_by { a, b => marrow.show.compare(list[a], list[b], by, names) }
+    u.order = keep
+    let found: Option<u64> = .None
+    if u.selected is .Some(s) {
+        let (id, start) = s
+        for k in 0..u.order.len() { let e = list[u.order[k]]; if e.id == id && e.start == start { found = .Some(k) } }
+    }
+    if found is .Some(k) { u.at = k } else { u.selected = .None; u.at = 0; u.scroll = 0 }
+    u.follow()
+}
+
+pub fn Ui.follow(mut u: Ui) {
+    let n = u.order.len()
+    if u.at >= n { u.at = if n > 0 { n - 1 } else { 0 } }
+    if u.at < u.scroll { u.scroll = u.at }
+    if u.at >= u.scroll + u.table_rows { u.scroll = u.at + 1 - u.table_rows }
+    if n <= u.table_rows { u.scroll = 0 } else if u.scroll > n - u.table_rows { u.scroll = n - u.table_rows }
+}
+
+/// The row under the selection.
+pub fn Ui.current(u: Ui) -> Option<marrow.model.Usage> {
+    if u.at >= u.order.len() { return .None }
+    .Some(u.list()[u.order[u.at]])
+}
+
+priv fn Ui.select(mut u: Ui, by: i64) {
+    let n = u.order.len()
+    if n == 0 { return }
+    let to = std.num.max(u.at.to_i64() + by, 0).to_u64()
+    u.at = std.num.min(to, n - 1)
+    if u.current() is .Some(e) { u.selected = .Some((e.id, e.start)) }
+    u.follow()
+}
+
+/// Moves to a moment and keeps it on the screen.
+pub fn Ui.go(mut u: Ui, ms: i64) {
+    if u.points.len() == 0 { return }
+    let newest = u.points[u.points.len() - 1].wall_ms
+    let oldest = u.points[0].wall_ms
+    if u.cursor is .None { u.edge_ms = u.now_ms }
+    let to = std.num.min(std.num.max(ms, oldest), newest)
+    u.cursor = .Some(to)
+    let margin = u.span() / 20
+    if to > u.edge_ms { u.edge_ms = std.num.min(to + margin, u.now_ms) }
+    if to < u.edge_ms - u.span() { u.edge_ms = to + u.span() - margin }
+}
+
+pub fn Ui.go_live(mut u: Ui) { u.cursor = .None }
+
+/// Moves by columns of the timeline, but at least to the next recorded moment.
+priv fn Ui.step(mut u: Ui, columns: i64) {
+    let from = u.moment()
+    let to = from + columns * u.column()
+    let i = u.point_before(to) ?? { if u.points.len() > 0 { u.go(u.points[0].wall_ms) }; return }
+    let at = u.points[i].wall_ms
+    if columns > 0 && at <= from {
+        // Nothing new within this column. Over a gap, or closer to the present.
+        if i + 1 < u.points.len() { u.go(u.points[i + 1].wall_ms) } else { u.go_live() }
+        return
+    }
+    if columns < 0 && at >= from { if i > 0 { u.go(u.points[i - 1].wall_ms) }; return }
+    u.go(at)
+}
+
+/// One snapshot back or forth.
+priv fn Ui.sample(mut u: Ui, forward: bool) {
+    let i = u.point_before(u.moment()) ?? return
+    if forward {
+        if i + 1 < u.points.len() { u.go(u.points[i + 1].wall_ms) } else { u.go_live() }
+    } else if u.is_live() { u.go(u.points[i].wall_ms) } else if i > 0 { u.go(u.points[i - 1].wall_ms) }
+}
+
+priv fn Ui.next_spike(mut u: Ui) {
+    let from = u.moment()
+    if u.is_live() { return }
+    for s in u.spikes { if peak_of(u, s) > from { u.go(peak_of(u, s)); return } }
+    u.go_live()
+}
+
+priv fn Ui.last_spike(mut u: Ui) {
+    let from = u.moment()
+    let to: Option<i64> = .None
+    for s in u.spikes { if peak_of(u, s) < from { to = .Some(peak_of(u, s)) } }
+    if to is .Some(t) { u.go(t) }
+}
+
+/// The worst moment of a spike.
+pub fn peak_of(u: Ui, s: marrow.timeline.Spike) -> i64 {
+    let best: i64 = -1
+    let at = s.to_ms
+    let i = u.point_before(s.from_ms) ?? 0
+    while i < u.points.len() && u.points[i].wall_ms <= s.to_ms {
+        let p = u.points[i]
+        let v = match s.kind { .Cpu => p.cpu, .Memory => p.memory_wait, .Disk => p.disk_wait }
+        if v > best && p.wall_ms > s.from_ms { best = v; at = p.wall_ms }
+        i += 1
+    }
+    at
+}
+
+/// The spike around a moment.
+pub fn Ui.spike_at(u: Ui, ms: i64) -> Option<marrow.timeline.Spike> {
+    for s in u.spikes { if s.from_ms < ms && ms <= s.to_ms { return .Some(s) } }
+    .None
+}
+
+priv fn Ui.zoom_by(mut u: Ui, closer: bool) {
+    let old = u.span()
+    let from = u.moment()
+    if closer { if u.zoom > 0 { u.zoom -= 1 } } else if u.zoom + 1 < SPANS.len { u.zoom += 1 }
+    if u.is_live() { return }
+    // The cursor stays in the same column.
+    let left = from - (u.edge_ms - old)
+    u.edge_ms = std.num.min(from - left * u.span() / old + u.span(), u.now_ms)
+    u.go(from)
+}
+
+const PAGE_STEP: i64 = 10
+
+/// One event from the terminal.
+pub fn Ui.on(mut u: Ui, ev: terminal.Event) -> Act {
+    match ev {
+        terminal.Event.Mouse { kind, button, col, row, .. } => { u.on_mouse(kind, button, col.to_u64(), row.to_u64()); .None },
+        terminal.Event.Background { light, .. } => { u.look = u.look.on_ground(light); .None },
+        terminal.Event.Key { code, mods, kind, .. } => {
+            if kind == terminal.KEY_RELEASE { return .None }
+            if (mods & terminal.MOD_CTRL) != 0 && (code == 'c' || code == 3) { return .Quit }
+            if u.typing { u.on_typing(code); return .None }
+            u.on_key(code, (mods & (terminal.MOD_SHIFT | terminal.MOD_CTRL | terminal.MOD_ALT)) != 0)
+        },
+        _ => .None,
+    }
+}
+
+priv fn Ui.on_typing(mut u: Ui, code: u32) {
+    if code == terminal.KEY_ESCAPE { u.filter = ""; u.typing = false }
+    else if code == terminal.KEY_ENTER { u.typing = false }
+    else if code == terminal.KEY_BACKSPACE {
+        let kept = ""
+        let n: u64 = 0
+        for _ in u.filter.chars() { n += 1 }
+        let i: u64 = 0
+        for c in u.filter.chars() { i += 1; if i < n { kept.push_char(c) } }
+        u.filter = kept
+    } else if code >= 0x20 && code != 0x7f && code < 0xD800 && u.filter.len() < 40 { u.filter.push_char(std.text.Char(code)) }
+    u.arrange()
+}
+
+priv fn Ui.on_key(mut u: Ui, code: u32, far: bool) -> Act {
+    if u.page == .Help { u.page = u.before_help; return if code == 'q' { .Quit } else { .None } }
+    if code == 'q' { return .Quit }
+    if code == '?' || code == terminal.KEY_F1 { u.before_help = u.page; u.page = .Help; return .None }
+    if code == terminal.KEY_ESCAPE {
+        if u.page != .Core { u.page = .Core } else if u.filter.len() > 0 { u.filter = ""; u.arrange() } else { u.go_live() }
+        return .None
+    }
+    // Time works the same on every page.
+    if code == terminal.KEY_LEFT || code == 'h' { u.step(if far { -PAGE_STEP } else { -1 }); return .None }
+    if code == terminal.KEY_RIGHT || code == 'l' { u.step(if far { PAGE_STEP } else { 1 }); return .None }
+    if code == 'H' { u.step(-PAGE_STEP); return .None }
+    if code == 'L' { u.step(PAGE_STEP); return .None }
+    if code == ',' { u.sample(false); return .None }
+    if code == '.' { u.sample(true); return .None }
+    if code == '[' { u.last_spike(); return .None }
+    if code == ']' { u.next_spike(); return .None }
+    if code == ' ' { if u.is_live() { u.go(u.now_ms) } else { u.go_live() }; return .None }
+    if code == '+' || code == '=' { u.zoom_by(true); return .None }
+    if code == '-' || code == '_' { u.zoom_by(false); return .None }
+    if code == 'o' || code == terminal.KEY_TAB { u.page = if u.page == .Strata { .Core } else { .Strata }; return .None }
+    match u.page {
+        .Strata => u.on_strata(code),
+        .Core => u.on_table(code),
+        _ => if code == terminal.KEY_ENTER { u.page = .Core },
+    }
+    .None
+}
+
+priv fn Ui.on_strata(mut u: Ui, code: u32) {
+    let n = u.events()
+    if code == terminal.KEY_UP || code == 'k' { if u.event > 0 { u.event -= 1 } }
+    else if code == terminal.KEY_DOWN || code == 'j' { if u.event + 1 < n { u.event += 1 } }
+    else if code == terminal.KEY_ENTER && u.event < n {
+        u.go(peak_of(u, u.event_at(u.event)))
+        u.page = .Core
+    }
+}
+
+/// Spikes inside the visible stretch of time.
+pub fn Ui.events(u: Ui) -> u64 {
+    let n: u64 = 0
+    for s in u.spikes { if s.to_ms > u.start() && s.from_ms < u.end() { n += 1 } }
+    n
+}
+
+/// The visible spike number `k`, counted from the newest. `k` must be below [[Ui.events]].
+pub fn Ui.event_at(u: Ui, k: u64) -> marrow.timeline.Spike {
+    let left = k
+    let i = u.spikes.len()
+    while i > 0 {
+        i -= 1
+        let s = u.spikes[i]
+        if s.to_ms <= u.start() || s.from_ms >= u.end() { continue }
+        if left == 0 { return s }
+        left -= 1
+    }
+    u.spikes[0]
+}
+
+priv fn Ui.on_table(mut u: Ui, code: u32) {
+    let page = u.table_rows.to_i64()
+    if code == terminal.KEY_UP || code == 'k' { u.select(-1) }
+    else if code == terminal.KEY_DOWN || code == 'j' { u.select(1) }
+    else if code == terminal.KEY_PAGE_UP { u.select(-page) }
+    else if code == terminal.KEY_PAGE_DOWN { u.select(page) }
+    else if code == terminal.KEY_HOME { u.selected = .None; u.at = 0; u.scroll = 0 }
+    else if code == terminal.KEY_END { u.select(u.order.len().to_i64()) }
+    else if code == '/' { u.typing = true }
+    else if code == 'g' { u.rows = if u.rows == .Processes { .Groups } else { .Processes }; u.selected = .None; u.arrange() }
+    else if code == 's' { u.sort = match u.sort { .Cpu => .Memory, .Memory => .Disk, .Disk => .Name, .Name => .Cpu }; u.arrange() }
+    else if code == 'c' { u.sort = .Cpu; u.arrange() }
+    else if code == 'm' { u.sort = .Memory; u.arrange() }
+    else if code == 'd' { u.sort = .Disk; u.arrange() }
+    else if code == 'n' { u.sort = .Name; u.arrange() }
+    else if code == terminal.KEY_ENTER && u.current() is .Some(e) {
+        u.selected = .Some((e.id, e.start))
+        let name = u.names.list[e.name.to_u64()].clone()
+        let group = u.names.list[e.group.to_u64()].clone()
+        let is_group = u.rows == .Groups
+        u.program = .Some(Program {
+            title: if is_group { marrow.text.group(name) } else { marrow.text.clean(name) },
+            group: if is_group { "" } else { marrow.text.group(group) },
+            name, in_group: group, is_group,
+        })
+        u.page = .Program
+    }
+}
+
+priv fn Ui.on_mouse(mut u: Ui, kind: u8, button: u8, col: u64, row: u64) {
+    if u.page == .Help { if kind == terminal.MOUSE_PRESS { u.page = u.before_help }; return }
+    let on_graph = row >= u.graph_top && row < u.graph_bottom && col >= u.graph_x && col < u.graph_x + u.graph_w
+    if kind == terminal.MOUSE_SCROLL_UP { if on_graph { u.zoom_by(true) } else { u.select(-3) } }
+    else if kind == terminal.MOUSE_SCROLL_DOWN { if on_graph { u.zoom_by(false) } else { u.select(3) } }
+    else if (kind == terminal.MOUSE_PRESS || kind == terminal.MOUSE_DRAG) && button == 0 {
+        if on_graph {
+            // The end of the column, so that the whole of it is before the cursor.
+            let ms = u.start() + (col - u.graph_x + 1).to_i64() * u.span() / u.graph_w.to_i64()
+            if u.point_before(ms) is .Some(i) { u.go(u.points[i].wall_ms) }
+        } else if u.page == .Core && row >= u.table_top && row < u.table_top + u.table_rows && kind == terminal.MOUSE_PRESS {
+            let k = u.scroll + row - u.table_top
+            if k < u.order.len() { u.at = k; u.select(0) }
+        }
+    }
+}

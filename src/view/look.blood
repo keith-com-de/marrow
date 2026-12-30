@@ -1,0 +1,91 @@
+/// Colours and characters. Bone is structure and text, red is load and the time cursor.
+/// `docs/DESIGN.md` has the reasons.
+namespace marrow.view
+
+@derive(Copy)
+pub struct Look {
+    pub bone: terminal.Color,
+    pub text: terminal.Color,
+    pub muted: terminal.Color,
+    pub faint: terminal.Color,
+    pub glow: terminal.Color,
+    /// Behind the selected row, and behind the column of the time cursor.
+    pub selected: terminal.Color,
+    pub cursor: terminal.Color,
+    /// Load from none to full, as 24-bit colours.
+    pub ramp: [u32; 5],
+    /// The same without red, for memory, which is meant to be used.
+    pub calm: [u32; 5],
+    /// Layers fill whole areas, so little load has to be close to the background.
+    pub layer: [u32; 5],
+    pub calm_layer: [u32; 5],
+    /// `NO_COLOR`: only bold, dim and reverse.
+    pub mono: bool = false,
+    pub ascii: bool = false,
+}
+
+pub fn Look.dark() -> Look {
+    Look {
+        bone: terminal.hex_color(0xf0efef), text: terminal.hex_color(0xcac8c6), muted: terminal.hex_color(0xa9a6a5), faint: terminal.hex_color(0x878483),
+        glow: terminal.hex_color(0xff5442), selected: terminal.hex_color(0x35292a), cursor: terminal.hex_color(0x4a1a1e),
+        ramp: [0x5e4b4b, 0x8c1a22, 0xc4182a, 0xee3530, 0xff6a4d],
+        calm: [0x4d4746, 0x6b6564, 0x8a8483, 0xa9a6a5, 0xff5442],
+        layer: [0x261d1e, 0x5c161c, 0xa81826, 0xee3530, 0xff7a5a],
+        calm_layer: [0x241f1f, 0x3b3535, 0x57504f, 0x8a8483, 0xff5442],
+    }
+}
+
+pub fn Look.light() -> Look {
+    Look {
+        bone: terminal.hex_color(0x1d1718), text: terminal.hex_color(0x3b3435), muted: terminal.hex_color(0x5f5758), faint: terminal.hex_color(0x756d6e),
+        glow: terminal.hex_color(0xc41420), selected: terminal.hex_color(0xe9e2e0), cursor: terminal.hex_color(0xf6cfcb),
+        ramp: [0xc9bcba, 0xd89a96, 0xd8534f, 0xd61822, 0xa80f1a],
+        calm: [0xd2cbc9, 0xb8b0ae, 0x9b9391, 0x7d7573, 0xd61822],
+        layer: [0xf2eae8, 0xeec4bf, 0xe2807a, 0xd61822, 0x8f0a14],
+        calm_layer: [0xf2eae8, 0xddd5d3, 0xc3bab8, 0x8d8583, 0xd61822],
+    }
+}
+
+/// Follows what the terminal says about its background.
+pub fn Look.on_ground(l: Look, light: bool) -> Look {
+    if l.mono { return l }
+    let to = if light { Look.light() } else { Look.dark() }
+    to.ascii = l.ascii
+    to
+}
+
+pub fn Look.without_colour() -> Look {
+    let d = terminal.Color.Default
+    let l = Look.dark()
+    l.bone = d; l.text = d; l.muted = d; l.faint = d; l.glow = d; l.selected = d; l.cursor = d
+    l.mono = true
+    l
+}
+
+priv fn mix(a: u32, b: u32, t: i64) -> u32 {
+    let out: u32 = 0
+    for shift in [0u32, 8, 16] {
+        let x = ((a >> shift) & 0xff).to_i64()
+        let y = ((b >> shift) & 0xff).to_i64()
+        out |= ((x * (250 - t) + y * t) / 250).to_u32() << shift
+    }
+    out
+}
+
+/// The colour for a load in thousandths.
+pub fn Look.heat(l: Look, load: i64, calm: bool) -> terminal.Color { l.along(if calm { l.calm } else { l.ramp }, load) }
+pub fn Look.layer_heat(l: Look, load: i64, calm: bool) -> terminal.Color { l.along(if calm { l.calm_layer } else { l.layer }, load) }
+
+priv fn Look.along(l: Look, r: [u32; 5], load: i64) -> terminal.Color {
+    if l.mono { return terminal.Color.Default }
+    let v = std.num.min(std.num.max(load, 0), 999)
+    let i = (v / 250).to_u64()
+    terminal.hex_color(mix(r[i], r[i + 1], v % 250))
+}
+
+pub fn Look.ink(_l: Look, c: terminal.Color) -> terminal.Style { terminal.style_fg(c) }
+pub fn Look.strong(l: Look, c: terminal.Color) -> terminal.Style { terminal.Style { fg: c, bg: terminal.Color.Default, attr: terminal.ATTR_BOLD } }
+/// Labels and rules. Without colours they are dim.
+pub fn Look.quiet(l: Look) -> terminal.Style {
+    terminal.Style { fg: l.faint, bg: terminal.Color.Default, attr: if l.mono { terminal.ATTR_DIM } else { terminal.ATTR_NONE } }
+}

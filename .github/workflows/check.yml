@@ -33,3 +33,8 @@ jobs:
         run: |
           timeout --preserve-status -s TERM 5 ./marrow record --interval 1 --dir "$RUNNER_TEMP/history"
           ./marrow doctor --dir "$RUNNER_TEMP/history"
+      - name: Read a recording written by the second implementation
+        run: |
+          python3 probes/demo.py "$RUNNER_TEMP/demo" --hours 24
+          ./marrow history --dir "$RUNNER_TEMP/demo" | tee history.txt
+          grep -q rustc history.txt

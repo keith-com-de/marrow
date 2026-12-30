@@ -1,0 +1,169 @@
+namespace marrow.view
+
+const T0: i64 = 1_800_000_000_000
+const SPAN: i64 = 10_000
+
+/// One hour, a point every ten seconds, with a load spike from minute 30 to 32.
+priv fn sample_ui() -> Ui {
+    let u = Ui.new(Look.dark())
+    u.now_ms = T0 + 3_600_000
+    let points: Vec<marrow.model.Point> = []
+    for i in 1..=360i64 {
+        points.push(marrow.model.Point { wall_ms: T0 + i * SPAN, span_ms: SPAN, cpu: if i > 180 && i <= 192 { 950 } else { 100 }, memory: 400, cpu_wait: 0, memory_wait: 0, disk_wait: 0, disk: 0, net: 10 })
+    }
+    u.add_points(points)
+    let names = marrow.model.Names.new()
+    let f = nothing()
+    f.point = u.points[359]
+    let list = [("postgres", "/system.slice/postgresql.service", 300i64, 500i64), ("cc", "/build.scope", 900, 100), ("bash", "/user.slice/session-1.scope", 0, 50)]
+    let id: u64 = 100
+    for x in list {
+        let (name, group, cpu, memory) = x
+        f.processes.push(marrow.model.Usage { id, start: 1, name: names.id(name), group: names.id(group), cpu, children: 0, memory: memory * 1024, read: 0, write: 0, threads: 1, parent: 1, uid: 0 })
+        f.groups.push(marrow.model.Usage { id: names.id(group).to_u64(), start: 0, name: names.id(group), group: 0, cpu, children: -1, memory: memory * 1024, read: 0, write: 0, threads: -1, parent: -1, uid: -1 })
+        id += 1
+    }
+    u.set_frame(f, names)
+    u
+}
+
+priv fn press(mut u: Ui, code: u32) -> Act {
+    u.on(terminal.Event.Key { code, mods: 0, kind: terminal.KEY_PRESS })
+}
+
+priv fn press_zoom(closer: bool) -> u32 { if closer { '+' } else { '-' } }
+
+priv fn click(mut u: Ui, x: u64, y: u64) {
+    let _ = u.on(terminal.Event.Mouse { kind: terminal.MOUSE_PRESS, button: 0, col: x.to_u32(), row: y.to_u32(), mods: 0 })
+}
+
+/// Process number of the selected row, 0 if there is none.
+priv fn chosen(u: Ui) -> u64 { if u.current() is .Some(e) { e.id } else { 0 } }
+
+priv fn picture(mut u: Ui, cols: u64, rows: u64) -> str {
+    let g = terminal.new_grid(cols, rows)
+    paint(mut g, mut u)
+    let out = ""
+    for y in 0..rows { for x in 0..cols { out.push(terminal.cell_text(g, x, y)) }; out.push("\n") }
+    out
+}
+
+test "every size and page paints, in Unicode and in ASCII" {
+    for ascii in [false, true] {
+        for page in [Page.Core, .Strata, .Program, .Help] {
+            for size in [(1u64, 1u64), (29, 8), (30, 8), (40, 12), (56, 14), (60, 20), (78, 22), (80, 24), (100, 30), (140, 44), (250, 80)] {
+                let (cols, rows) = size
+                let u = sample_ui()
+                u.look.ascii = ascii
+                u.page = page
+                u.program = .Some(Program { title: "cc", group: "build", name: "cc", to_ms: T0 + 3_600_000, at: [T0 + 1_800_000, T0 + 1_810_000], cpu: [100, 900], memory: [10, 20], disk: [0, 0], count: [1, 2] })
+                u.notes.push(Note { title: "cc ×14", figures: "+900% cpu", group: "build" })
+                for back in [false, true] {
+                    if back { u.go(T0 + 1_860_000) }
+                    let p = picture(mut u, cols, rows)
+                    assert !ascii || p.is_ascii()
+                }
+            }
+        }
+    }
+}
+
+test "nothing recorded at all paints too" {
+    for page in [Page.Core, .Strata, .Program, .Help] {
+        let u = Ui.new(Look.without_colour())
+        u.page = page
+        let _ = picture(mut u, 100, 30)
+        for k in [terminal.KEY_LEFT, terminal.KEY_RIGHT, terminal.KEY_UP, terminal.KEY_DOWN, terminal.KEY_END, terminal.KEY_ENTER, '[', ']', ',', '.', '+', '-', ' '] { let _ = press(mut u, k) }
+        let _ = picture(mut u, 100, 30)
+        assert u.is_live()
+    }
+}
+
+test "arrow keys move through time and end in the present" {
+    let u = sample_ui()
+    let _ = picture(mut u, 100, 30)
+    assert u.is_live()
+    let _ = press(mut u, terminal.KEY_LEFT)
+    assert !u.is_live()
+    let first = u.moment()
+    assert first < u.now_ms && u.now_ms - first <= u.column() + SPAN
+    let _ = press(mut u, terminal.KEY_LEFT)
+    assert u.moment() < first
+    for _ in 0..200u64 { let _ = press(mut u, terminal.KEY_LEFT) }
+    assert u.moment() == T0 + SPAN
+    for _ in 0..200u64 { let _ = press(mut u, terminal.KEY_RIGHT) }
+    assert u.is_live()
+}
+
+test "zooming keeps the cursor where it is" {
+    let u = sample_ui()
+    let _ = picture(mut u, 100, 30)
+    u.go(T0 + 1_500_000)
+    for k in [press_zoom(true), press_zoom(true), press_zoom(false), press_zoom(false), press_zoom(false)] {
+        let _ = press(mut u, k)
+        assert u.moment() == T0 + 1_500_000
+        assert u.start() < u.moment() && u.moment() <= u.end()
+    }
+}
+
+test "brackets jump to the worst moment of a spike" {
+    let u = sample_ui()
+    assert u.spikes.len() == 1
+    let _ = press(mut u, '[')
+    assert u.moment() > T0 + 1_800_000 && u.moment() <= T0 + 1_920_000
+    let at = u.moment()
+    let _ = press(mut u, '[')
+    assert u.moment() == at
+    let _ = press(mut u, ']')
+    assert u.is_live()
+}
+
+test "the table sorts, filters and keeps its selection" {
+    let u = sample_ui()
+    let _ = picture(mut u, 100, 30)
+    assert chosen(u) == 101
+    let _ = press(mut u, terminal.KEY_DOWN)
+    assert chosen(u) == 100
+    let _ = press(mut u, 'n')
+    assert chosen(u) == 100
+    let _ = press(mut u, 'm')
+    assert chosen(u) == 100 && u.at == 0
+
+    let _ = press(mut u, '/')
+    for c in [0x62u32, 0x75, 0x69, 0x6c] { let _ = press(mut u, c) } // "buil"
+    assert u.typing && u.order.len() == 1
+    // While typing, letters are text and not commands.
+    let _ = press(mut u, 'q')
+    assert u.order.len() == 0
+    let _ = press(mut u, terminal.KEY_BACKSPACE)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert !u.typing && chosen(u) == 101
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    assert u.order.len() == 3
+    assert press(mut u, 'q') == .Quit
+}
+
+test "a click on the graph goes to that moment" {
+    let u = sample_ui()
+    let _ = picture(mut u, 100, 30)
+    let middle = u.graph_x + u.graph_w / 2
+    click(mut u, middle, u.graph_top)
+    assert (u.moment() - (T0 + 1_800_000)).abs() <= u.column() + SPAN
+    click(mut u, 10, u.table_top + 1)
+    assert u.at == 1 && u.selected is .Some(_)
+}
+
+test "a bucket shows the highest value and what is missing" {
+    let v = buckets([10_000, 20_000, 40_000], [10_000, 10_000, 10_000], [5, 900, 7], 0, 40_000, 4)
+    assert v[0] == 5 && v[1] == 900 && v[2] == -1 && v[3] == 7
+    // Fewer columns than samples: the spike survives.
+    let w = buckets([10_000, 20_000, 40_000], [10_000, 10_000, 10_000], [5, 900, 7], 0, 40_000, 1)
+    assert w[0] == 900
+}
+
+test "zero is drawn and unknown is not" {
+    assert dots(0, 1000, 2, 0) == 1
+    assert dots(-1, 1000, 2, 0) == 0
+    assert dots(1000, 1000, 2, 1) == 4
+    assert dots(5000, 1000, 2, 1) == 4
+}

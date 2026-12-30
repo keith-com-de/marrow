@@ -67,7 +67,7 @@ priv fn history_lines(dir: str) -> str needs { std.sys.Fs, std.sys.Clock } fails
 priv fn recorder_line(dir: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
     let raw = marrow.record.raw_dir(dir)
     if !std.sys.Fs.exists(raw)? { return "Recorder   not running\n" }
-    let lock = std.sys.Fs.try_lock_path(raw)?
+    let lock = std.sys.Fs.try_lock_path(raw, .Shared)?
     match move lock {
         .Some(held) => { std.sys.Fs.Lock.release(move held); "Recorder   not running\n" },
         .None => "Recorder   running\n",

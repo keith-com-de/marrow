@@ -1,6 +1,6 @@
 # Probes
 
-Throwaway programs that answered planning questions on 2026-12-30. They are not part of Marrow and are not maintained. The numbers are single runs on a busy virtual machine and show orders of magnitude, nothing finer.
+Throwaway programs that answered planning questions on 2026-12-30. They are not part of Marrow. `demo.py` and `keys.py` came later and are kept working, the rest is not maintained. The numbers are single runs on a busy virtual machine and show orders of magnitude, nothing finer.
 
 Machine: 6 virtual cores on an Intel i7-9700K, 10 GiB RAM, Linux 7.0, ext4, about 240 processes. Blood 0.0.27, release builds unless noted, SQLite 3.46.1 where noted.
 
@@ -58,3 +58,23 @@ htop -d 15 (1.5 s)        39.9 s   35                  73,661         91        
 ```
 
 `bpm` was built from `apps/bpm` of the Blood repository at `v0.0.27`: 1,640,864 bytes, `--help` in 0.77 ms.
+
+## keys
+
+`python3 keys.py MARROW ARGS` runs the terminal view at 140×44, presses keys and waits for the first bytes. With an invented week from `demo.py WEEK --hours 168` (60,480 snapshots, 24 MB, 45 to 60 processes):
+
+```
+start: first bytes after 2 ms, settled after 545 ms, 10105 bytes
+left: median 2.5 ms, worst 3.5 ms, 60 keys
+spike: median 2.7 ms, worst 3.0 ms, 8 keys
+zoom out: median 1.4 ms, worst 7.9 ms, 5 keys
+left, far out: median 10.0 ms, worst 10.5 ms, 40 keys
+overview: median 9.7 ms, worst 9.7 ms, 1 keys
+live: 0.60% of one core over 30 s, 1222 bytes/s, peak memory 21.9 MiB
+```
+
+"First bytes" includes the terminal setup, the picture follows. The week is read after the first picture, and keys wait for that once. With half an hour of real history of about 250 processes the live view used 0.16 % of one core and 4.8 MiB.
+
+## demo
+
+`python3 demo.py DIR` writes an invented recording of two days. It is also a second implementation of the [format](../docs/STORAGE.md#format), written in Python.

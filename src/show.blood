@@ -81,17 +81,19 @@ pub fn history(dir: str, from_ms: i64, now_ms: i64) -> str needs { std.sys.Fs, s
 pub enum Sort { Cpu, Memory, Disk, Name }
 
 pub fn sort_usages(mut list: Vec<marrow.model.Usage>, by: Sort, names: marrow.model.Names) {
-    list.sort_by { a, b =>
-        let first: Ordering = match by {
-            .Cpu => b.work().cmp(a.work()),
-            .Memory => b.memory.cmp(a.memory),
-            .Disk => b.disk().cmp(a.disk()),
-            .Name => names.list[a.name.to_u64()].cmp(names.list[b.name.to_u64()]),
-        }
-        // Equal rows keep a fixed order, so that nothing jumps.
-        let second: Ordering = if first is .Equal { b.work().cmp(a.work()) } else { first }
-        if second is .Equal { a.id.cmp(b.id) } else { second }
+    list.sort_by { a, b => compare(a, b, by, names.list) }
+}
+
+/// The order of the table: most first, and equal rows in a fixed order so that nothing jumps.
+pub fn compare(a: marrow.model.Usage, b: marrow.model.Usage, by: Sort, names: Vec<str>) -> Ordering {
+    let first: Ordering = match by {
+        .Cpu => b.work().cmp(a.work()),
+        .Memory => b.memory.cmp(a.memory),
+        .Disk => b.disk().cmp(a.disk()),
+        .Name => names[a.name.to_u64()].cmp(names[b.name.to_u64()]),
     }
+    let second: Ordering = if first is .Equal { b.work().cmp(a.work()) } else { first }
+    if second is .Equal { a.id.cmp(b.id) } else { second }
 }
 
 /// `marrow --at`: one moment as a table.
