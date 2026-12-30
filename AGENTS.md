@@ -1,6 +1,6 @@
 # Working on Marrow
 
-Marrow is a local system monitor that records history, written in Blood. The project is in the planning phase. Do not add product code before the maintainer approves the first milestone.
+Marrow is a local system monitor that records history, written in Blood. The first milestone is being built, see `docs/ROADMAP.md#first-steps`.
 
 ## Read first
 
@@ -24,7 +24,7 @@ Marrow is a local system monitor that records history, written in Blood. The pro
 
 The Blood version is pinned exactly. The baseline for the first milestone is **0.0.27**. Upgrades follow `docs/BLOOD.md#upgrade-policy` and never share a commit with other work.
 
-Once there is code, the gate before every commit is:
+The gate before every commit is:
 
 ```sh
 blood test

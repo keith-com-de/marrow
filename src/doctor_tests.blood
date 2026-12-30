@@ -1,0 +1,31 @@
+namespace marrow.doctor
+
+test "a survey counts gaps by the usual interval" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/raw")?
+        let w = marrow.store.Writer.open("/raw", "01234567-89ab-cdef-0123-456789abcdef", 1_000_000)?
+        let names = marrow.model.Names.new()
+        let e = marrow.store.Encoder.new()
+        // Every 10 s, 5 s late once, and five snapshots missing before 130 s.
+        for at in [0i64, 10, 20, 35, 40, 50, 60, 70, 130, 140] {
+            e.add(marrow.model.Snapshot { wall_ms: at * 1000 }, names)
+        }
+        w.append(marrow.store.seal(e), 0)?
+        let h = survey("/raw")?
+        assert h.snapshots == 10
+        assert h.interval_ms == 10_000
+        assert h.gaps == 1
+        assert h.missing_ms == 50_000
+        assert h.last_ms == 140_000
+    }
+}
+
+test "what cannot be read is said" {
+    let s = marrow.model.Snapshot {}
+    let text = sight(s)
+    assert text.contains("hidepid")
+    assert text.contains("control groups version 2")
+    assert text.contains("spikes are found by CPU use only")
+    s.system[marrow.model.S_CPU_SOME] = 0
+    assert sight(s).contains("not available for memory, disk")
+}

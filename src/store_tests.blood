@@ -1,0 +1,294 @@
+/// The file format: what goes in comes out, and broken files never do harm.
+namespace marrow.store
+
+const BOOT: str = "01234567-89ab-cdef-0123-456789abcdef"
+
+/// A small repeatable random number generator.
+priv fn roll(mut seed: u64, below: u64) -> u64 {
+    seed = std.hash.mix64(seed.wrapping_add(0x9e37_79b9_7f4a_7c15))
+    seed % below
+}
+
+priv fn row(mut seed: u64, id: u64, name: u32, group: u32) -> marrow.model.Row {
+    let r = marrow.model.Row { id, start: roll(mut seed, 1_000_000), name, group, v: [0; 8] }
+    for k in 0..marrow.model.ROW_VALUES { r.v[k] = roll(mut seed, 1 << (k * 8)).to_i64() - 1 }
+    r
+}
+
+/// Snapshot number `n` of a made-up machine whose processes come, change and go.
+priv fn machine(mut seed: u64, n: u64, last: marrow.model.Snapshot, mut names: marrow.model.Names) -> marrow.model.Snapshot {
+    let s = marrow.model.Snapshot { wall_ms: 1_767_000_000_000 + (n * 10_000).to_i64(), boot_ms: (n * 10_000).to_i64(), awake_ms: (n * 9_000).to_i64() }
+    for i in 0..marrow.model.SYSTEM_VALUES { s.system[i] = last.system[i] + roll(mut seed, 500).to_i64() }
+    for p in last.processes {
+        if roll(mut seed, 10) == 0 { continue }
+        let q = p
+        if roll(mut seed, 3) == 0 { q.v[marrow.model.CPU] += roll(mut seed, 1000).to_i64(); q.v[marrow.model.MEMORY] -= roll(mut seed, 1000).to_i64() }
+        if roll(mut seed, 20) == 0 { q.name = names.id("renamed-${roll(mut seed, 5)}") }
+        s.processes.push(q)
+    }
+    for _ in 0..roll(mut seed, 12) {
+        let name = names.id("program-${roll(mut seed, 30)}")
+        let group = names.id("/group/${roll(mut seed, 6)}")
+        let id = roll(mut seed, 100_000)
+        s.processes.push(row(mut seed, id, name, group))
+    }
+    s.processes.sort_by { a, b => a.order(b) }
+    for g in 0..roll(mut seed, 6) {
+        let name = names.id("/group/$g")
+        let r = row(mut seed, marrow.model.name_id("/group/$g"), name, 0)
+        r.start = 0
+        s.groups.push(r)
+    }
+    s.groups.sort_by { a, b => a.order(b) }
+    s
+}
+
+priv fn copy_of(s: marrow.model.Snapshot) -> marrow.model.Snapshot {
+    marrow.model.Snapshot { wall_ms: s.wall_ms, boot_ms: s.boot_ms, awake_ms: s.awake_ms, system: s.system, processes: s.processes.clone(), groups: s.groups.clone(), devices: s.devices.clone() }
+}
+
+priv fn assert_rows(a: Vec<marrow.model.Row>, an: marrow.model.Names, b: Vec<marrow.model.Row>, bn: marrow.model.Names) {
+    assert a.len() == b.len()
+    for i in 0..a.len() {
+        assert a[i].id == b[i].id && a[i].start == b[i].start
+        assert an.list[a[i].name.to_u64()] == bn.list[b[i].name.to_u64()]
+        assert an.list[a[i].group.to_u64()] == bn.list[b[i].group.to_u64()]
+        for k in 0..marrow.model.ROW_VALUES { assert a[i].v[k] == b[i].v[k] }
+    }
+}
+
+priv fn assert_same(a: marrow.model.Snapshot, an: marrow.model.Names, b: marrow.model.Snapshot, bn: marrow.model.Names) {
+    assert a.wall_ms == b.wall_ms && a.boot_ms == b.boot_ms && a.awake_ms == b.awake_ms
+    for i in 0..marrow.model.SYSTEM_VALUES { assert a.system[i] == b.system[i] }
+    assert_rows(a.processes, an, b.processes, bn)
+    assert_rows(a.groups, an, b.groups, bn)
+    assert_rows(a.devices, an, b.devices, bn)
+}
+
+test "what goes in comes out, across blocks and segments" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/raw")?
+        let w = Writer.open("/raw", BOOT, 1_000_000_000)?
+        w.segment_max = 20_000
+        let seed: u64 = 1
+        let names = marrow.model.Names.new()
+        let all: Vec<marrow.model.Snapshot> = []
+        let last = marrow.model.Snapshot {}
+        let e = Encoder.new()
+        for n in 0..200u64 {
+            last = machine(mut seed, n, last, mut names)
+            all.push(copy_of(last))
+            e.add(copy_of(last), names)
+            if e.count == 7 { w.append(seal(e), e.first_ms)?; e.clear() }
+        }
+        w.append(seal(e), e.first_ms)?
+        assert w.files.len() > 3
+        let c = Cursor.open("/raw", 0, std.i64.MAX)?
+        for s in all {
+            assert c.next()
+            assert c.boot == BOOT
+            assert_same(s, names, c.now(), c.names)
+        }
+        assert !c.next()
+        assert c.damaged == 0
+
+        // A range starts with the block that contains it and ends exactly.
+        let part = Cursor.open("/raw", all[100].wall_ms, all[120].wall_ms)?
+        let first = std.i64.MAX
+        let end: i64 = 0
+        while part.next() {
+            first = std.num.min(first, part.now().wall_ms)
+            end = part.now().wall_ms
+        }
+        assert first <= all[100].wall_ms && first >= all[94].wall_ms
+        assert end == all[120].wall_ms
+    }
+}
+
+/// One block with `n` snapshots.
+priv fn sample_block(n: u64) -> Vec<u8> {
+    let seed: u64 = 7
+    let names = marrow.model.Names.new()
+    let last = marrow.model.Snapshot {}
+    let e = Encoder.new()
+    for i in 0..n {
+        last = machine(mut seed, i, last, mut names)
+        e.add(copy_of(last), names)
+    }
+    seal(e)
+}
+
+priv fn count_in(file: Vec<u8>) -> (u64, u64) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.write("/raw/0000000001-0.seg", file)?
+    let c = Cursor.open("/raw", 0, std.i64.MAX)?
+    let n: u64 = 0
+    while c.next() { n += 1 }
+    (n, c.damaged)
+}
+
+test "a file cut anywhere keeps its complete blocks" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/raw")?
+        let w = Writer.open("/raw", BOOT, 1_000_000_000)?
+        let block = sample_block(3)
+        w.append(block, 0)?
+        w.append(block, 0)?
+        let whole = std.sys.Fs.read("/raw/0000000001-0.seg")?
+        assert count_in(whole)? == (6, 0)
+        for cut in 0..whole.len() {
+            let (n, damaged) = count_in(whole.slice(0, cut))?
+            let blocks = if cut < SEGMENT_HEADER { 0 } else { (cut - SEGMENT_HEADER) / block.len() }
+            assert n == blocks * 3
+            let clean = cut == 0 || (cut >= SEGMENT_HEADER && (cut - SEGMENT_HEADER) % block.len() == 0)
+            assert damaged == if clean { 0 } else { 1 }
+        }
+    }
+}
+
+test "a flipped bit is always noticed" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/raw")?
+        let w = Writer.open("/raw", BOOT, 1_000_000_000)?
+        w.append(sample_block(2), 0)?
+        let whole = std.sys.Fs.read("/raw/0000000001-0.seg")?
+        for i in 0..whole.len() {
+            // The boot id is not covered by a checksum.
+            if i >= 8 && i < SEGMENT_HEADER { continue }
+            let bad = whole.clone()
+            bad[i] = bad[i] ^ (1 << (i % 8).to_u8())
+            assert count_in(bad)? == (0, 1)
+        }
+    }
+}
+
+test "hostile contents end in an error, not a trap" {
+    let seed: u64 = 99
+    let names = marrow.model.Names.new()
+    let last = marrow.model.Snapshot {}
+    let e = Encoder.new()
+    for i in 0..3u64 { last = machine(mut seed, i, last, mut names); e.add(copy_of(last), names) }
+    let good = std.slice.to_vec(e.bytes())
+    let refused: u64 = 0
+    for _ in 0..3000u64 {
+        let raw = good.clone()
+        for _ in 0..1 + roll(mut seed, 4) {
+            let at = roll(mut seed, raw.len())
+            raw[at] = roll(mut seed, 256).to_u8()
+        }
+        let into = marrow.model.Names.new()
+        try {
+            let d = Decoder.new(raw)?
+            while d.next(mut into)? { }
+        } catch { Damaged { .. } => { refused += 1 } }
+    }
+    assert refused > 100
+}
+
+test "the limit holds after every write" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/raw")?
+        let limit: u64 = 100_000
+        let w = Writer.open("/raw", BOOT, limit)?
+        let seed: u64 = 3
+        for i in 0..400u64 {
+            // Blocks of very different sizes, some larger than a whole segment.
+            let block: Vec<u8> = Vec.filled(1 + roll(mut seed, if i % 50 == 0 { 90_000 } else { 5_000 }), 1)
+            w.append(block, (i * 1000).to_i64())?
+            let used: u64 = 0
+            for f in segments("/raw")? { used += f.size }
+            assert used <= limit
+            assert used == w.used()
+        }
+        // The newest data is what is left.
+        let left = segments("/raw")?
+        assert left[left.len() - 1].number > 5
+        assert left[0].number > 1
+        // A block that can never fit is refused.
+        let huge: Vec<u8> = Vec.filled(limit, 1)
+        let refused = try { w.append(huge, 0)?; false } catch { std.sys.IoError { .. } => true }
+        assert refused
+    }
+}
+
+test "a new recorder never writes into an old file, nor does one whose clock went back" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/raw")?
+        let block = sample_block(1)
+        let w = Writer.open("/raw", BOOT, 1_000_000)?
+        w.append(block, 5000)?
+        w.append(block, 6000)?
+        assert segments("/raw")?.len() == 1
+        w.append(block, 4000)?
+        assert segments("/raw")?.len() == 2
+        let next = Writer.open("/raw", BOOT, 1_000_000)?
+        next.append(block, 7000)?
+        let files = segments("/raw")?
+        assert files.len() == 3
+        assert files[2].name == "0000000003-7000.seg"
+    }
+}
+
+/// Writes half of the bytes and then reports a full disk while `/full` exists.
+layer std.sys.Fs.Filling: std.sys.Fs needs { std.sys.Fs } {
+    fn write_all(fd: std.os.Fd, bytes: [u8]) fails { std.sys.IoError } {
+        if !std.sys.Fs.exists("/full")? { return std.sys.Fs.write_all(fd, bytes)? }
+        std.sys.Fs.write_all(fd, bytes[0..bytes.len / 2])?
+        fail std.sys.io_of(std.os.ENOSPC, "/raw")
+    }
+    ..
+}
+
+test "a full disk costs one block and nothing before or after it" {
+    provide { std.sys.MemFs, std.sys.Fs.Filling } {
+        std.sys.Fs.make_dir_all("/raw")?
+        let block = sample_block(3)
+        let w = Writer.open("/raw", BOOT, 1_000_000)?
+        w.append(block, 0)?
+        std.sys.Fs.write("/full", [])?
+        let failed = try { w.append(block, 0)?; false } catch { std.sys.IoError { .. } => true }
+        assert failed
+        std.sys.Fs.remove("/full")?
+        w.append(block, 0)?
+        let used: u64 = 0
+        for f in segments("/raw")? { used += f.size }
+        assert used == w.used()
+        let c = Cursor.open("/raw", 0, std.i64.MAX)?
+        let n: u64 = 0
+        while c.next() { n += 1 }
+        assert n == 6
+        assert c.damaged == 1
+    }
+}
+
+test "the format does not change by accident" {
+    // If this fails on purpose, raise MAGIC and keep reading the old version.
+    let names = marrow.model.Names.new()
+    let e = Encoder.new()
+    let s = marrow.model.Snapshot { wall_ms: 1000, boot_ms: 20, awake_ms: 10 }
+    s.system[0] = 5
+    s.processes.push(marrow.model.Row { id: 7, start: 300, name: names.id("sh"), group: names.id("/a"), v: [1, 2, 3, 4, 5, 6, 7, 8] })
+    s.devices.push(marrow.model.Row { id: marrow.model.name_id("disk:x"), start: 0, name: names.id("disk:x"), group: 0, v: [-1; 8] })
+    e.add(s, names)
+    let t = marrow.model.Snapshot { wall_ms: 11_000, boot_ms: 10_020, awake_ms: 10_010 }
+    e.add(t, names)
+    assert std.enc.hex_str(e.bytes()) == "1508d00f28140c000000000000000000000000000000000000000000000107ac020002736800022f61020406080a0c0e1000000000000100066469736b3a780101010101010101a09c01a09c01a09c010b00000000000000000000000000000000000000000100000000000001000000"
+}
+
+test "blocks written by the first version stay readable" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/raw")?
+        let w = Writer.open("/raw", BOOT, 1_000_000)?
+        w.append(std.enc.hex_decode_vec("3500000086de49510200000070000000e803000000000000f82a00000000000013e5b8c0af21c2c3801530b2af6162602ace6060d24f646261e3e0e2e113804830b0a56416675b553042c1823950c48dd51c040500")?, 1000)?
+        let c = Cursor.open("/raw", 0, std.i64.MAX)?
+        assert c.next()
+        assert c.now().wall_ms == 1000 && c.now().system[0] == 5
+        let p = c.now().processes[0]
+        assert p.id == 7 && p.start == 300
+        assert c.names.list[p.name.to_u64()] == "sh" && c.names.list[p.group.to_u64()] == "/a"
+        for k in 0..8u64 { assert p.v[k] == k.to_i64() + 1 }
+        assert c.names.list[c.now().devices[0].name.to_u64()] == "disk:x"
+        assert c.next()
+        assert c.now().wall_ms == 11_000 && c.now().processes.len() == 0
+        assert !c.next()
+    }
+}

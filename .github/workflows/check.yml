@@ -1,0 +1,35 @@
+name: check
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      BLOOD_VERSION: 0.0.27
+      BLOOD_SHA256: cf8ed8424b7a6bf28425c3464ba9f4d4c005bd0a3c424a14df612ece0e28878a
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Install the pinned Blood release
+        run: |
+          curl -fsSL -o blood.tar.gz "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/blood-$BLOOD_VERSION-linux-x86_64.tar.gz"
+          echo "$BLOOD_SHA256  blood.tar.gz" | sha256sum -c
+          mkdir "$RUNNER_TEMP/blood"
+          tar -xzf blood.tar.gz -C "$RUNNER_TEMP/blood"
+          rm blood.tar.gz
+          dirname "$(find "$RUNNER_TEMP/blood" -name blood -type f | head -1)" >> "$GITHUB_PATH"
+      - run: blood --version
+      - run: blood check
+      - run: blood lint
+      - run: blood test
+      - run: blood build
+      - name: Record this machine for a few seconds
+        run: |
+          timeout --preserve-status -s TERM 5 ./marrow record --interval 1 --dir "$RUNNER_TEMP/history"
+          ./marrow doctor --dir "$RUNNER_TEMP/history"

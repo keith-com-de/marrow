@@ -64,17 +64,19 @@ incidents/   load spikes                   (from version 0.3)
 Each is its own series of segment files, and each segment is a list of blocks:
 
 ```
-segment   magic, format version, boot id, start time
-block     length, CRC32C, time range, count, compressed payload
+segment   magic with format version, boot id
+block     length, CRC-32C, count, length before compression, time range, compressed payload
 block     ...
 ```
+
+This part exists. `src/store.blood` describes the bytes, `src/block.blood` the payload.
 
 - **A block can be read alone.** The first sample in it is complete, the others are differences. Names and groups are written in the block that uses them.
 - A raw block holds one minute, a minute block one hour, a quarter block one day. Unfinished coarse buckets are recalculated from raw data after a restart.
 - The rate of the first sample needs the block before it. If that is gone, it is a gap.
 - All integers are variable-length or little-endian with explicit widths. Golden files pin the format.
 - A reader finds a time by file name, then walks the block headers. An index is added only if measurements ask for one.
-- A block closes early at 1 MB and a segment at 4 MB. If a single sample would be larger, the busiest processes are kept, the rest is counted, and the sample is marked as incomplete.
+- A block closes early at 1 MB and a segment at 4 MB. Above 50,000 processes the rest is only counted.
 
 **Clocks.** Every sample stores wall time, time since boot including sleep, and time since boot without sleep. The difference between the last two is sleep. A jump of the first against the second is a clock change. Anything else is an unexplained gap.
 
@@ -86,7 +88,7 @@ block     ...
 - A file that disappears while listing has expired. A file already open stays readable.
 - Where several series cover the same time, the finest one wins. Totals never add two series.
 
-**Crashes.** At most the current minute is lost. On start, the recorder cuts the active file after the last valid block. New files become durable by syncing the file and its directory.
+**Crashes.** At most the current minute is lost. A new recorder starts a new file and leaves a damaged tail alone, because readers stop there. The same happens after a failed write and when the clock is set back, so time never runs backwards inside a file. New files become durable by syncing the file and its directory.
 
 ## Keeping the culprit
 
@@ -127,7 +129,7 @@ Provisional defaults:
 
 In versions before 0.3, raw data may use everything except the reserve.
 
-The limit is **256 MB**, whichever comes first, size or age. It means the total length of all files in the directory, including the active ones. Before every write the recorder deletes the oldest segments until the new block fits. If it cannot, it stops recording and says so. No temporary files are needed.
+The limit is **256 MB**, whichever comes first, size or age. It means the total length of all files in the directory, including the active ones. Before every write the recorder deletes the oldest segments until the new block fits. If a write fails, that minute is lost, the recorder says so and tries again with the next one. No temporary files are needed.
 
 One exception is outside our control: a file that is deleted while someone still reads it takes up space until it is closed. Our own readers close files after each query.
 

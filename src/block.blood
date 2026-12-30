@@ -1,0 +1,255 @@
+/// The block format: a few snapshots in a row, written so that only changes take up space.
+///
+/// A block can be read without any other. Its first snapshot is written against an empty one and
+/// every later snapshot against the one before it. Names are written where they first occur.
+/// `docs/STORAGE.md` describes the layout.
+namespace marrow.store
+
+/// The bytes are not a block this version can read.
+@derive(Copy, std.Show)
+pub struct Damaged { pub at: u64 }
+
+priv fn put(mut out: std.bytes.Bytes, x: u64) {
+    let v = x
+    while v >= 0x80 {
+        out.push_byte((v & 0x7f).to_u8() | 0x80)
+        v = v >> 7
+    }
+    out.push_byte(v.to_u8())
+}
+
+priv fn put_signed(mut out: std.bytes.Bytes, x: i64) { put(mut out, bind.zigzag(x)) }
+
+/// Collects snapshots into one block.
+pub struct Encoder {
+    priv out: std.bytes.Bytes,
+    priv last: marrow.model.Snapshot,
+    /// For every index in [[marrow.model.Names]]: 0, or its number in this block plus one.
+    priv local: Vec<u32>,
+    priv named: u32,
+    pub count: u32,
+    pub first_ms: i64,
+}
+
+pub fn Encoder.new() -> Encoder {
+    let e = Encoder { out: std.bytes.Bytes.with_capacity(65_536), last: marrow.model.Snapshot {}, local: [], named: 0, count: 0, first_ms: 0 }
+    e.clear()
+    e
+}
+
+/// Starts the next block.
+pub fn Encoder.clear(mut e: Encoder) {
+    e.out.clear()
+    put(mut e.out, marrow.model.SYSTEM_VALUES)
+    put(mut e.out, marrow.model.ROW_VALUES)
+    e.last = marrow.model.Snapshot {}
+    e.local.clear()
+    e.named = 0
+    e.count = 0
+}
+
+/// The bytes collected so far, before compression.
+pub fn Encoder.bytes(e: Encoder) -> [u8] { e.out.view_of() }
+
+pub fn Encoder.last_ms(e: Encoder) -> i64 { e.last.wall_ms }
+
+/// Adds a snapshot whose lists are sorted by [[marrow.model.Row.order]].
+pub fn Encoder.add(mut e: Encoder, move s: marrow.model.Snapshot, names: marrow.model.Names) {
+    if e.count == 0 { e.first_ms = s.wall_ms }
+    while e.local.len() < names.list.len() { e.local.push(0) }
+    put_signed(mut e.out, s.wall_ms - e.last.wall_ms)
+    put_signed(mut e.out, s.boot_ms - e.last.boot_ms)
+    put_signed(mut e.out, s.awake_ms - e.last.awake_ms)
+    for i in 0..marrow.model.SYSTEM_VALUES { put_signed(mut e.out, s.system[i] - e.last.system[i]) }
+    let old = std.mem.replace(mut e.last, marrow.model.Snapshot {})
+    e.add_rows(old.processes, s.processes, names, true)
+    e.add_rows(old.groups, s.groups, names, false)
+    e.add_rows(old.devices, s.devices, names, false)
+    e.last = s
+    e.count += 1
+}
+
+priv fn Encoder.add_name(mut e: Encoder, id: u32, names: marrow.model.Names) {
+    let known = e.local[id.to_u64()]
+    put(mut e.out, known.to_u64())
+    if known != 0 { return }
+    e.named += 1
+    e.local[id.to_u64()] = e.named
+    let text: view str = names.list[id.to_u64()]
+    put(mut e.out, text.len())
+    e.out.push_str(text)
+}
+
+/// Writes three lists: rows that are gone, rows that changed and new rows. Only processes have
+/// an id of their own, the id of other rows follows from the name.
+priv fn Encoder.add_rows(mut e: Encoder, old: Vec<marrow.model.Row>, new: Vec<marrow.model.Row>, names: marrow.model.Names, processes: bool) {
+    let gone: Vec<u64> = []
+    let changed: Vec<(u64, u64)> = []
+    let added: Vec<u64> = []
+    let i: u64 = 0
+    let j: u64 = 0
+    while i < old.len() || j < new.len() {
+        let order: Ordering = if i >= old.len() { .Greater } else if j >= new.len() { .Less } else { old[i].order(new[j]) }
+        match order {
+            .Less => { gone.push(i); i += 1 },
+            .Greater => { added.push(j); j += 1 },
+            .Equal => {
+                if change_mask(old[i], new[j]) != 0 { changed.push((i, j)) }
+                i += 1
+                j += 1
+            },
+        }
+    }
+    put(mut e.out, gone.len())
+    let from: u64 = 0
+    for g in gone { put(mut e.out, g - from); from = g }
+    put(mut e.out, changed.len())
+    from = 0
+    for c in changed {
+        let (at, to) = c
+        put(mut e.out, at - from)
+        from = at
+        let mask = change_mask(old[at], new[to])
+        put(mut e.out, mask)
+        if mask & 1 != 0 { e.add_name(new[to].name, names) }
+        if mask & 2 != 0 { e.add_name(new[to].group, names) }
+        for k in 0..marrow.model.ROW_VALUES {
+            if mask & (4 << k) != 0 { put_signed(mut e.out, new[to].v[k] - old[at].v[k]) }
+        }
+    }
+    put(mut e.out, added.len())
+    let id: u64 = 0
+    for a in added {
+        if processes {
+            put(mut e.out, new[a].id - id)
+            id = new[a].id
+            put(mut e.out, new[a].start)
+        }
+        e.add_name(new[a].name, names)
+        if processes { e.add_name(new[a].group, names) }
+        for k in 0..marrow.model.ROW_VALUES { put_signed(mut e.out, new[a].v[k]) }
+    }
+}
+
+/// Bit 0 is the name, bit 1 the group, the rest the values.
+priv fn change_mask(a: marrow.model.Row, b: marrow.model.Row) -> u64 {
+    let mask: u64 = 0
+    if a.name != b.name { mask |= 1 }
+    if a.group != b.group { mask |= 2 }
+    for k in 0..marrow.model.ROW_VALUES { if a.v[k] != b.v[k] { mask |= 4 << k } }
+    mask
+}
+
+/// Reads the snapshots of one block in order. The bytes may come from a damaged or hostile
+/// file: every count is checked against what is left, and arithmetic wraps instead of trapping.
+pub struct Decoder {
+    priv raw: Vec<u8>,
+    priv at: u64,
+    priv system_values: u64,
+    priv row_values: u64,
+    priv local: Vec<u32>,
+    pub now: marrow.model.Snapshot,
+}
+
+/// A decoder at the end of its block.
+pub fn Decoder.empty() -> Decoder {
+    Decoder { raw: [], at: 0, system_values: 0, row_values: 0, local: [], now: marrow.model.Snapshot {} }
+}
+
+pub fn Decoder.new(move raw: Vec<u8>) -> Decoder fails { Damaged } {
+    let d = Decoder.empty()
+    d.raw = raw
+    d.system_values = d.take()?
+    d.row_values = d.take()?
+    // Older files may hold fewer values. More of them means a newer format.
+    if d.system_values > marrow.model.SYSTEM_VALUES || d.row_values > marrow.model.ROW_VALUES { fail Damaged { at: 0 } }
+    d
+}
+
+priv fn Decoder.take(mut d: Decoder) -> u64 fails { Damaged } {
+    match bind.read_uleb128(d.raw.view_of(), d.at) {
+        .Ok { value, next } => { d.at = next; value },
+        _ => fail Damaged { at: d.at },
+    }
+}
+
+/// The number of entries that follow. Each takes at least one byte.
+priv fn Decoder.take_count(mut d: Decoder) -> u64 fails { Damaged } {
+    let n = d.take()?
+    if n > d.raw.len() - d.at { fail Damaged { at: d.at } }
+    n
+}
+
+priv fn Decoder.take_signed(mut d: Decoder) -> i64 fails { Damaged } { bind.unzigzag(d.take()?) }
+
+priv fn Decoder.take_name(mut d: Decoder, mut names: marrow.model.Names) -> u32 fails { Damaged } {
+    let n = d.take()?
+    if n > d.local.len() { fail Damaged { at: d.at } }
+    if n > 0 { return d.local[n - 1] }
+    let len = d.take_count()?
+    let id = names.id(std.text.from_utf8_lossy(d.raw.view_of()[d.at..d.at + len]))
+    d.at += len
+    d.local.push(id)
+    id
+}
+
+/// Moves `now` to the next snapshot. False at the end of the block.
+pub fn Decoder.next(mut d: Decoder, mut names: marrow.model.Names) -> bool fails { Damaged } {
+    if d.at >= d.raw.len() { return false }
+    d.now.wall_ms = d.now.wall_ms.wrapping_add(d.take_signed()?)
+    d.now.boot_ms = d.now.boot_ms.wrapping_add(d.take_signed()?)
+    d.now.awake_ms = d.now.awake_ms.wrapping_add(d.take_signed()?)
+    for i in 0..d.system_values { d.now.system[i] = d.now.system[i].wrapping_add(d.take_signed()?) }
+    d.now.processes = d.take_rows(std.mem.replace(mut d.now.processes, []), mut names, true)?
+    d.now.groups = d.take_rows(std.mem.replace(mut d.now.groups, []), mut names, false)?
+    d.now.devices = d.take_rows(std.mem.replace(mut d.now.devices, []), mut names, false)?
+    true
+}
+
+priv fn Decoder.take_rows(mut d: Decoder, move old: Vec<marrow.model.Row>, mut names: marrow.model.Names, processes: bool) -> Vec<marrow.model.Row> fails { Damaged } {
+    let gone: Vec<bool> = Vec.filled(old.len(), false)
+    let at: u64 = 0
+    for _ in 0..d.take_count()? {
+        at = at.wrapping_add(d.take()?)
+        if at >= old.len() { fail Damaged { at: d.at } }
+        gone[at] = true
+    }
+    at = 0
+    for _ in 0..d.take_count()? {
+        at = at.wrapping_add(d.take()?)
+        if at >= old.len() { fail Damaged { at: d.at } }
+        let mask = d.take()?
+        if mask & 1 != 0 { old[at].name = d.take_name(mut names)? }
+        if mask & 2 != 0 { old[at].group = d.take_name(mut names)? }
+        for k in 0..d.row_values {
+            if mask & (4 << k) != 0 { old[at].v[k] = old[at].v[k].wrapping_add(d.take_signed()?) }
+        }
+    }
+    let out: Vec<marrow.model.Row> = Vec.with_capacity(old.len())
+    let next: u64 = 0
+    let id: u64 = 0
+    for _ in 0..d.take_count()? {
+        let row = marrow.model.Row { id: 0, start: 0, name: 0, group: 0, v: [marrow.model.UNKNOWN; 8] }
+        if processes {
+            id = id.wrapping_add(d.take()?)
+            row.id = id
+            row.start = d.take()?
+            row.name = d.take_name(mut names)?
+            row.group = d.take_name(mut names)?
+        } else {
+            row.name = d.take_name(mut names)?
+            row.id = marrow.model.name_id(names.list[row.name.to_u64()])
+        }
+        for k in 0..d.row_values { row.v[k] = d.take_signed()? }
+        while next < old.len() && old[next].order(row) is .Less {
+            if !gone[next] { out.push(old[next]) }
+            next += 1
+        }
+        out.push(row)
+    }
+    while next < old.len() {
+        if !gone[next] { out.push(old[next]) }
+        next += 1
+    }
+    out
+}

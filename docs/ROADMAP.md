@@ -42,12 +42,12 @@ The desktop application comes after 1.0, because Blood's window framework needs 
 
 ## First steps
 
-Each step is one reviewable change.
+Each step is one reviewable change. Steps 1 to 4 and the recorder are done.
 
 1. Project skeleton, pinned toolchain, continuous integration with tests, check and lint.
 2. `collect` for system and processes, tested with stored `/proc` files.
 3. Control groups and pressure.
-4. `store`: blocks, segments, recovery, golden files.
+4. `store`: blocks, segments, damaged files, golden files.
 5. `record` with the size limit, then the first 24-hour run.
 6. `--at` and `history`.
 7. `inspect`, `doctor` and the service file.

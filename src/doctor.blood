@@ -1,0 +1,111 @@
+/// `marrow doctor`: what is recorded, what Marrow can see on this machine and what it cannot.
+namespace marrow.doctor
+
+/// What a directory of segments holds.
+@derive(Copy)
+pub struct History {
+    pub snapshots: u64 = 0,
+    pub first_ms: i64 = 0,
+    pub last_ms: i64 = 0,
+    /// Usual time between two snapshots.
+    pub interval_ms: i64 = 0,
+    pub gaps: u64 = 0,
+    pub missing_ms: i64 = 0,
+    pub damaged: u64 = 0,
+}
+
+/// Reads every snapshot in `dir`.
+pub fn survey(dir: str) -> History needs { std.sys.Fs } fails { std.sys.IoError } {
+    let h = History {}
+    let steps: Vec<i64> = []
+    let c = marrow.store.Cursor.open(dir, 0, std.i64.MAX)?
+    while c.next() {
+        let at = c.now().wall_ms
+        if h.snapshots == 0 { h.first_ms = at } else { steps.push(at - h.last_ms) }
+        h.last_ms = at
+        h.snapshots += 1
+    }
+    h.damaged = c.damaged
+    if steps.len() == 0 { return h }
+    let sorted = steps.clone()
+    sorted.sort()
+    h.interval_ms = sorted[sorted.len() / 2]
+    for s in steps {
+        // One late snapshot is not a gap, a missing one is.
+        if s > h.interval_ms * 2 { h.gaps += 1; h.missing_ms += s - h.interval_ms }
+    }
+    h
+}
+
+priv fn date(ms: i64) -> str needs { std.sys.Clock } fails { std.sys.IoError } {
+    std.time.format_civil(std.time.local(std.time.Timestamp { ns: ms * 1_000_000 })?, "%Y-%m-%d %H:%M")
+}
+
+/// `n` thousandths with one decimal.
+priv fn one_decimal(n: u64) -> str { "${n / 1000}.${n % 1000 / 100}" }
+
+priv fn history_lines(dir: str) -> str needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    let raw = marrow.record.raw_dir(dir)
+    if !std.sys.Fs.exists(raw)? { return "History    none yet, start it with `marrow record`\n" }
+    let files = marrow.store.segments(raw)?
+    let size: u64 = 0
+    for f in files { size += f.size }
+    let h = survey(raw)?
+    let out = "History    $dir\n"
+    if h.snapshots == 0 { return "$out           empty\n" }
+    out.push("           ${date(h.first_ms)?} to ${date(h.last_ms)?}, ${h.snapshots} snapshots, one every ${one_decimal(h.interval_ms.to_u64())} s\n")
+    out.push("           ${one_decimal(size / 1000)} MB in ${files.len()} files")
+    let covered = (h.last_ms - h.first_ms - h.missing_ms).to_u64()
+    // Too short a time would only show the cost of starting.
+    if covered >= 600_000 { out.push(", ${one_decimal(size * 86_400 / covered)} MB per day") }
+    out.push("\n")
+    if h.gaps == 0 { out.push("           no gaps\n") } else { out.push("           ${h.gaps} gaps, ${(h.missing_ms + 59_999) / 60_000} minutes not recorded\n") }
+    if h.damaged > 0 { out.push("           ${h.damaged} damaged blocks were skipped\n") }
+    out
+}
+
+priv fn recorder_line(dir: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = marrow.record.raw_dir(dir)
+    if !std.sys.Fs.exists(raw)? { return "Recorder   not running\n" }
+    let lock = std.sys.Fs.try_lock_path(raw)?
+    match move lock {
+        .Some(held) => { std.sys.Fs.Lock.release(move held); "Recorder   not running\n" },
+        .None => "Recorder   running\n",
+    }
+}
+
+/// What a snapshot could and could not see.
+pub fn sight(s: marrow.model.Snapshot) -> str {
+    let all = s.processes.len()
+    let denied = s.system[marrow.model.S_IO_DENIED].to_u64()
+    let out = "Processes  $all, disk use known for ${all - std.num.min(all, denied)}\n"
+    if denied > 0 { out.push("           the kernel shows disk use only for your own processes, others are covered by their group\n") }
+    if all < 10 { out.push("           /proc seems to hide processes of other users (hidepid)\n") }
+    if s.system[marrow.model.S_DROPPED] > 0 { out.push("           ${s.system[marrow.model.S_DROPPED]} more were left out\n") }
+    let disk: u64 = 0
+    let memory: u64 = 0
+    for g in s.groups {
+        if g.v[marrow.model.READ] >= 0 { disk += 1 }
+        if g.v[marrow.model.MEMORY] >= 0 { memory += 1 }
+    }
+    if s.groups.len() == 0 {
+        out.push("Groups     none, this needs control groups version 2\n")
+    } else {
+        out.push("Groups     ${s.groups.len()}, memory known for $memory, disk use for $disk\n")
+    }
+    let known: Vec<str> = []
+    let unknown: Vec<str> = []
+    for p in [("CPU", marrow.model.S_CPU_SOME), ("memory", marrow.model.S_MEM_SOME), ("disk", marrow.model.S_IO_SOME)] {
+        let (name, at) = p
+        if s.system[at] >= 0 { known.push(name.clone()) } else { unknown.push(name.clone()) }
+    }
+    out.push("Pressure   ${if known.len() > 0 { std.text.join(known, ", ") } else { "not available, spikes are found by CPU use only" }}\n")
+    if known.len() > 0 && unknown.len() > 0 { out.push("           not available for ${std.text.join(unknown, ", ")}\n") }
+    out.push("Not seen   programs that start and end between two snapshots. Their CPU time is recorded with their parent\n")
+    out
+}
+
+pub fn report(dir: str) -> str needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    let c = marrow.collect.Collector.new()
+    "${history_lines(dir)?}${recorder_line(dir)?}${sight(c.snapshot()?)}"
+}

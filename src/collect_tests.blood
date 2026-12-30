@@ -1,0 +1,143 @@
+/// The collector against small hand-written `/proc` and `/sys` trees.
+namespace marrow.collect
+
+priv fn put(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(std.path.parent(path) ?? "/")?
+    std.sys.Fs.write(path, std.bytes.of_str(text))?
+}
+
+/// `/proc/PID/stat` with 5 s of user and 1 s of system time, 2 s from ended children, 3 threads
+/// and 100 pages.
+priv fn stat_line(id: u64, name: str, start: u64) -> str {
+    "$id ($name) S 1 $id $id 0 -1 4194560 100 200 0 0 500 100 150 50 20 0 3 0 $start 9000000 100 18446744073709551615 1 1 0\n"
+}
+
+priv fn small_machine() needs { std.sys.Fs } fails { std.sys.IoError } {
+    put("/proc/uptime", "5000.25 19000.00\n")?
+    put("/proc/stat", "cpu  10 20 30 40 50 60 70 80 5 0\ncpu0 5 10 15 20 25 30 35 40 5 0\ncpu1 5 10 15 20 25 30 35 40 0 0\nintr 1 2\nprocesses 777\n")?
+    put("/proc/meminfo", "MemTotal:       8000 kB\nMemFree:         100 kB\nMemAvailable:   3000 kB\nSwapTotal:      2000 kB\nSwapFree:       1500 kB\n")?
+    put("/proc/pressure/cpu", "some avg10=1.00 avg60=0.00 avg300=0.00 total=111\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0\n")?
+    put("/proc/pressure/memory", "some avg10=0.00 avg60=0.00 avg300=0.00 total=222\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=333\n")?
+    put("/proc/diskstats", " 259 0 nvme0n1 10 0 2000 5 20 0 4000 6 0 1230 11\n 259 1 nvme0n1p1 9 0 1900 5 19 0 3900 6 0 1200 11\n 252 0 dm-0 9 0 1900 5 19 0 3900 6 0 1200 11\n")?
+    put("/proc/net/dev", "Inter-|   Receive\n face |bytes\n    lo: 9999999 1 0 0 0 0 0 0 9999999 1 0 0 0 0 0 0\n  eth0:20480 1 0 0 0 0 0 0 10240 1 0 0 0 0 0 0\n")?
+    put("/sys/block/nvme0n1/dev", "259:0\n")?
+    put("/sys/block/dm-0/dev", "252:0\n")?
+    put("/sys/class/net/eth0/device/vendor", "0x1\n")?
+    put("/sys/class/net/lo/mtu", "65536\n")?
+    put("/proc/20/stat", stat_line(20, "db", 400))?
+    put("/proc/20/cgroup", "0::/app.slice/db.service\n")?
+    put("/proc/20/status", "Name:\tdb\nUid:\t1000\t1000\t1000\t1000\n")?
+    put("/proc/20/io", "rchar: 5\nwchar: 6\nread_bytes: 4096\nwrite_bytes: 8192\n")?
+    put("/proc/3/stat", stat_line(3, "kworker/0:1", 1))?
+    put("/proc/3/cgroup", "0::/\n")?
+    put("/proc/3/status", "Name:\tkworker\nUid:\t0\t0\t0\t0\n")?
+    put("/sys/fs/cgroup/app.slice/db.service/cpu.stat", "usage_usec 2500000\nuser_usec 1\n")?
+    put("/sys/fs/cgroup/app.slice/db.service/memory.stat", "anon 1048576\nfile 999\n")?
+    put("/sys/fs/cgroup/app.slice/db.service/io.stat", "252:0 rbytes=1024000 wbytes=2048000 rios=1 wios=1\n259:0 rbytes=1024 wbytes=2048 rios=1 wios=1 dbytes=0 dios=0\n")?
+}
+
+test "a snapshot holds the values of the files" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        small_machine()?
+        let c = Collector.new()
+        let s = c.snapshot()?
+        assert s.boot_ms == 5_000_250
+        assert s.system[marrow.model.S_USER] == 10
+        assert s.system[marrow.model.S_STEAL] == 80
+        assert s.system[marrow.model.S_CORES] == 2
+        assert s.system[marrow.model.S_FORKS] == 777
+        assert s.system[marrow.model.S_MEM_AVAILABLE] == 3000
+        assert s.system[marrow.model.S_SWAP_FREE] == 1500
+        assert s.system[marrow.model.S_CPU_SOME] == 111
+        assert s.system[marrow.model.S_MEM_FULL] == 333
+        // There is no /proc/pressure/io, so its values are unknown and not zero.
+        assert s.system[marrow.model.S_IO_SOME] == marrow.model.UNKNOWN
+        assert s.system[marrow.model.S_IO_DENIED] == 1
+
+        assert s.processes.len() == 2
+        assert s.processes[0].id == 3
+        assert s.processes[0].v[marrow.model.READ] == marrow.model.UNKNOWN
+        let db = s.processes[1]
+        assert db.id == 20
+        assert db.start == 400
+        assert c.names.list[db.name.to_u64()] == "db"
+        assert c.names.list[db.group.to_u64()] == "/app.slice/db.service"
+        assert db.v[marrow.model.CPU] == 600
+        assert db.v[marrow.model.CHILD_CPU] == 200
+        assert db.v[marrow.model.MEMORY] == 400
+        assert db.v[marrow.model.THREADS] == 3
+        assert db.v[marrow.model.PARENT] == 1
+        assert db.v[marrow.model.UID] == 1000
+        assert db.v[marrow.model.READ] == 4
+        assert db.v[marrow.model.WRITE] == 8
+    }
+}
+
+test "groups skip the root and mapped disks" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        small_machine()?
+        let c = Collector.new()
+        let s = c.snapshot()?
+        assert s.groups.len() == 1
+        assert s.groups[0].v[marrow.model.CPU] == 250
+        assert s.groups[0].v[marrow.model.MEMORY] == 1024
+        assert s.groups[0].v[marrow.model.READ] == 1
+        assert s.groups[0].v[marrow.model.WRITE] == 2
+    }
+}
+
+test "devices are whole disks and real network cards" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        small_machine()?
+        let c = Collector.new()
+        let s = c.snapshot()?
+        assert s.devices.len() == 2
+        for d in s.devices {
+            if c.names.list[d.name.to_u64()] == "disk:nvme0n1" {
+                assert d.v[marrow.model.READ] == 1000
+                assert d.v[marrow.model.WRITE] == 2000
+                assert d.v[marrow.model.CPU] == 123
+            } else {
+                assert c.names.list[d.name.to_u64()] == "net:eth0"
+                assert d.v[marrow.model.READ] == 20
+                assert d.v[marrow.model.WRITE] == 10
+            }
+        }
+    }
+}
+
+test "a reused process number is a new process" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        small_machine()?
+        let c = Collector.new()
+        let _ = c.snapshot()?
+        put("/proc/20/stat", stat_line(20, "other", 900))?
+        put("/proc/20/status", "Uid:\t0\t0\t0\t0\n")?
+        let s = c.snapshot()?
+        assert s.processes[1].start == 900
+        assert s.processes[1].v[marrow.model.UID] == 0
+    }
+}
+
+test "a process name cannot forge fields" {
+    let p = parse_process(stat_line(7, "a) R 1 (b", 42)).get()?
+    assert p.start == 42
+    assert p.v[marrow.model.CPU] == 600
+    let line = stat_line(7, "a) R 1 (b", 42)
+    assert line[p.name_from..p.name_to] == "a) R 1 (b"
+}
+
+test "broken files give nothing instead of a trap" {
+    for b in ["", "1", "1 (", "1 ()", "1 (a", ")(", "1 (a) S 1 2", "1 (a) S x x x x x x x x x x x x x x x x x x x x x x x"] {
+        assert parse_process(b) is .None
+    }
+    assert keyed("Key", "Key:") == marrow.model.UNKNOWN
+    assert keyed("Key:", "Key:") == marrow.model.UNKNOWN
+    assert keyed("Key: 99999999999999999999999", "Key:") == marrow.model.UNKNOWN
+    assert pressure_total("some avg10=0", "some") == marrow.model.UNKNOWN
+    assert parse_uptime("") == 0
+    assert parse_group("1:name=systemd:/x\n") == ""
+    let none: Vec<Disk> = [Disk { name: "sda", number: "8:0" }]
+    assert parse_group_io("8:0", none) == (0, 0)
+    assert parse_group_io("8:0 rbytes=\n8:0", none) == (0, 0)
+}

@@ -24,6 +24,14 @@ Newest last. A decision can be changed by a new entry that says why.
 
 **D10. Coarse data is written while recording.** (2026-12-30) The first draft compacted fine data later. That cannot keep the true top programs, and needs temporary files and careful replacement. Separate append-only series avoid both. [STORAGE.md](STORAGE.md#keeping-the-culprit)
 
+**D11. Apache-2.0.** (2026-12-30) Permissive, with a patent clause, and compatible with code from Blood (MIT) and below.
+
+**D12. Visual direction A, "Core", with the wide overview from C, "Strata".** (2026-12-30) Needed from 0.2 on. [DESIGN.md](DESIGN.md)
+
+**D13. A recorder never appends to a file it did not start.** (2026-12-30) The plan was to cut a damaged tail and continue the file. Starting a new file leaves nothing to repair, and every file belongs to one boot.
+
+**D14. CPU time of finished children is recorded.** (2026-12-30) The kernel adds it to the parent, also for programs too short-lived for any sample, and it can be read without root. It will be shown as "children of", next to the unexplained load. A parent that never waits for its children does not get it.
+
 ## Provisional
 
 **P1. Plain segment files instead of SQLite.** Measured advantage in memory, binary size and build time. CPU and writes would be acceptable with either. Final after 24 hours of real recording. The fallback is SQLite with the same compressed blocks. [STORAGE.md](STORAGE.md)
@@ -41,13 +49,10 @@ Newest last. A decision can be changed by a new entry that says why.
 | `gui` | separate `marrow-desktop` | graphics libraries stay out |
 | `version` | `--version` | convention |
 
-**P4. Visual direction A, "Core".** [DESIGN.md](DESIGN.md)
-
 ## Open
 
 | | Question | Suggestion | Needed by |
 |---|---|---|---|
-| O1 | **License** | Apache-2.0: permissive, with a patent clause, compatible with code from Blood (MIT) and below | before the first code |
 | O2 | Privileged helper: process accounting, kernel process events or eBPF | decide after measuring how much load stays unexplained | 0.6, earlier if the MVP test fails |
 | O3 | Recorder on by default after installation | no, one clear command to turn it on | 0.1 |
 | O4 | Follow a program across restarts by name, by group or both | both, name first | 0.1 |

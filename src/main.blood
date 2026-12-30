@@ -1,0 +1,78 @@
+/// The command line.
+namespace marrow
+
+const VERSION: str = "marrow 0.1.0-dev"
+
+/// A system monitor with memory.
+@derive(cli.Command)
+priv enum Cli {
+    /// Record this machine until stopped.
+    Record {
+        @cli.Command(default: "10", value_name: "SECONDS", help: "time between two snapshots") interval: u64,
+        @cli.Command(default: "256MB", value_name: "SIZE", help: "delete the oldest data above this size") limit: str,
+        @cli.Command(value_name: "DIR", help: "where to keep the history [default: ~/.local/state/marrow]") dir: Option<str>,
+    },
+    /// Show what is recorded, what Marrow can see here and what it cannot.
+    Doctor {
+        @cli.Command(value_name: "DIR", help: "where the history is [default: ~/.local/state/marrow]") dir: Option<str>,
+    },
+}
+
+/// `256MB`, `1GB` or a plain number of bytes. One MB is a million bytes.
+priv fn parse_size(s: str) -> Option<u64> {
+    let digits: u64 = 0
+    while digits < s.len() && s.byte(digits) >= '0' && s.byte(digits) <= '9' { digits += 1 }
+    let n = std.num.parse_u64(s[0..digits]) ?? return .None
+    let unit: u64 = match s[digits..s.len()].trim().lower() {
+        "" | "b" => 1,
+        "k" | "kb" => 1_000,
+        "m" | "mb" => 1_000_000,
+        "g" | "gb" => 1_000_000_000,
+        _ => return .None,
+    }
+    .Some(std.u64.checked_mul(n, unit) ?? return .None)
+}
+
+/// Smaller limits hold too little to be useful.
+const LIMIT_MIN: u64 = 10_000_000
+
+priv fn home_dir(given: Option<str>) -> Option<str> needs { std.sys.Env } {
+    if given is .Some(d) { return .Some(d.clone()) }
+    let state = std.sys.state_dir() ?? return .None
+    .Some("$state/marrow")
+}
+
+priv fn refuse(why: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("marrow: $why")
+    2
+}
+
+priv fn record(interval: u64, limit: str, dir: Option<str>) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Signals, std.sys.Stdio } {
+    if interval < 1 || interval > 60 { return refuse("--interval takes 1 to 60 seconds") }
+    let bytes = parse_size(limit) ?? return refuse("--limit takes a size such as 256MB")
+    if bytes < LIMIT_MIN { return refuse("--limit must be at least ${LIMIT_MIN / 1_000_000}MB") }
+    let to = home_dir(dir) ?? return refuse("neither XDG_STATE_HOME nor HOME is set, use --dir")
+    try { marrow.record.run(marrow.record.Options { dir: to, interval_s: interval, limit: bytes })? } catch {
+        std.sys.IoError { kind, path } => { std.sys.Stdio.eprintln("marrow: $path: $kind"); 1 },
+    }
+}
+
+priv fn doctor(dir: Option<str>) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdio } {
+    let at = home_dir(dir) ?? return refuse("neither XDG_STATE_HOME nor HOME is set, use --dir")
+    try { std.sys.Stdio.write_out(marrow.doctor.report(at)?)?; 0 } catch {
+        std.sys.IoError { kind, path } => { std.sys.Stdio.eprintln("marrow: $path: $kind"); 1 },
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Signals, std.sys.Stdio } {
+    let c: Cli = try { cli.parse_versioned<Cli>("marrow", VERSION, std.os.args())? } catch {
+        u => return match u.kind {
+            .Error { .. } => { let code = u.code; std.sys.Stdio.eprintln(cli.show(move u)); code },
+            _ => { std.sys.Stdio.write_out(u.message) catch { std.sys.IoError { .. } => return 1 }; 0 },
+        },
+    }
+    match c {
+        .Record { interval, limit, dir } => record(interval, limit, dir),
+        .Doctor { dir } => doctor(dir),
+    }
+}

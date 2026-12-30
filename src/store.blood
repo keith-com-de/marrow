@@ -1,0 +1,225 @@
+/// Segment files: a list of blocks that only grows, and is deleted as a whole.
+///
+/// ```text
+/// segment   8 bytes magic, 36 bytes boot id
+/// block     u32 length of the compressed bytes
+///           u32 CRC-32C of everything after this field and of the length
+///           u32 number of snapshots, u32 length before compression
+///           i64 first and i64 last wall time in milliseconds
+///           compressed bytes
+/// ```
+///
+/// Integers are little-endian. File names are `NUMBER-TIME.seg`: a counter for the order and the
+/// wall time of the first snapshot, so that a reader can skip files without opening them.
+namespace marrow.store
+
+const MAGIC: str = "MARROW1\n"
+const SEGMENT_HEADER: u64 = 44
+const BLOCK_HEADER: u64 = 32
+pub const SEGMENT_MAX: u64 = 4 * 1024 * 1024
+/// No block may claim to be larger than this before compression.
+const RAW_MAX: u64 = 64 * 1024 * 1024
+
+/// One segment file.
+pub struct Segment { pub name: str, pub number: u64, pub start_ms: i64, pub size: u64 }
+
+/// All segments in `dir`, oldest first. Other files are ignored.
+pub fn segments(dir: str) -> Vec<Segment> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out: Vec<Segment> = []
+    for e in std.sys.Fs.list(dir)? {
+        if !(e.kind is .File) || !e.name.ends_with(".seg") { continue }
+        let parts = std.text.split_once(e.name[0..e.name.len() - 4], "-") ?? continue
+        let number = std.num.parse_u64(parts.before) ?? continue
+        let start_ms = std.num.parse_i64(parts.after) ?? continue
+        // A file that disappears between listing and looking has expired.
+        let size = (std.sys.Fs.stat("$dir/${e.name}") ?? continue).len
+        out.push(Segment { name: e.name.clone(), number, start_ms, size })
+    }
+    out.sort_by { a, b => a.number.cmp(b.number) }
+    out
+}
+
+/// Turns the snapshots in `e` into the bytes of a block.
+pub fn seal(e: Encoder) -> Vec<u8> {
+    let packed: Vec<u8> = []
+    let _ = std.compress.deflate.deflate_level_into(e.bytes(), 6, mut packed)
+    let out = std.bytes.Bytes.with_capacity(BLOCK_HEADER + packed.len())
+    out.push_u32_le(packed.len().to_u32())
+    out.push_u32_le(0)
+    out.push_u32_le(e.count)
+    out.push_u32_le(e.bytes().len.to_u32())
+    out.push_u64_le(e.first_ms.to_u64())
+    out.push_u64_le(e.last_ms().to_u64())
+    out.push_bytes(packed)
+    let sum = checksum(out.view_of())
+    out.put_u32_le(4, sum)
+    out.into_vec()
+}
+
+priv fn checksum(block: [u8]) -> u32 {
+    std.hash.crc32c_from(std.hash.crc32c(block[0..4]), block[8..block.len])
+}
+
+/// Appends blocks and keeps the directory within its limit. There must be only one per directory.
+pub struct Writer {
+    priv dir: str,
+    priv boot: str,
+    priv limit: u64,
+    priv segment_max: u64,
+    priv files: Vec<Segment>,
+    /// Whether the newest file was started by this writer and is still good to append to.
+    priv open: bool,
+}
+
+/// Opens an existing directory. `boot` is the 36 characters of the kernel's boot id.
+pub fn Writer.open(dir: str, boot: str, limit: u64) -> Writer needs { std.sys.Fs } fails { std.sys.IoError } {
+    Writer { dir: dir.clone(), boot: boot.clone(), limit, segment_max: std.num.min(SEGMENT_MAX, limit / 8), files: segments(dir)?, open: false }
+}
+
+/// Bytes in all segments.
+pub fn Writer.used(w: Writer) -> u64 {
+    let sum: u64 = 0
+    for f in w.files { sum += f.size }
+    sum
+}
+
+/// Writes one block and waits until it is on the disk. Deletes the oldest segments first until
+/// the block fits. After a failure the damaged file is left alone and the next block starts a
+/// new one.
+pub fn Writer.append(mut w: Writer, block: [u8], start_ms: i64) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let last = w.files.len()
+    if w.open && (w.files[last - 1].size + block.len > w.segment_max || start_ms < w.files[last - 1].start_ms) { w.open = false }
+    let extra = if w.open { block.len } else { SEGMENT_HEADER + block.len }
+    while w.files.len() > 0 && w.used() + extra > w.limit {
+        // The file being written is the last one to go.
+        if w.files.len() == 1 && w.open { w.open = false; extra = SEGMENT_HEADER + block.len }
+        w.remove_oldest()?
+    }
+    if extra > w.limit { fail std.sys.io_of(std.os.EFBIG, w.dir) }
+    let fresh = !w.open
+    if fresh {
+        let number: u64 = if w.files.len() > 0 { w.files[w.files.len() - 1].number + 1 } else { 1 }
+        w.files.push(Segment { name: segment_name(number, start_ms), number, start_ms, size: 0 })
+    }
+    w.open = false
+    let i = w.files.len() - 1
+    let path = "${w.dir}/${w.files[i].name}"
+    let bytes = std.bytes.Bytes.with_capacity(extra)
+    if fresh { bytes.push_str(MAGIC); bytes.push_str(w.boot) }
+    bytes.push_bytes(block)
+    try { write_out(path, bytes.view_of(), fresh)? } catch {
+        e => {
+            // Whatever part of it arrived still takes up space.
+            w.files[i].size = (std.sys.Fs.stat(path) catch { _ => fail e }).len
+            fail e
+        },
+    }
+    w.files[i].size += extra
+    if fresh { std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(w.dir))? }
+    w.open = true
+}
+
+priv fn segment_name(number: u64, start_ms: i64) -> str {
+    let digits = "$number"
+    let zeros: view str = "0000000000"
+    let fill = 10 - std.num.min(10, digits.len())
+    "${zeros[0..fill]}$digits-${std.num.max(start_ms, 0)}.seg"
+}
+
+priv fn write_out(path: str, bytes: [u8], fresh: bool) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let how: std.sys.OpenHow = if fresh { .CreateNew } else { .Append }
+    let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(path), how, 0o600)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.write_all(fd, bytes)?
+    std.sys.Fs.sync(fd, .Ordered)?
+}
+
+priv fn Writer.remove_oldest(mut w: Writer) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let path = "${w.dir}/${w.files[0].name}"
+    // Someone else may have deleted it already.
+    if std.sys.Fs.exists(path)? { std.sys.Fs.remove(path)? }
+    w.files.drop_front(1)
+}
+
+/// Walks through the recorded snapshots between two wall times.
+pub struct Cursor {
+    pub names: marrow.model.Names,
+    /// Boot id of the current snapshot.
+    pub boot: str,
+    /// Blocks and files that could not be read. A block still being written counts as one.
+    pub damaged: u64,
+    priv dir: str,
+    priv files: Vec<Segment>,
+    priv file: u64,
+    priv data: Vec<u8>,
+    priv at: u64,
+    priv block: Decoder,
+    priv from_ms: i64,
+    priv to_ms: i64,
+}
+
+/// Starts before the first snapshot at or after `from_ms`. Whole blocks are read, so the first
+/// snapshots may be slightly older.
+pub fn Cursor.open(dir: str, from_ms: i64, to_ms: i64) -> Cursor needs { std.sys.Fs } fails { std.sys.IoError } {
+    let all = segments(dir)?
+    let files: Vec<Segment> = []
+    for i in 0..all.len() {
+        // The clock never runs backwards inside a file, but it may between two.
+        let ended = i + 1 < all.len() && all[i + 1].start_ms < from_ms && all[i].start_ms <= all[i + 1].start_ms
+        if !ended && all[i].start_ms <= to_ms { files.push(all[i].clone()) }
+    }
+    Cursor { names: marrow.model.Names.new(), boot: "", damaged: 0, dir: dir.clone(), files, file: 0, data: [], at: 0, block: Decoder.empty(), from_ms, to_ms }
+}
+
+/// The snapshot the cursor is at.
+pub fn Cursor.now(c: Cursor) -> view marrow.model.Snapshot { c.block.now }
+
+/// Moves to the next snapshot. False at the end.
+pub fn Cursor.next(mut c: Cursor) -> bool needs { std.sys.Fs } {
+    loop {
+        let more = try { c.block.next(mut c.names)? } catch { Damaged { .. } => { c.damaged += 1; c.block = Decoder.empty(); false } }
+        if more && c.block.now.wall_ms <= c.to_ms { return true }
+        if more { continue }
+        if !c.next_block() { return false }
+    }
+}
+
+/// Finds the next block that overlaps the range.
+priv fn Cursor.next_block(mut c: Cursor) -> bool needs { std.sys.Fs } {
+    loop {
+        if c.at >= c.data.len() {
+            if c.file >= c.files.len() { return false }
+            c.data = std.sys.Fs.read("${c.dir}/${c.files[c.file].name}") catch { std.sys.IoError { .. } => [] }
+            c.file += 1
+            if c.data.len() < SEGMENT_HEADER || !c.data.view_of()[0..8].eq(MAGIC) {
+                if c.data.len() > 0 { c.damaged += 1 }
+                c.data = []
+                continue
+            }
+            c.boot = std.text.from_utf8_lossy(c.data.view_of()[8..SEGMENT_HEADER])
+            c.at = SEGMENT_HEADER
+            continue
+        }
+        let b = c.data.view_of()[c.at..c.data.len()]
+        let len: u64 = if b.len < BLOCK_HEADER { b.len + 1 } else { BLOCK_HEADER + std.bytes.load_u32_le(b, 0).to_u64() }
+        if len > b.len || std.bytes.load_u32_le(b, 4) != checksum(b[0..len]) {
+            // Nothing after a bad block can be trusted, because its length may be wrong.
+            c.damaged += 1
+            c.at = c.data.len()
+            continue
+        }
+        c.at += len
+        let first = std.bytes.load_u64_le(b, 16).to_i64()
+        let last = std.bytes.load_u64_le(b, 24).to_i64()
+        if last < c.from_ms || first > c.to_ms { continue }
+        let raw_len = std.num.min(std.bytes.load_u32_le(b, 12).to_u64(), RAW_MAX)
+        let good = try {
+            let raw = std.compress.deflate.inflate_raw(b[BLOCK_HEADER..len], raw_len) ?? []
+            if raw.len() != raw_len { fail Damaged { at: 0 } }
+            c.block = Decoder.new(raw)?
+            true
+        } catch { Damaged { .. } => false }
+        if good { return true }
+        c.damaged += 1
+    }
+}

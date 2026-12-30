@@ -9,7 +9,21 @@
   Written in Blood.
 </p>
 
-> **Status: planning.** There is no code to install yet. Everything below describes what is planned, unless it says otherwise.
+> **Status: early.** Two commands work today: `marrow record` and `marrow doctor`. Everything else below is planned. There is no release yet, and recordings made now may become unreadable.
+
+## Try it
+
+You need Linux on x86-64, [Blood 0.0.27](https://github.com/anomalyco/blood/releases/tag/v0.0.27) and `clang`.
+
+```sh
+blood build
+./marrow record     # stop with Ctrl-C
+./marrow doctor     # what was recorded, and what Marrow cannot see here
+```
+
+The history is in `~/.local/state/marrow`. Delete that directory to remove it.
+
+## The idea
 
 Your computer was slow three hours ago. Every system monitor can tell you what it is doing now. Marrow is meant to tell you what it was doing then, and which program was responsible.
 
@@ -57,4 +71,4 @@ The commands are a proposal and may change before the first release.
 
 ## License
 
-Not chosen yet, see [open decisions](docs/DECISIONS.md#open). Until a license is added, normal copyright applies.
+[Apache-2.0](LICENSE)

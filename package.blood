@@ -1,0 +1,9 @@
+/// Marrow: a system monitor with memory. See README.md.
+Package {
+    name: "marrow"
+    version: "0.1.0"
+    toolchain: "0.0.27"
+    src: "src"
+    entry: "marrow.main"
+    caps: [.Clock, .Env, .Fs, .Process, .Stdio]
+}

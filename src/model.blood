@@ -1,0 +1,111 @@
+/// What Marrow knows about a machine at one moment, and what changed between two moments.
+/// Nothing here reads files or clocks.
+namespace marrow.model
+
+/// A value that could not be read. Never treated as zero.
+pub const UNKNOWN: i64 = -1
+
+// System values. CPU times are hundredths of a second summed over all cores, sizes are KiB and
+// pressure totals are microseconds. The order is part of the file format: append only.
+pub const S_USER: u64 = 0
+pub const S_NICE: u64 = 1
+pub const S_SYSTEM: u64 = 2
+pub const S_IDLE: u64 = 3
+pub const S_IOWAIT: u64 = 4
+pub const S_IRQ: u64 = 5
+pub const S_SOFTIRQ: u64 = 6
+pub const S_STEAL: u64 = 7
+pub const S_CORES: u64 = 8
+pub const S_FORKS: u64 = 9
+pub const S_MEM_TOTAL: u64 = 10
+pub const S_MEM_AVAILABLE: u64 = 11
+pub const S_SWAP_TOTAL: u64 = 12
+pub const S_SWAP_FREE: u64 = 13
+pub const S_CPU_SOME: u64 = 14
+pub const S_MEM_SOME: u64 = 15
+pub const S_MEM_FULL: u64 = 16
+pub const S_IO_SOME: u64 = 17
+pub const S_IO_FULL: u64 = 18
+/// Processes whose disk use the kernel would not show us.
+pub const S_IO_DENIED: u64 = 19
+/// Processes left out because there were more than the collector accepts.
+pub const S_DROPPED: u64 = 20
+pub const SYSTEM_VALUES: u64 = 21
+
+// Row values, shared by processes, control groups, disks and network interfaces.
+// Append only, like the system values.
+/// CPU time in hundredths of a second. For a disk: the time it was busy.
+pub const CPU: u64 = 0
+/// KiB held in memory: resident for a process, anonymous for a control group.
+pub const MEMORY: u64 = 1
+/// KiB read from disk, or received by a network interface.
+pub const READ: u64 = 2
+/// KiB written to disk, or sent by a network interface.
+pub const WRITE: u64 = 3
+pub const THREADS: u64 = 4
+pub const PARENT: u64 = 5
+pub const UID: u64 = 6
+/// CPU time of children that ended and were waited for. This is how work done by programs too
+/// short-lived for any sample still shows up.
+pub const CHILD_CPU: u64 = 7
+pub const ROW_VALUES: u64 = 8
+
+/// One process, control group, disk or interface. Processes are identified by `id` (the process
+/// number) and `start`, everything else by `id` alone, which is a hash of the name.
+@derive(Copy)
+pub struct Row {
+    pub id: u64,
+    /// Start time in hundredths of a second after boot, 0 if this is not a process.
+    pub start: u64,
+    /// Index into [[Names]].
+    pub name: u32,
+    /// The control group of a process, index into [[Names]]. 0 if unknown.
+    pub group: u32,
+    pub v: [i64; 8],
+}
+
+/// The id of a row that is not a process. Being a hash of the name, it is the same in every
+/// recording. Part of the file format, because rows are stored in the order of their ids.
+pub fn name_id(name: str) -> u64 { std.hash.xxh64(name, 0) }
+
+/// Orders rows inside a snapshot.
+pub fn Row.order(a: Row, b: Row) -> Ordering {
+    if a.id != b.id { a.id.cmp(b.id) } else { a.start.cmp(b.start) }
+}
+
+/// Every text a snapshot refers to. Index 0 is the empty name.
+pub struct Names {
+    pub list: Vec<str>,
+    priv index: Map<str, u32>,
+}
+
+pub fn Names.new() -> Names {
+    let n = Names { list: [], index: Map.new() }
+    let _ = n.id("")
+    n
+}
+
+/// The index of `s`, adding it if it is new.
+pub fn Names.id(mut n: Names, s: str) -> u32 {
+    if n.index.get_view_str(s) is .Some(i) { return i }
+    let i: u32 = n.list.len().to_u32()
+    n.list.push(s.clone())
+    n.index.insert(s.clone(), i)
+    i
+}
+
+/// The machine at one moment. Counters are raw, as the kernel reports them.
+pub struct Snapshot {
+    /// Milliseconds since 1970.
+    pub wall_ms: i64 = 0,
+    /// Milliseconds since boot, including sleep.
+    pub boot_ms: i64 = 0,
+    /// Milliseconds since boot, without sleep.
+    pub awake_ms: i64 = 0,
+    pub system: [i64; 21] = [-1; 21],
+    /// Each list is sorted by [[Row.order]].
+    pub processes: Vec<Row> = [],
+    pub groups: Vec<Row> = [],
+    /// Names start with `disk:` or `net:`.
+    pub devices: Vec<Row> = [],
+}

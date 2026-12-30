@@ -1,0 +1,8 @@
+namespace marrow
+
+test "sizes" {
+    assert (parse_size("256MB") ?? 0) == 256_000_000
+    assert (parse_size("1 gb") ?? 0) == 1_000_000_000
+    assert (parse_size("12345") ?? 0) == 12_345
+    for bad in ["", "MB", "-1", "1TB", "1.5GB", "99999999999999999999", "99999999999999999GB"] { assert parse_size(bad) is .None }
+}

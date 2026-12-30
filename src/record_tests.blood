@@ -1,0 +1,73 @@
+/// The recorder without its loop.
+namespace marrow.record
+
+const SECRET: str = "hunter2zebra"
+
+priv fn put(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(std.path.parent(path) ?? "/")?
+    std.sys.Fs.write(path, std.bytes.of_str(text))?
+}
+
+priv fn one_process() needs { std.sys.Fs } fails { std.sys.IoError } {
+    put("/proc/sys/kernel/random/boot_id", "01234567-89ab-cdef-0123-456789abcdef\n")?
+    put("/proc/9/stat", "9 (db) S 1 9 9 0 -1 0 0 0 0 0 5 1 0 0 20 0 3 0 400 9000000 100 0\n")?
+    put("/proc/9/cgroup", "0::/db.service\n")?
+    put("/proc/9/cmdline", "db\0--password=$SECRET\0")?
+    put("/proc/9/environ", "TOKEN=$SECRET\0")?
+}
+
+/// Refuses to hand out the two files that may hold secrets.
+layer std.sys.Fs.Guard: std.sys.Fs needs { std.sys.Fs } {
+    fn read_into(path: str, mut into: std.bytes.Bytes) fails { std.sys.IoError } {
+        assert !path.ends_with("/cmdline") && !path.ends_with("/environ")
+        std.sys.Fs.read_into(path, mut into)?
+    }
+    ..
+}
+
+test "a block is one minute and secrets stay out of it" {
+    provide { std.sys.MemFs, std.sys.Fs.Guard, std.sys.Clock.Test } {
+        one_process()?
+        prepare("/state/marrow")?
+        let r = Recorder.open(Options { dir: "/state/marrow", interval_s: 10, limit: 1_000_000 })?
+        for i in 1..=5u64 {
+            assert !r.sample()?
+            std.sys.Clock.Test.advance(std.time.seconds(10))
+        }
+        assert r.sample()?
+        assert std.bytes.find(r.block.bytes(), 0, r.block.bytes().len, SECRET) == r.block.bytes().len
+        r.flush()?
+        let c = marrow.store.Cursor.open(raw_dir("/state/marrow"), 0, std.i64.MAX)?
+        let n: u64 = 0
+        while c.next() {
+            n += 1
+            assert c.now().processes.len() == 1
+            assert c.boot == "01234567-89ab-cdef-0123-456789abcdef"
+        }
+        assert n == 6
+        for name in c.names.list { assert !name.contains(SECRET) }
+        // Nothing was collected since, so there is nothing to write.
+        r.flush()?
+        assert marrow.store.segments(raw_dir("/state/marrow"))?[0].size == r.to.used()
+    }
+}
+
+test "many names start a new list without mixing them up" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        one_process()?
+        prepare("/m")?
+        let r = Recorder.open(Options { dir: "/m", interval_s: 10, limit: 1_000_000 })?
+        for i in 0..NAMES_MAX + 10 { let _ = r.from.names.id("extra-$i") }
+        let _ = r.sample()?
+        r.flush()?
+        assert r.from.names.list.len() < 10
+        std.sys.Clock.Test.advance(std.time.seconds(10))
+        let _ = r.sample()?
+        r.flush()?
+        let c = marrow.store.Cursor.open(raw_dir("/m"), 0, std.i64.MAX)?
+        for _ in 0..2u64 {
+            assert c.next()
+            assert c.names.list[c.now().processes[0].name.to_u64()] == "db"
+        }
+    }
+}
