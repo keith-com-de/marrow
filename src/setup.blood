@@ -43,7 +43,12 @@ pub fn size(bytes: u64) -> str {
     "$bytes"
 }
 
-pub fn full_path(p: str) -> bool { std.path.is_abs_in(std.path.host_flavor(), p) }
+/// Whether `p` means the same place for every program and survives the settings file. `\history` on
+/// Windows is on the drive a program happens to be on.
+pub fn full_path(p: str) -> bool {
+    for i in 0..p.len() { if p.byte(i) < ' ' { return false } }
+    p == p.trim() && if std.os.target() is .Windows { std.path.is_fully_qualified_win(p) } else { p.starts_with("/") }
+}
 
 pub fn good_interval(s: u64) -> bool { s >= 1 && s <= 60 }
 
@@ -120,6 +125,9 @@ pub struct Found {
     pub unit: str,
     /// Whether somebody records into the wanted directory.
     pub busy: bool,
+    /// What that recorder says about itself, and what one started now would say.
+    pub says: str,
+    pub fresh: str,
 }
 
 @derive(Copy, std.Eq)
@@ -127,8 +135,9 @@ pub enum Change { Save, Start, Restart, Stop }
 
 pub struct Plan {
     pub want: Settings,
-    /// Where the recorder writes until now.
+    /// Where the job records until now, empty if it does not.
     pub was: str,
+    pub fresh: str,
     pub mode: Mode,
     pub changes: Vec<Change>,
     /// What a person should know before saying yes.
@@ -140,7 +149,8 @@ pub struct Plan {
 pub fn plan(f: Found, move want: Settings, mode: Mode, move unit: str) -> Plan fails { Refused } {
     let changes: Vec<Change> = []
     let notes: Vec<str> = []
-    let ours = f.service is .On { running: r } && r
+    let ours = f.service is .On { running: r, .. } && r
+    let starts = f.service is .On { starts: s, .. } && s
     let moved = want.dir != f.now.dir
     if f.busy && (!ours || moved) && mode == .Login {
         fail Refused { why: "another recorder is writing to ${want.dir}. Stop it first", code: 4 }
@@ -148,17 +158,20 @@ pub fn plan(f: Found, move want: Settings, mode: Mode, move unit: str) -> Plan f
     if f.service is .Foreign {
         fail Refused { why: "there is a job for Marrow that `marrow setup` did not write. To replace it, run\n  ${marrow.service.make_room(std.os.target())}", code: 4 }
     }
+    if f.service is .Unreachable {
+        fail Refused { why: "Marrow starts by itself here, but the service manager does not answer, so nothing was changed. Run this again where you are logged in at the screen", code: 3 }
+    }
     if mode == .Login && f.service is .Unavailable { fail Refused { why: "there is no way to start by itself here. Use --mode manual", code: 3 } }
     let save = f.file != text(want)
     if save { changes.push(.Save) }
     match mode {
         .Manual => if f.service is .On { .. } { changes.push(.Stop) },
-        .Login => if f.service is .Off { changes.push(.Start) } else if save || !ours || f.unit != unit { changes.push(.Restart) },
+        .Login => if f.service is .Off { changes.push(.Start) } else if save || !ours || !starts || f.unit != unit || f.says != f.fresh { changes.push(.Restart) },
     }
     if moved { notes.push("What is in ${f.now.dir} stays there.") }
     if want.limit < f.now.limit && !moved { notes.push("If the history is larger than ${size(want.limit)}, the oldest part is deleted.") }
     if mode == .Manual && f.busy && !ours && save { notes.push("The recorder that runs now keeps its old settings until it is started again.") }
-    Plan { want, was: f.now.dir.clone(), mode, changes, notes, unit }
+    Plan { want, was: if ours { f.now.dir.clone() } else { "" }, fresh: f.fresh.clone(), mode, changes, notes, unit }
 }
 
 pub fn Change.words(c: Change) -> str {
@@ -190,13 +203,15 @@ pub fn review(p: Plan, by_itself: Background) -> str {
 }
 
 /// Everything about this machine that a [[Plan]] depends on.
-pub fn find(want: Settings) -> Found needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Refused } {
+pub fn find(want: Settings) -> Found needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Refused, std.sys.IoError } {
     Found {
         service: marrow.service.look(),
         file: read_text(settings_path() ?? ""),
         now: settings(.None, .None, .None)?,
         unit: read_text(marrow.service.unit_path() ?? ""),
         busy: marrow.record.is_recording(marrow.record.raw_dir(want.dir)),
+        says: read_text(marrow.record.note_path(want.dir)),
+        fresh: marrow.record.note(marrow.record.Options { dir: want.dir.clone(), interval_s: want.interval_s, limit: want.limit })?,
     }
 }
 
@@ -229,7 +244,7 @@ pub fn apply(p: Plan) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.
                 std.sys.Fs.write(path, std.bytes.of_str(text(p.want)))?
             },
             .Start | .Restart => {
-                if !marrow.service.install(p.unit, p.was)? || !recording_soon(p.want.dir) {
+                if !marrow.service.install(p.unit, p.was)? || !recording_soon(p) {
                     fail Refused { why: "the recorder did not start. ${marrow.service.hint(std.os.target())}", code: 1 }
                 }
             },
@@ -238,10 +253,11 @@ pub fn apply(p: Plan) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.
     }
 }
 
-/// Gives the recorder ten seconds to take the lock.
-priv fn recording_soon(dir: str) -> bool needs { std.sys.Fs, std.sys.Clock } {
+/// Gives the job ten seconds to take its first snapshot with the new settings.
+priv fn recording_soon(p: Plan) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } {
     for _ in 0..100u64 {
-        if marrow.record.is_recording(marrow.record.raw_dir(dir)) { return true }
+        // It may also be a recorder somebody started by hand in the meantime, so ask for the job too.
+        if marrow.record.is_recording(marrow.record.raw_dir(p.want.dir)) && read_text(marrow.record.note_path(p.want.dir)) == p.fresh && marrow.service.look() is .On { running: r, .. } && r { return true }
         std.sys.Clock.sleep(std.time.millis(100))
     }
     false

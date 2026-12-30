@@ -76,7 +76,7 @@ priv fn wanted(dir: Option<str>, limit: Option<str>, interval: Option<u64>) -> m
     marrow.setup.settings(dir, bytes, interval)?
 }
 
-priv fn record(interval: Option<u64>, limit: Option<str>, dir: Option<str>) -> u8 needs { marrow.collect.Kernel, std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Signals, std.sys.Stdio } {
+priv fn record(interval: Option<u64>, limit: Option<str>, dir: Option<str>) -> u8 needs { marrow.collect.Kernel, std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Signals, std.sys.Stdio } {
     let s = wanted(dir, limit, interval) catch { e => return stop(e) }
     try { marrow.record.run(marrow.record.Options { dir: s.dir, interval_s: s.interval_s, limit: s.limit })? } catch { e => failed(e) }
 }
@@ -96,7 +96,7 @@ priv fn setup_steps(f: SetupFlags) -> u8 needs { std.sys.Fs, std.sys.Clock, std.
         return refuse("setup asks questions in a terminal. Without one, use --mode manual or --mode login")
     }
     let want = wanted(f.dir, f.limit, f.interval)?
-    if !marrow.setup.full_path(want.dir) { return refuse("--dir takes a full path") }
+    if !marrow.setup.full_path(want.dir) { return refuse("--dir takes a full path without line breaks or spaces at its ends") }
     let found = marrow.setup.find(want)?
     let by_itself: marrow.setup.Background = if found.service is .Unavailable { .Never } else if marrow.service.lingers() { .AtBoot } else { .AtLogin }
     let mode: marrow.setup.Mode = match f.mode ?? "" {

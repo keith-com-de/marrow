@@ -70,7 +70,9 @@ priv fn start_line() -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
         .Unavailable => "Start      by hand, nothing here can start it\n",
         .Off => "Start      by hand, `marrow setup` can change that\n",
         .Foreign => "Start      by a job that `marrow setup` did not write\n",
-        .On { running } => "Start      by itself, ${if marrow.service.lingers() { "when the machine starts" } else { "at login, and it ends at logout" }}${if running { "" } else { ", but it is stopped now" }}\n",
+        .Unreachable => "Start      by itself, but the service manager does not answer here\n",
+        .On { starts: false, .. } => "Start      by a job that is switched off, `marrow setup --mode login --yes` turns it on\n",
+        .On { running, .. } => "Start      by itself, ${if marrow.service.lingers() { "when the machine starts" } else { "at login, and it ends at logout" }}${if running { "" } else { ", but it is stopped now" }}\n",
     }
 }
 

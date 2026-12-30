@@ -24,7 +24,7 @@ else:
     odd.mkdir()
     marrow = shutil.copy2(marrow, odd)
     job = pathlib.Path(os.environ["APPDATA"], "marrow/task.xml") if windows else home / "Library/LaunchAgents/io.github.keith-com-de.marrow.plist"
-task = f"Marrow {os.environ.get('USERNAME')}"
+task = f"Marrow {os.environ.get('USERDOMAIN')} {os.environ.get('USERNAME')}"
 
 
 def call(*words):
@@ -46,7 +46,7 @@ def look():
     if windows:
         print(*call("schtasks", "/Query", "/TN", task, "/V", "/FO", "LIST"))
         if job.exists():
-            print(*call("schtasks", "/Create", "/TN", task, "/XML", str(job), "/F"))
+            print(job.read_text())
     elif mac:
         print(*call("launchctl", "print", f"gui/{os.getuid()}/io.github.keith-com-de.marrow"))
     else:
@@ -103,6 +103,25 @@ check("a second run changes nothing", a["changes"] == [] and recorders() == firs
 setup("--limit", "128MB", "--yes")
 second = recorders()
 check("a new limit reaches the recorder", len(second) == 1 and second != first)
+
+# Settings that were changed by hand, or saved before a restart that failed, look right in the file.
+place = job.parent / "settings" if windows else home / ".config/marrow/settings"
+place.write_text(place.read_text().replace("128MB", "64MB"))
+a = setup("--mode", "login", "--yes", "--json")
+check("a recorder with old settings is started again", a["changes"] == ["restart the recorder"] and recorders() != second)
+second = recorders()
+stamp = time.time() + 5
+os.utime(marrow, (stamp, stamp))
+a = setup("--mode", "login", "--yes", "--json")
+check("a new program is started", a["changes"] == ["restart the recorder"] and recorders() != second)
+second = recorders()
+if not windows:
+    switch = ["launchctl", "disable", f"gui/{os.getuid()}/io.github.keith-com-de.marrow"] if mac else ["systemctl", "--user", "disable", "marrow"]
+    call(*switch)
+    check("doctor sees that it is switched off", "switched off" in call(marrow, "doctor")[1])
+    a = setup("--mode", "login", "--yes", "--json")
+    check("a job that was switched off is on again", a["changes"] == ["restart the recorder"] and "switched off" not in call(marrow, "doctor")[1])
+    second = recorders()
 
 if windows:
     call("schtasks", "/End", "/TN", task)
@@ -164,12 +183,12 @@ exit /b
 whoami /groups | findstr /c:"S-1-5-32-544" && echo is an administrator
 marrow.exe setup --mode login --limit 64MB --yes
 echo setup %errorlevel%
-schtasks /Query /TN "Marrow %USERNAME%" /XML
+schtasks /Query /TN "Marrow %USERDOMAIN% %USERNAME%" /XML
 echo made %errorlevel%
 marrow.exe doctor
 marrow.exe setup --mode manual --yes
 echo removed %errorlevel%
-schtasks /Query /TN "Marrow %USERNAME%"
+schtasks /Query /TN "Marrow %USERDOMAIN% %USERNAME%"
 echo gone %errorlevel%
 """)
     print(*call("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)))

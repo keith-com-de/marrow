@@ -80,7 +80,7 @@ This part exists. `src/store.blood` describes the bytes, `src/block.blood` the p
 
 **Clocks.** Every sample stores wall time, time since boot including sleep, and time since boot without sleep. The difference between the last two is sleep. A jump of the first against the second is a clock change. Anything else is an unexplained gap.
 
-**One writer.** The recorder holds a lock on the directory. It only ever appends to files and deletes whole ones.
+**One writer.** The recorder holds a lock on the directory. It only ever appends to files and deletes whole ones. Next to the series it keeps `recorder`, three lines with its settings and its program, so that `marrow setup` sees whether it is up to date.
 
 **Readers need no lock,** under these rules:
 
