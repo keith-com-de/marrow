@@ -17,6 +17,9 @@ jobs:
           - os: macos-15
             archive: macos-arm64.tar.gz
             sha256: cc95dee3f8a31e936fe7514a99278d6b0498cbb72079a117b37cb08515e1ce2a
+          - os: macos-26
+            archive: macos-arm64.tar.gz
+            sha256: cc95dee3f8a31e936fe7514a99278d6b0498cbb72079a117b37cb08515e1ce2a
           - os: windows-2025
             archive: windows-x86_64.zip
             sha256: 38552892462cdf22eb3e1cf50a91ad9946105e298c2b87b2864ae0acc6eb0051
