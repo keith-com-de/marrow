@@ -211,9 +211,12 @@ pub fn Ui.go(mut u: Ui, ms: i64) {
     if u.cursor is .None { u.edge_ms = u.now_ms }
     let to = std.num.min(std.num.max(ms, oldest), newest)
     u.cursor = .Some(to)
-    let margin = u.span() / 20
-    if to > u.edge_ms { u.edge_ms = std.num.min(to + margin, u.now_ms) }
-    if to < u.edge_ms - u.span() { u.edge_ms = to + u.span() - margin }
+    // A step over the edge moves the picture a little. A jump lands in the middle, so that one
+    // sees what led to it.
+    let out = std.num.max(to - u.edge_ms, u.edge_ms - u.span() - to)
+    if out <= 0 { return }
+    let margin = if out > u.span() / 10 { u.span() / 2 } else { u.span() / 20 }
+    u.edge_ms = std.num.min(if to > u.edge_ms { to + margin } else { to + u.span() - margin }, u.now_ms)
 }
 
 pub fn Ui.go_live(mut u: Ui) { u.cursor = .None }
