@@ -8,11 +8,13 @@ As of 2026-12-30. **No milestone is done and nothing is released.** The code for
 
 | Part | Works | Missing |
 |---|---|---|
-| Recorder | system, processes, control groups, pressure, disks, networks. Size limit, damaged files, systemd user service | result of the first 24-hour run, which is under way |
+| Recorder | system, processes, control groups, pressure, disks, networks. Size limit, damaged files, `setup` with a systemd user service | result of the first 24-hour run, which is under way |
 | Answers as text | `history`, `--at`, `inspect`, `doctor` | tests with real incidents |
 | JSON | `history`, `--at`, `inspect` | `doctor` |
 | Terminal view | live and past on one screen, a far and a near timeline, details of a program in wide windows, day and month overview, one program over time, sorting, filter, mouse, narrow and ASCII layouts | process tree, trial with new users, a week of real data |
 | Window | [prototype](../desktop/README.md) with graphs, spikes and process table | everything else, on purpose |
+| macOS and Windows | builds, tests, reading recordings and the terminal view run on both in continuous integration | reading the machine, background service |
+| Installer, releases | | not started |
 | Long memory, fetch, GPU, temperatures, container names | | not started |
 
 The six tests of [MVP.md](MVP.md#it-works-when):
@@ -60,7 +62,9 @@ Containers move forward as well. Their figures come from control groups, which a
 | **0.6 Full sight** | optional privileged helper for complete disk figures and short-lived programs | unexplained load in the shell loop test drops clearly |
 | **0.7 to 0.9** | themes, layout options, packages, documentation, long runs, fixes | 30 days of recording without intervention |
 | **1.0** | stable file format and command line | see below |
-| **After 1.0** | desktop application, macOS | |
+| **After 1.0** | desktop application | |
+
+macOS and Windows have no milestone of their own. The first release with ready-made programs is meant to be for all three systems, see D20 in [DECISIONS.md](DECISIONS.md).
 
 **Fetch can move.** It is small and depends only on parts of `collect`. If we want something shareable earlier, it can follow 0.1 directly. It should not come before it.
 
@@ -84,7 +88,7 @@ Each step is one reviewable change. Steps 1 to 7 are done, except for the result
 4. `store`: blocks, segments, damaged files, golden files.
 5. `record` with the size limit, then the first 24-hour run.
 6. `--at` and `history`.
-7. `inspect`, `doctor` and the service file.
+7. `inspect`, `doctor` and the service.
 8. The incident tests, also against atop and below. Publish the results.
 
 After step 5 we stop and look at the numbers. If the size or the load is off, we fix that before going on.

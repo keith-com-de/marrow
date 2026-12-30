@@ -85,6 +85,12 @@ jobs:
           kill -TERM $pid || true
           wait $pid || true
           ./marrow doctor --dir history
+      - name: Install, change and remove the background service
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: |
+          sudo loginctl enable-linger "$USER"
+          sleep 2
+          sh probes/service.sh ./marrow
       - name: Read the processes with the monitor that comes with Blood
         if: ${{ !cancelled() }}
         run: |

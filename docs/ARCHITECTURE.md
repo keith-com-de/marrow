@@ -30,12 +30,14 @@ The price of the second idea is that the last minute of recorded history may not
 
 | Module | Does | Does not | State |
 |---|---|---|---|
-| `collect` | turns `/proc`, `/sys` and control groups into snapshots of raw counters | compute rates, keep history | system, processes, groups, pressure, disks, networks |
+| `collect` | turns what the system tells into snapshots of raw counters, one file per system | compute rates, keep history | Linux: system, processes, groups, pressure, disks, networks. macOS and Windows: planned |
 | `model` | snapshot, identity, units, rates, process tree, culprit ranking | read files, draw | exists, without the process tree |
 | `store` | segments, blocks, limits, recovery | know where data came from | raw series only |
 | `record` | sampling loop, coarse buckets, incidents, service behaviour | talk to user interfaces | sampling loop only |
 | `timeline` | time cursor, range queries, live and stored data as one series | know about cells or pixels | exists |
 | `view` | terminal interface: state and keys, drawing, and a loop that is the only part reading files. The only user of Blood's `terminal` package | compute rates | exists |
+| `setup` | settings file, the dialog, what has to change | change anything without a yes | exists |
+| `service` | the job that starts the recorder | know about settings | systemd. launchd and Task Scheduler: planned |
 | `fetch` | selected facts, logos, layout | start the terminal interface | planned |
 | `main`, `show`, `inspect`, `export`, `doctor` | arguments, text and JSON output | contain logic of their own | exist, `doctor` without JSON |
 | `text`, `when` | numbers, names and times as people write them | know where a value came from | exist |
@@ -97,7 +99,9 @@ Definitions, fixed once for all views:
 
 ## Recorder
 
-`marrow record` runs in the foreground. A systemd user service starts it ([marrow.service](../packaging/marrow.service)). There is no self-made daemon mode.
+`marrow record` runs in the foreground. `marrow setup` can install a systemd user service that starts it. There is no self-made daemon mode.
+
+The settings are in `~/.config/marrow/settings`: `dir`, `limit` and `interval`, one per line. The command line wins over the file. The recorder reads it once, when it starts.
 
 Every 10 seconds it wakes, reads, encodes and sleeps. Once a minute it writes one block and syncs. From 0.3 on it also appends finished coarse buckets and incidents, see [STORAGE.md](STORAGE.md#keeping-the-culprit). It waits for its timer and signals in one place and has no worker threads. If a sample takes too long, the missed ones are skipped and show up as a gap.
 
@@ -133,7 +137,9 @@ Nothing more is needed now. Blood's terminal and window packages share no widget
 
 ## Other systems
 
-`collect` is the only module that reads Linux interfaces. macOS would replace it. We do not design an abstraction for it before somebody ports it, because the second implementation is what shows where the seam belongs. Pressure and control groups have no macOS equivalent, so that version would show less.
+Marrow is meant for Linux, macOS and Windows (D20). Only `collect` and `service` know the system. `collect` has one file per system, and all of them fill the same snapshot. What a system does not tell stays unknown. Pressure and control groups exist only on Linux, so the others will show less and find spikes by CPU use only, until we know better sources.
+
+The Linux reader needs nothing but files, so its tests run on every system.
 
 ## Security
 

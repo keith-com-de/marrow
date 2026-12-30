@@ -23,9 +23,18 @@ priv enum Cli {
     Look(View),
     /// Record this machine until stopped.
     Record {
-        @cli.Command(default: "10", value_name: "SECONDS", help: "time between two snapshots") interval: u64,
-        @cli.Command(default: "256MB", value_name: "SIZE", help: "delete the oldest data above this size") limit: str,
+        @cli.Command(value_name: "SECONDS", help: "time between two snapshots [default: 10]") interval: Option<u64>,
+        @cli.Command(value_name: "SIZE", help: "delete the oldest data above this size [default: 256MB]") limit: Option<str>,
         @cli.Command(value_name: "DIR", help: "where to keep the history [default: ~/.local/state/marrow]") dir: Option<str>,
+    },
+    /// Choose how much to keep and whether to record in the background.
+    Setup {
+        @cli.Command(value_name: "MODE", help: "manual, or login to record in the background") mode: Option<str>,
+        @cli.Command(value_name: "SIZE", help: "delete the oldest data above this size") limit: Option<str>,
+        @cli.Command(value_name: "SECONDS", help: "time between two snapshots") interval: Option<u64>,
+        @cli.Command(value_name: "DIR", help: "where to keep the history") dir: Option<str>,
+        @cli.Command(help: "do it, without this only show what would change") yes: bool,
+        @cli.Command(help: "print JSON") json: bool,
     },
     /// List load spikes and what caused them.
     History {
@@ -46,53 +55,82 @@ priv enum Cli {
     },
 }
 
-/// `256MB`, `1GB` or a plain number of bytes. One MB is a million bytes.
-priv fn parse_size(s: str) -> Option<u64> {
-    let digits: u64 = 0
-    while digits < s.len() && s.byte(digits) >= '0' && s.byte(digits) <= '9' { digits += 1 }
-    let n = std.num.parse_u64(s[0..digits]) ?? return .None
-    let unit: u64 = match s[digits..s.len()].trim().lower() {
-        "" | "b" => 1,
-        "k" | "kb" => 1_000,
-        "m" | "mb" => 1_000_000,
-        "g" | "gb" => 1_000_000_000,
-        _ => return .None,
-    }
-    .Some(std.u64.checked_mul(n, unit) ?? return .None)
-}
-
-/// Smaller limits hold too little to be useful.
-const LIMIT_MIN: u64 = 10_000_000
-
-priv fn home_dir(given: Option<str>) -> Option<str> needs { std.sys.Env } {
-    if given is .Some(d) { return .Some(d.clone()) }
-    let state = std.sys.state_dir() ?? return .None
-    .Some("$state/marrow")
-}
-
 priv fn refuse(why: str) -> u8 needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("marrow: $why")
     2
 }
 
-priv fn record(interval: u64, limit: str, dir: Option<str>) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Signals, std.sys.Stdio } {
-    if interval < 1 || interval > 60 { return refuse("--interval takes 1 to 60 seconds") }
-    let bytes = parse_size(limit) ?? return refuse("--limit takes a size such as 256MB")
-    if bytes < LIMIT_MIN { return refuse("--limit must be at least ${LIMIT_MIN / 1_000_000}MB") }
-    let to = home_dir(dir) ?? return refuse(NO_HOME)
-    try { marrow.record.run(marrow.record.Options { dir: to, interval_s: interval, limit: bytes })? } catch {
-        std.sys.IoError { kind, path } => { std.sys.Stdio.eprintln("marrow: $path: $kind"); 1 },
+priv fn stop(r: marrow.setup.Refused) -> u8 needs { std.sys.Stdio } {
+    let _ = refuse(r.why)
+    r.code
+}
+
+/// The settings with what the command line says on top, checked.
+priv fn wanted(dir: Option<str>, limit: Option<str>, interval: Option<u64>) -> marrow.setup.Settings needs { std.sys.Fs, std.sys.Env } fails { marrow.setup.Refused } {
+    if interval is .Some(i) && !marrow.setup.good_interval(i) { fail marrow.setup.Refused { why: "--interval takes 1 to 60 seconds", code: 2 } }
+    let bytes: Option<u64> = if limit is .Some(l) {
+        let b = marrow.setup.parse_size(l) ?? 0
+        if b < marrow.setup.LIMIT_MIN { fail marrow.setup.Refused { why: "--limit takes a size of at least 10MB, such as 256MB", code: 2 } }
+        .Some(b)
+    } else { .None }
+    marrow.setup.settings(dir, bytes, interval)?
+}
+
+priv fn record(interval: Option<u64>, limit: Option<str>, dir: Option<str>) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Signals, std.sys.Stdio } {
+    let s = wanted(dir, limit, interval) catch { e => return stop(e) }
+    try { marrow.record.run(marrow.record.Options { dir: s.dir, interval_s: s.interval_s, limit: s.limit })? } catch { e => failed(e) }
+}
+
+priv struct SetupFlags { mode: Option<str>, limit: Option<str>, interval: Option<u64>, dir: Option<str>, yes: bool, json: bool }
+
+priv fn setup(f: SetupFlags) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Stdio } {
+    try { setup_steps(f)? } catch {
+        std.sys.IoError { kind, path } => failed(std.sys.IoError { kind, path }),
+        marrow.setup.Refused { why, code } => stop(marrow.setup.Refused { why, code }),
     }
 }
 
-priv fn doctor(dir: Option<str>) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdio } {
-    let at = home_dir(dir) ?? return refuse(NO_HOME)
-    try { std.sys.Stdio.write_out(marrow.doctor.report(at)?)?; 0 } catch {
-        std.sys.IoError { kind, path } => { std.sys.Stdio.eprintln("marrow: $path: $kind"); 1 },
+priv fn setup_steps(f: SetupFlags) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { marrow.setup.Refused, std.sys.IoError } {
+    let dialog = f.mode is .None && f.limit is .None && f.interval is .None && f.dir is .None && !f.yes && !f.json
+    if dialog && !(std.sys.Stdio.is_tty(0) && std.sys.Stdio.is_tty(1)) {
+        return refuse("setup asks questions in a terminal. Without one, use --mode manual or --mode login")
     }
+    let want = wanted(f.dir, f.limit, f.interval)?
+    if !marrow.setup.full_path(want.dir) { return refuse("--dir takes a full path") }
+    let found = marrow.setup.find(want)?
+    let by_itself: marrow.setup.Background = if found.service is .Unavailable { .Never } else if marrow.service.lingers() { .AtBoot } else { .AtLogin }
+    let mode: marrow.setup.Mode = match f.mode ?? "" {
+        "manual" => .Manual,
+        "login" => .Login,
+        "" => if found.service is .On { .. } { .Login } else { .Manual },
+        _ => return refuse("--mode takes manual or login"),
+    }
+    if dialog {
+        let (w, m) = marrow.setup.ask(want, mode, by_itself)? ?? {
+            std.sys.Stdio.write_out("\nCancelled. Nothing was changed.\n")?
+            return 1
+        }
+        want = w
+        mode = m
+    }
+    let unit = if mode == .Login { marrow.setup.own_unit()? } else { "" }
+    let plan = marrow.setup.plan(found, move want, mode, move unit)?
+    if !f.json { std.sys.Stdio.write_out("${if dialog { "\n" } else { "" }}${marrow.setup.review(plan, by_itself)}")? }
+    let go = plan.changes.len() > 0 && (f.yes || dialog && marrow.setup.agreed()?)
+    if go { marrow.setup.apply(plan)? }
+    if f.json { return answer_json(marrow.setup.answer(plan, go)) }
+    if go {
+        answer(if mode == .Login { "\nMarrow is recording. The first minute is written after a minute, then see `marrow`.\n" } else { "\nDone. Record with `marrow record`, stop with Ctrl-C.\n" })
+    } else if plan.changes.len() == 0 { 0 } else if dialog {
+        std.sys.Stdio.write_out("Nothing was changed.\n")?
+        1
+    } else { answer("\nNothing was changed. To do this, add --yes.\n") }
 }
 
-const NO_HOME: str = "neither XDG_STATE_HOME nor HOME is set, use --dir"
+priv fn doctor(dir: Option<str>) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Stdio } {
+    let s = wanted(dir, .None, .None) catch { e => return stop(e) }
+    try { std.sys.Stdio.write_out(marrow.doctor.report(s.dir)?)?; 0 } catch { e => failed(e) }
+}
 
 priv fn wall_ms() -> i64 needs { std.sys.Clock } { std.sys.Clock.wall().ns / 1_000_000 }
 
@@ -109,7 +147,7 @@ priv fn failed(e: std.sys.IoError) -> u8 needs { std.sys.Stdio } {
 }
 
 priv fn raw_or_refuse(dir: Option<str>) -> Option<str> needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
-    let home = home_dir(dir) ?? { let _ = refuse(NO_HOME); return .None }
+    let home = (wanted(dir, .None, .None) catch { e => { let _ = stop(e); return .None } }).dir
     let raw = marrow.record.raw_dir(home)
     if std.sys.Fs.exists(raw) ?? false { return .Some(raw) }
     std.sys.Stdio.eprintln("marrow: nothing is recorded in $home yet, start with `marrow record`")
@@ -152,7 +190,7 @@ priv fn look(v: View) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.
     let now = wall_ms()
     let at = if v.at is .Some(t) { marrow.when.moment(t, now) ?? return refuse("--at takes a time such as 14:30, 3h, 'yesterday 9:15' or '2026-12-30 14:30'") } else { now }
     if !v.plain && !v.json && std.sys.Stdio.is_tty(1) {
-        let home = home_dir(v.dir) ?? return refuse(NO_HOME)
+        let home = (wanted(v.dir, .None, .None) catch { e => return stop(e) }).dir
         return marrow.view.run(home, if v.at is .Some(_) { .Some(at) } else { .None }, sort, marrow.view.Drawing { ascii: v.ascii || !is_utf8(), flat: v.flat })
     }
     let raw = raw_or_refuse(v.dir) ?? return 1
@@ -163,7 +201,7 @@ priv fn look(v: View) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.
     }
 }
 
-pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Signals, std.sys.Stdio } {
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Signals, std.sys.Stdio } {
     let c: Cli = try { cli.parse_versioned<Cli>("marrow", VERSION, std.os.args())? } catch {
         u => return match u.kind {
             .Error { .. } => { let code = u.code; std.sys.Stdio.eprintln(cli.show(move u)); code },
@@ -175,6 +213,7 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Sign
         .History { last, json, dir } => history(last, json, dir),
         .Inspect { name, last, json, dir } => inspect(name, last, json, dir),
         .Record { interval, limit, dir } => record(interval, limit, dir),
+        .Setup { mode, limit, interval, dir, yes, json } => setup(SetupFlags { mode, limit, interval, dir, yes, json }),
         .Doctor { dir } => doctor(dir),
     }
 }

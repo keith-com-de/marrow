@@ -1,0 +1,101 @@
+/// The job that starts the recorder by itself. On Linux this is a systemd user unit. Elsewhere
+/// there is none yet, and Marrow records only when somebody starts it.
+namespace marrow.service
+
+/// The first line of the unit. Files without it are not ours and stay untouched.
+const MARK: str = "# Written by `marrow setup`. Undo it with `marrow setup --mode manual --yes`."
+
+@derive(Copy, std.Eq)
+pub enum State {
+    /// There is no service manager we could ask.
+    Unavailable,
+    Off,
+    /// Ours. `running` says whether it records right now.
+    On { running: bool },
+    /// Somebody else wrote the unit.
+    Foreign,
+}
+
+pub fn unit_path() -> Option<str> needs { std.sys.Env } {
+    let config = std.sys.config_dir() ?? return .None
+    .Some("$config/systemd/user/marrow.service")
+}
+
+/// Runs `systemctl --user` and says whether it succeeded.
+priv fn systemctl(words: [str]) -> bool needs { std.sys.Process } {
+    let argv: Vec<str> = ["systemctl", "--user", "--quiet"]
+    for w in words { argv.push(w.clone()) }
+    try { std.sys.Process.run(std.sys.argv_command(argv))?; true } catch {
+        std.sys.IoError { .. } => false,
+        std.sys.Nonzero { .. } => false,
+    }
+}
+
+pub fn look() -> State needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    if !(std.os.target() is .Linux) { return .Unavailable }
+    let path = unit_path() ?? return .Unavailable
+    if !systemctl(["show-environment"]) { return .Unavailable }
+    let text = std.sys.Fs.read(path) catch { std.sys.IoError { .. } => return .Off }
+    if !std.text.from_utf8_lossy(text.view_of()).starts_with(MARK) { return .Foreign }
+    .On { running: systemctl(["is-active", "marrow.service"]) }
+}
+
+/// Whether the jobs of this user also run while nobody is logged in.
+pub fn lingers() -> bool needs { std.sys.Fs, std.sys.Env } {
+    let user = std.sys.Env.var("USER") ?? return false
+    if user == "" || user.contains("/") { return false }
+    std.sys.Fs.exists("/var/lib/systemd/linger/$user") catch { std.sys.IoError { .. } => false }
+}
+
+/// Whether `path` can stand in a unit without quoting rules that differ between its fields.
+pub fn plain_path(path: str) -> bool {
+    if !path.starts_with("/") { return false }
+    for i in 0..path.len() {
+        let b = path.byte(i)
+        if b <= ' ' || b == 127 || b == '%' || b == '"' || b == '\'' || b == '\\' || b == '$' || b == ';' { return false }
+    }
+    true
+}
+
+/// The unit that runs `program`. `config` is given if the settings are not in the usual place,
+/// because a job does not see the environment of the shell.
+pub fn unit(program: str, config: Option<str>) -> str {
+    let place = if config is .Some(c) { "Environment=XDG_CONFIG_HOME=$c\n" } else { "" }
+    "$MARK
+[Unit]
+Description=Marrow, a system monitor with memory
+Documentation=https://github.com/keith-com-de/marrow
+
+[Service]
+ExecStart=$program record
+${place}Restart=on-failure
+RestartSec=10
+# The recorder needs a few megabytes. If it ever needs this much, something is wrong with it.
+MemoryMax=64M
+# It writes only its history and never uses the network.
+UMask=0077
+NoNewPrivileges=yes
+RestrictAddressFamilies=none
+MemoryDenyWriteExecute=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=default.target
+"
+}
+
+/// Writes the unit and starts it, or starts it again if it runs. False if systemd refused.
+pub fn install(text: str) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
+    let path = unit_path() ?? return false
+    std.sys.Fs.make_dir_all(std.path.parent(path) ?? "/")?
+    std.sys.Fs.write(path, std.bytes.of_str(text))?
+    systemctl(["daemon-reload"]) && systemctl(["enable", "marrow.service"]) && systemctl(["restart", "marrow.service"])
+}
+
+/// Stops the job and removes the unit.
+pub fn remove() -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
+    let path = unit_path() ?? return false
+    if !systemctl(["disable", "--now", "marrow.service"]) { return false }
+    std.sys.Fs.remove(path)?
+    systemctl(["daemon-reload"])
+}

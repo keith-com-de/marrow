@@ -53,7 +53,7 @@ pub fn run(dir: str, at: Option<i64>, sort: marrow.show.Sort, drawing: Drawing) 
     // The first picture shows the last day. Older history is added right after it.
     let oldest = u.now_ms - 86_400_000
     s.load(mut u, oldest)
-    u.recording = is_recording(raw)
+    u.recording = marrow.record.is_recording(raw)
     s.sample(mut u)
     if at is .Some(t) { u.go(t) }
 
@@ -98,7 +98,7 @@ pub fn run(dir: str, at: Option<i64>, sort: marrow.show.Sort, drawing: Drawing) 
         if host.now() >= next_disk {
             // Points seen live stay. This only notices whether a recorder is running.
             if s.raw is .None && (std.sys.Fs.exists(raw) ?? false) { s.raw = .Some(raw.clone()) }
-            u.recording = is_recording(raw)
+            u.recording = marrow.record.is_recording(raw)
             next_disk = host.now() + DISK_NS
         }
     }
@@ -107,15 +107,6 @@ pub fn run(dir: str, at: Option<i64>, sort: marrow.show.Sort, drawing: Drawing) 
 }
 
 priv fn wall() -> i64 needs { std.sys.Clock } { std.sys.Clock.wall().ns / 1_000_000 }
-
-priv fn is_recording(raw: str) -> bool needs { std.sys.Fs } {
-    if !(std.sys.Fs.exists(raw) ?? false) { return false }
-    let lock = std.sys.Fs.try_lock_path(raw, .Shared) catch { std.sys.IoError { .. } => return false }
-    match move lock {
-        .Some(held) => { std.sys.Fs.Lock.release(move held); false },
-        .None => true,
-    }
-}
 
 priv fn Source.load(mut s: Source, mut u: Ui, from_ms: i64) needs { std.sys.Fs } {
     if s.raw is .Some(raw) { u.add_points(marrow.timeline.points(raw, from_ms, std.i64.MAX) ?? []) }

@@ -81,6 +81,14 @@ Measured on 2026-12-30 with the two timelines. The view with a single one, run a
 
 `python3 demo.py DIR` writes an invented recording of two days. It is also a second implementation of the [format](../docs/STORAGE.md#format), written in Python.
 
+## service.sh
+
+`CI=true sh service.sh MARROW` installs the real background service with `marrow setup`, changes it, removes it and checks each step. It uses the settings and the history of the user who runs it, so it is only for throwaway machines.
+
+## screens.py
+
+`python3 screens.py MARROW OUT [ARGS]` drives the terminal view in a real pseudo terminal on Linux, macOS and Windows and keeps what it drew.
+
 ## incidents
 
 The five incidents of [test 1](../docs/MVP.md#it-works-when). **None of them has been run yet**, so whether each load is strong enough is still open.

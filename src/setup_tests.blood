@@ -1,0 +1,117 @@
+namespace marrow.setup
+
+test "sizes" {
+    assert (parse_size("256MB") ?? 0) == 256_000_000
+    assert (parse_size("1 gb") ?? 0) == 1_000_000_000
+    assert (parse_size("12345") ?? 0) == 12_345
+    for bad in ["", "MB", "-1", "1TB", "1.5GB", "99999999999999999999", "99999999999999999GB"] { assert parse_size(bad) is .None }
+}
+
+/// Somebody at a keyboard who types these lines one after the other, then nothing more.
+priv layer Typed(lines: Vec<str>): std.sys.Stdio {
+    let next: std.sync.Shared<std.sync.Mutex<u64>> = std.sync.Shared.new_mutex<u64>(0u64)
+    fn read_in(mut into: std.bytes.Bytes) -> u64 fails { std.sys.IoError } { typed(next, lines, mut into) }
+    fn read_in_max(mut into: std.bytes.Bytes, _max_bytes: u64) -> u64 fails { std.sys.IoError } { typed(next, lines, mut into) }
+    fn write_out(_b: [u8]) fails { std.sys.IoError } {}
+    fn write_err_bytes(_b: [u8]) fails { std.sys.IoError } {}
+    fn eprintln(_s: str) {}
+    fn is_tty(_fd: i32) -> bool { true }
+}
+
+priv fn typed(next: std.sync.Shared<std.sync.Mutex<u64>>, lines: Vec<str>, mut into: std.bytes.Bytes) -> u64 {
+    let at = std.sync.Shared.with_mutex<u64, u64>(next, |mut n: u64| -> u64 { n += 1; n - 1 })
+    if at >= lines.len() { return 0 }
+    into.push_str("${lines[at]}\n")
+    lines[at].len() + 1
+}
+
+priv fn usual() -> Settings { Settings { dir: "/h", limit: LIMIT, interval_s: 10 } }
+
+priv fn machine(service: marrow.service.State, busy: bool) -> Found {
+    Found { service, file: text(usual()), now: usual(), unit: "unit", busy }
+}
+
+test "settings survive the file" {
+    let s = parse(text(Settings { dir: "/a b/c=d", limit: 1_500_000_000, interval_s: 60 }))?
+    assert (s.dir ?? "") == "/a b/c=d"
+    assert (s.limit ?? 0) == 1_500_000_000
+    assert (s.interval_s ?? 0) == 60
+    let empty = parse("\n# nothing\n")?
+    assert empty.dir is .None && empty.limit is .None && empty.interval_s is .None
+}
+
+test "a broken settings file is refused and says where" {
+    for bad in ["dir", "dir = here", "limit = 1MB", "limit = lots", "interval = 0", "interval = 61", "colour = red"] {
+        let why = try { let _ = parse("\n$bad\n")?; "" } catch { Refused { why, .. } => why }
+        assert why.contains("line 2")
+    }
+}
+
+test "the command line wins over the file and the file over the defaults" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(std.sys.EnvMap.from([("HOME", "/home/me")])?) } {
+        assert settings(.None, .None, .None)?.dir == "/home/me/.local/state/marrow"
+        std.sys.Fs.make_dir_all("/home/me/.config/marrow")?
+        std.sys.Fs.write("/home/me/.config/marrow/settings", std.bytes.of_str("limit = 64MB\ninterval = 5\n"))?
+        let s = settings(.None, .None, .Some(7))?
+        assert s.limit == 64_000_000
+        assert s.interval_s == 7
+    }
+}
+
+test "a second run changes nothing" {
+    assert plan(machine(.On { running: true }, true), usual(), .Login, "unit")?.changes.len() == 0
+    assert plan(machine(.Off, false), usual(), .Manual, "")?.changes.len() == 0
+}
+
+test "each wish leads to its changes" {
+    let small = Settings { dir: "/h", limit: 64_000_000, interval_s: 10 }
+    assert plan(machine(.Off, false), usual(), .Login, "unit")?.changes == [Change.Start]
+    assert plan(machine(.On { running: false }, false), usual(), .Login, "unit")?.changes == [Change.Restart]
+    assert plan(machine(.On { running: true }, true), usual(), .Login, "other")?.changes == [Change.Restart]
+    assert plan(machine(.On { running: true }, true), usual(), .Manual, "")?.changes == [Change.Stop]
+    let p = plan(machine(.On { running: true }, true), small, .Login, "unit")?
+    assert p.changes == [Change.Save, Change.Restart]
+    assert review(p, .AtLogin).contains("the oldest part is deleted")
+}
+
+priv fn code(f: Found, m: Mode) -> u8 { try { let _ = plan(f, usual(), m, "unit")?; 0 } catch { Refused { code, .. } => code } }
+
+test "setup stays away from what is not its own" {
+    assert code(machine(.Off, true), .Login) == 4
+    assert code(machine(.Foreign, false), .Login) == 4
+    assert code(machine(.Foreign, false), .Manual) == 4
+    assert code(machine(.Unavailable, false), .Login) == 3
+    assert code(machine(.Unavailable, false), .Manual) == 0
+}
+
+test "Enter keeps everything and starts nothing" {
+    provide { Typed(["", ""]) } {
+        let (s, m) = ask(usual(), .Manual, .AtLogin)?.get()?
+        assert s.limit == LIMIT
+        assert m == .Manual
+    }
+}
+
+test "the dialog asks again until it understands" {
+    provide { Typed(["5MB", "many", "500MB", "x", "2"]) } {
+        let (s, m) = ask(usual(), .Manual, .AtLogin)?.get()?
+        assert s.limit == 500_000_000
+        assert m == .Login
+    }
+}
+
+test "leaving the dialog is not a yes" {
+    provide { Typed(["q"]) } { assert ask(usual(), .Login, .AtLogin)? is .None }
+    provide { Typed(["1"]) } { assert ask(usual(), .Login, .AtLogin)? is .None }
+    for (word, yes) in [("y", true), ("YES", true), ("", false), ("n", false), ("sure", false)] {
+        provide { Typed([word.clone()]) } { assert agreed()? == yes }
+    }
+    provide { Typed([]) } { assert !agreed()? }
+}
+
+test "a unit takes only paths it cannot misread" {
+    assert marrow.service.plain_path("/home/me/.local/bin/marrow")
+    for bad in ["marrow", "", "/a b", "/a%h", "/a\"", "/a\nExecStart=/bin/sh", "/$$HOME"] { assert !marrow.service.plain_path(bad) }
+    assert marrow.service.unit("/m", .None).contains("ExecStart=/m record\nRestart")
+    assert marrow.service.unit("/m", .Some("/c")).contains("Environment=XDG_CONFIG_HOME=/c\n")
+}

@@ -42,6 +42,10 @@ Newest last. A decision can be changed by a new entry that says why.
 
 **D19. The main view has two timelines and lists programs.** (2026-12-30) The far one shows the day, the near one the hour around the moment, so that one always sees where one is. Processes of the same name and group are one row, because a build with eleven compilers filled the table with one answer. Chosen from three drafts. The others were the old layout without lines, and boxes like btop's. [DESIGN.md](DESIGN.md#what-came-out-differently)
 
+**D20. Linux, macOS and Windows.** (2026-12-30) Marrow is developed for all three from now on, and the first release with ready-made programs waits for all three. An experiment showed that everything except reading the machine already works on macOS 15 and Windows Server 2025. Blood itself calls Windows experimental. This replaces "macOS after 1.0".
+
+**D21. `marrow setup` and a small settings file.** (2026-12-30) Flags in a service file would be a second place for the same settings and different on every system. The file has three lines. Recording in the background has to be chosen, Enter alone never starts it. With flags, setup shows a preview, and only `--yes` changes something, so scripts and coding agents can show a person what will happen. This settles O3.
+
 ## Provisional
 
 **P1. Plain segment files instead of SQLite.** Measured advantage in memory, binary size and build time. CPU and writes would be acceptable with either. Final after 24 hours of real recording. The fallback is SQLite with the same compressed blocks. [STORAGE.md](STORAGE.md)
@@ -54,8 +58,8 @@ Newest last. A decision can be changed by a new entry that says why.
 |---|---|---|
 | `live` | `marrow` | the default |
 | `replay` | `marrow --at 14:30` | same screen, other time |
-| `daemon` | `record` under systemd | one way to run it |
-| `config` | edit the file | nothing to add |
+| `daemon` | `record`, started by the service of `setup` | one way to run it |
+| `config` | `setup`, or edit the file | nothing to add |
 | `gui` | separate `marrow-desktop` | graphics libraries stay out |
 | `version` | `--version` | convention |
 
@@ -64,7 +68,7 @@ Newest last. A decision can be changed by a new entry that says why.
 | | Question | Suggestion | Needed by |
 |---|---|---|---|
 | O2 | Privileged helper: process accounting, kernel process events or eBPF | decide after measuring how much load stays unexplained | 0.6, earlier if the MVP test fails |
-| O3 | Recorder on by default after installation | no. [marrow.service](../packaging/marrow.service) has to be enabled by hand, one command for it is missing | 0.1 |
+| O8 | Signing programs for macOS and Windows | find out first whether an installation by script needs it, it costs money and needs accounts | before the first release |
 | O5 | Fetch directly after 0.1 for more visibility | possible, does not block anything | after 0.1 |
 | O6 | Distribution logos | own artwork, trademark rules checked one by one | 0.4 |
 | O7 | Container names need the Docker socket, which Blood counts as network access | keep the main program without network rights and put the lookup into a small separate helper | 0.5 |

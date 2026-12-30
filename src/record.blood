@@ -31,6 +31,16 @@ pub fn Recorder.open(o: Options, move from: marrow.collect.Collector) -> Recorde
 
 pub fn raw_dir(dir: str) -> str { "$dir/raw" }
 
+/// Whether somebody records into `raw`.
+pub fn is_recording(raw: str) -> bool needs { std.sys.Fs } {
+    if !(std.sys.Fs.exists(raw) ?? false) { return false }
+    let lock = std.sys.Fs.try_lock_path(raw, .Shared) catch { std.sys.IoError { .. } => return false }
+    match move lock {
+        .Some(held) => { std.sys.Fs.Lock.release(move held); false },
+        .None => true,
+    }
+}
+
 /// Takes one snapshot. True if the block should be written now.
 pub fn Recorder.sample(mut r: Recorder) -> bool needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
     let s = r.from.snapshot()?

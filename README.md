@@ -29,9 +29,15 @@ python3 probes/demo.py /tmp/demo
 ./marrow --dir /tmp/demo --at 'yesterday 13:21'
 ```
 
-To record all the time, put `marrow` into `~/.local/bin` and follow the four lines in [marrow.service](packaging/marrow.service).
+To choose how much to keep and to record in the background, put `marrow` where it can stay, such as `~/.local/bin`, and run
 
-The history is in `~/.local/state/marrow`. Delete that directory to remove it.
+```sh
+marrow setup
+```
+
+It asks two questions and changes nothing before you say yes. `marrow setup --mode login --limit 256MB` shows the same as a preview, and `--yes` does it. `marrow setup --mode manual --yes` stops the background recorder and removes it.
+
+The history is in `~/.local/state/marrow` and the settings are in `~/.config/marrow`. Delete both directories to remove everything.
 
 ![The main view: a day as ribbons of heat, below it the hour around a load spike, the program behind it, and what ran at that moment](docs/images/core.png)
 
@@ -54,6 +60,7 @@ marrow                    live view, press ← to go back in time
 marrow --at 14:30         the same view at 14:30, or as text with --plain
 marrow history            load spikes of the last day and who caused them
 marrow inspect firefox    one program or service over time
+marrow setup              how much to keep, and recording in the background
 marrow fetch              system summary with the bone        (planned)
 ```
 

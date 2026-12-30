@@ -64,13 +64,13 @@ priv fn history_lines(dir: str) -> str needs { std.sys.Fs, std.sys.Clock } fails
     out
 }
 
-priv fn recorder_line(dir: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
-    let raw = marrow.record.raw_dir(dir)
-    if !std.sys.Fs.exists(raw)? { return "Recorder   not running\n" }
-    let lock = std.sys.Fs.try_lock_path(raw, .Shared)?
-    match move lock {
-        .Some(held) => { std.sys.Fs.Lock.release(move held); "Recorder   not running\n" },
-        .None => "Recorder   running\n",
+/// How the recorder starts.
+priv fn start_line() -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    match marrow.service.look() {
+        .Unavailable => "Start      by hand, there is no user service manager here\n",
+        .Off => "Start      by hand, `marrow setup` can change that\n",
+        .Foreign => "Start      by a marrow.service that `marrow setup` did not write\n",
+        .On { running } => "Start      by itself, ${if marrow.service.lingers() { "when the machine starts" } else { "at login, and it ends at logout" }}${if running { "" } else { ", but it is stopped now" }}\n",
     }
 }
 
@@ -105,7 +105,7 @@ pub fn sight(s: marrow.model.Snapshot) -> str {
     out
 }
 
-pub fn report(dir: str) -> str needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+pub fn report(dir: str) -> str needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
     let c = marrow.collect.Collector.new()
-    "${history_lines(dir)?}${recorder_line(dir)?}${sight(c.snapshot()?)}"
+    "${history_lines(dir)?}Recorder   ${if marrow.record.is_recording(marrow.record.raw_dir(dir)) { "running" } else { "not running" }}\n${start_line()}${sight(c.snapshot()?)}"
 }

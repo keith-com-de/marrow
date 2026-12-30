@@ -1,0 +1,334 @@
+/// `marrow setup`: how much history to keep and when to record. The dialog and the flags lead to
+/// the same [[Plan]], and nothing changes before a person or `--yes` agreed to it.
+namespace marrow.setup
+
+pub struct Settings { pub dir: str, pub limit: u64, pub interval_s: u64 }
+
+/// What the settings file says. Everything it leaves out has a default.
+@derive(std.Default)
+pub struct Saved { pub dir: Option<str> = .None, pub limit: Option<u64> = .None, pub interval_s: Option<u64> = .None }
+
+pub const LIMIT: u64 = 256_000_000
+pub const INTERVAL_S: u64 = 10
+/// Smaller limits hold too little to be useful.
+pub const LIMIT_MIN: u64 = 10_000_000
+/// What one day needs at the default interval. Provisional: 11 hours on one Linux machine with
+/// about 240 processes, `marrow doctor`, 2026-12-30.
+const DAY: u64 = 8_300_000
+
+pub fn settings_path() -> Option<str> needs { std.sys.Env } {
+    let config = std.sys.config_dir() ?? return .None
+    .Some("$config/marrow/settings")
+}
+
+/// `256MB`, `1GB` or a plain number of bytes. One MB is a million bytes.
+pub fn parse_size(s: str) -> Option<u64> {
+    let digits: u64 = 0
+    while digits < s.len() && s.byte(digits) >= '0' && s.byte(digits) <= '9' { digits += 1 }
+    let n = std.num.parse_u64(s[0..digits]) ?? return .None
+    let unit: u64 = match s[digits..s.len()].trim().lower() {
+        "" | "b" => 1,
+        "k" | "kb" => 1_000,
+        "m" | "mb" => 1_000_000,
+        "g" | "gb" => 1_000_000_000,
+        _ => return .None,
+    }
+    .Some(std.u64.checked_mul(n, unit) ?? return .None)
+}
+
+/// The shortest text [[parse_size]] reads back as `bytes`.
+pub fn size(bytes: u64) -> str {
+    if bytes > 0 && bytes % 1_000_000_000 == 0 { return "${bytes / 1_000_000_000}GB" }
+    if bytes > 0 && bytes % 1_000_000 == 0 { return "${bytes / 1_000_000}MB" }
+    "$bytes"
+}
+
+pub fn full_path(p: str) -> bool { std.path.is_abs_in(std.path.host_flavor(), p) }
+
+pub fn good_interval(s: u64) -> bool { s >= 1 && s <= 60 }
+
+/// Why something cannot be done, for the person at the terminal, and the exit code that says so.
+pub struct Refused { pub why: str, pub code: u8 }
+
+priv fn no(why: str) -> Refused { Refused { why: why.clone(), code: 2 } }
+
+pub fn parse(text: str) -> Saved fails { Refused } {
+    let out = Saved {}
+    let n: u64 = 0
+    for line in text.split("\n") {
+        n += 1
+        if line.trim() == "" || line.trim().starts_with("#") { continue }
+        let at = std.text.find_byte_in(line, 0, line.len(), '=')
+        if at >= line.len() { fail no("line $n has no =") }
+        let key = line[0..at].trim()
+        let value = line[at + 1..line.len()].trim()
+        match key {
+            "dir" => {
+                if !full_path(value) { fail no("line $n: dir must be a full path") }
+                out.dir = .Some(value.clone())
+            },
+            "limit" => {
+                let b = parse_size(value) ?? 0
+                if b < LIMIT_MIN { fail no("line $n: limit takes a size of at least 10MB") }
+                out.limit = .Some(b)
+            },
+            "interval" => {
+                let s = std.num.parse_u64(value) ?? 0
+                if !good_interval(s) { fail no("line $n: interval takes 1 to 60 seconds") }
+                out.interval_s = .Some(s)
+            },
+            _ => fail no("line $n: there is no setting called ${marrow.text.clean(key)}"),
+        }
+    }
+    out
+}
+
+pub fn text(s: Settings) -> str {
+    "# Marrow, see `marrow setup`. A running recorder reads this when it starts.\ndir = ${s.dir}\nlimit = ${size(s.limit)}\ninterval = ${s.interval_s}\n"
+}
+
+/// The saved settings. A missing file is the same as an empty one.
+pub fn saved() -> Saved needs { std.sys.Fs, std.sys.Env } fails { Refused } {
+    let path = settings_path() ?? return Saved {}
+    let bytes = std.sys.Fs.read(path) catch { e => {
+        if e.kind is .NotFound { return Saved {} }
+        fail Refused { why: "cannot read $path: ${e.kind}", code: 1 }
+    } }
+    parse(std.text.from_utf8_lossy(bytes.view_of())) catch { e => fail Refused { why: "$path, ${e.why}", code: 2 } }
+}
+
+/// What is given on the command line comes first, then the file, then the defaults.
+pub fn settings(dir: Option<str>, limit: Option<u64>, interval_s: Option<u64>) -> Settings needs { std.sys.Fs, std.sys.Env } fails { Refused } {
+    let old = saved()?
+    let at = if dir is .Some(d) { d.clone() } else if old.dir is .Some(d) { d.clone() } else {
+        let state = std.sys.state_dir() ?? fail no("neither XDG_STATE_HOME nor HOME is set, use --dir")
+        "$state/marrow"
+    }
+    Settings { dir: at, limit: limit ?? old.limit ?? LIMIT, interval_s: interval_s ?? old.interval_s ?? INTERVAL_S }
+}
+
+@derive(Copy, std.Eq)
+pub enum Mode { Manual, Login }
+
+/// What is there now.
+pub struct Found {
+    pub service: marrow.service.State,
+    /// The settings file, empty if there is none.
+    pub file: str,
+    /// What the recorder uses now.
+    pub now: Settings,
+    pub unit: str,
+    /// Whether somebody records into the wanted directory.
+    pub busy: bool,
+}
+
+@derive(Copy, std.Eq)
+pub enum Change { Save, Start, Restart, Stop }
+
+pub struct Plan {
+    pub want: Settings,
+    pub mode: Mode,
+    pub changes: Vec<Change>,
+    /// What a person should know before saying yes.
+    pub notes: Vec<str>,
+    pub unit: str,
+}
+
+/// Compares what is there with what is wanted. Reads and changes nothing.
+pub fn plan(f: Found, move want: Settings, mode: Mode, move unit: str) -> Plan fails { Refused } {
+    let changes: Vec<Change> = []
+    let notes: Vec<str> = []
+    let ours = f.service is .On { running: r } && r
+    let moved = want.dir != f.now.dir
+    if f.busy && (!ours || moved) && mode == .Login {
+        fail Refused { why: "another recorder is writing to ${want.dir}. Stop it first", code: 4 }
+    }
+    if f.service is .Foreign {
+        fail Refused { why: "there is a marrow.service that `marrow setup` did not write. To replace it, run\n  systemctl --user disable --now marrow\nand move the file away", code: 4 }
+    }
+    if mode == .Login && f.service is .Unavailable { fail Refused { why: "there is no way to start by itself here. Use --mode manual", code: 3 } }
+    let save = f.file != text(want)
+    if save { changes.push(.Save) }
+    match mode {
+        .Manual => if f.service is .On { .. } { changes.push(.Stop) },
+        .Login => if f.service is .Off { changes.push(.Start) } else if save || !ours || f.unit != unit { changes.push(.Restart) },
+    }
+    if moved { notes.push("What is in ${f.now.dir} stays there.") }
+    if want.limit < f.now.limit && !moved { notes.push("If the history is larger than ${size(want.limit)}, the oldest part is deleted.") }
+    if mode == .Manual && f.busy && !ours && save { notes.push("The recorder that runs now keeps its old settings until it is started again.") }
+    Plan { want, mode, changes, notes, unit }
+}
+
+pub fn Change.words(c: Change) -> str {
+    match c {
+        .Save => "save the settings",
+        .Start => "start recording, now and from then on by itself",
+        .Restart => "restart the recorder",
+        .Stop => "stop recording and no longer start by itself",
+    }
+}
+
+/// Days a history of `bytes` reaches back, as far as we know.
+priv fn reach(bytes: u64, interval_s: u64) -> str {
+    if interval_s != INTERVAL_S { return "" }
+    let days = bytes / DAY
+    if days < 2 { "about a day" } else { "about $days days" }
+}
+
+pub fn review(p: Plan, by_itself: Background) -> str {
+    let days = reach(p.want.limit, p.want.interval_s)
+    let out = "History    ${p.want.dir}\nLimit      ${size(p.want.limit)}"
+    if days != "" { out.push(", $days") }
+    out.push("\nInterval   ${p.want.interval_s} s\nStart      ${match p.mode { .Manual => "by hand, with `marrow record`", .Login => if by_itself == .AtBoot { "by itself, when the machine starts" } else { "by itself, at login" } }}\n")
+    for n in p.notes { out.push("Note       $n\n") }
+    if p.changes.len() == 0 { out.push("\nThis is already so. Nothing to change.\n"); return out }
+    out.push("\nThis will\n")
+    for c in p.changes { out.push("  - ${c.words()}\n") }
+    out
+}
+
+/// Everything about this machine that a [[Plan]] depends on.
+pub fn find(want: Settings) -> Found needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Refused } {
+    Found {
+        service: marrow.service.look(),
+        file: read_text(settings_path() ?? ""),
+        now: settings(.None, .None, .None)?,
+        unit: read_text(marrow.service.unit_path() ?? ""),
+        busy: marrow.record.is_recording(marrow.record.raw_dir(want.dir)),
+    }
+}
+
+priv fn read_text(path: str) -> str needs { std.sys.Fs } {
+    if path == "" { return "" }
+    let b = std.sys.Fs.read(path) catch { std.sys.IoError { .. } => return "" }
+    std.text.from_utf8_lossy(b.view_of())
+}
+
+/// The unit for this program, wherever it is.
+pub fn own_unit() -> str needs { std.sys.Env, std.sys.Process } fails { Refused } {
+    let program = std.sys.Process.self_path() catch { std.sys.IoError { .. } => fail Refused { why: "cannot find out where this program is", code: 1 } }
+    let config = std.sys.Env.var("XDG_CONFIG_HOME") ?? ""
+    for p in [program.clone(), config.clone()] {
+        if p != "" && !marrow.service.plain_path(p) { fail Refused { why: "a service cannot use the path $p. Move it to one without spaces and quotes", code: 3 } }
+    }
+    marrow.service.unit(program, if config == "" { .None } else { .Some(config) })
+}
+
+/// Makes it so. The settings are saved first, because the recorder reads them when it starts.
+pub fn apply(p: Plan) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { Refused, std.sys.IoError } {
+    for c in p.changes {
+        match c {
+            .Save => {
+                let path = settings_path() ?? fail no("neither XDG_CONFIG_HOME nor HOME is set")
+                std.sys.Fs.make_dir_all(std.path.parent(path) ?? "/")?
+                std.sys.Fs.write(path, std.bytes.of_str(text(p.want)))?
+            },
+            .Start | .Restart => {
+                if !marrow.service.install(p.unit)? || !recording_soon(p.want.dir) {
+                    fail Refused { why: "the recorder did not start. See: systemctl --user status marrow", code: 1 }
+                }
+            },
+            .Stop => if !marrow.service.remove()? { fail Refused { why: "systemd did not stop the recorder. See: systemctl --user status marrow", code: 1 } },
+        }
+    }
+}
+
+/// Gives the recorder three seconds to take the lock.
+priv fn recording_soon(dir: str) -> bool needs { std.sys.Fs, std.sys.Clock } {
+    for _ in 0..30u64 {
+        if marrow.record.is_recording(marrow.record.raw_dir(dir)) { return true }
+        std.sys.Clock.sleep(std.time.millis(100))
+    }
+    false
+}
+
+@derive(std.Json)
+pub struct Answer {
+    applied: bool,
+    mode: str,
+    limit_bytes: u64,
+    interval_seconds: u64,
+    dir: str,
+    changes: Vec<str>,
+    notes: Vec<str>,
+    recording: bool,
+}
+
+pub fn answer(p: Plan, applied: bool) -> Answer needs { std.sys.Fs } {
+    let changes: Vec<str> = []
+    for c in p.changes { changes.push(c.words()) }
+    Answer {
+        applied, mode: match p.mode { .Manual => "manual", .Login => "login" }, limit_bytes: p.want.limit, interval_seconds: p.want.interval_s,
+        dir: p.want.dir.clone(), changes, notes: p.notes.clone(), recording: marrow.record.is_recording(marrow.record.raw_dir(p.want.dir)),
+    }
+}
+
+/// One line from the keyboard without its end, `None` if there will be no more.
+priv fn line() -> Option<str> needs { std.sys.Stdio } {
+    let got = std.bytes.Bytes.with_capacity(256)
+    loop {
+        let n = std.sys.Stdio.read_in_max(mut got, 256) catch { std.sys.IoError { .. } => return .None }
+        if n == 0 { return .None }
+        if got.view_of()[got.len() - 1] == '\n' { break }
+    }
+    .Some(std.text.from_utf8_lossy(got.view_of()).trim())
+}
+
+priv fn say(s: str) needs { std.sys.Stdio } fails { std.sys.IoError } { std.sys.Stdio.write_out(s)? }
+
+priv fn is_quit(s: str) -> bool { s == "q" || s == "Q" }
+
+const SIZES: [u64; 3] = [64_000_000, 256_000_000, 1_000_000_000]
+
+/// When a job of this user can start by itself.
+@derive(Copy, std.Eq)
+pub enum Background { Never, AtLogin, AtBoot }
+
+/// Asks for the size and the mode. `None` if the person quits.
+pub fn ask(now: Settings, mode: Mode, by_itself: Background) -> Option<(Settings, Mode)> needs { std.sys.Stdio } fails { std.sys.IoError } {
+    say("Marrow setup, q to cancel
+
+Every ${now.interval_s} seconds Marrow can note CPU, memory, disk and network use, and
+the names, numbers, users and groups of running programs. It stays on this
+machine.
+Never recorded: command-line arguments, environment variables, file contents.
+
+How much space may the history use?
+")?
+    let known: u64 = 0
+    for i in 0..SIZES.len() {
+        if SIZES[i] == now.limit { known = i + 1 }
+        say("  ${i + 1}  ${size(SIZES[i])}\t   ${reach(SIZES[i], now.interval_s)}\n")?
+    }
+    if now.interval_s == INTERVAL_S { say("Estimated from one Linux machine. The oldest part is deleted first.\n")? }
+    let limit = now.limit
+    loop {
+        say("1, 2, 3 or a size such as 500MB [${if known > 0 { "$known" } else { size(now.limit) }}]: ")?
+        let a = line() ?? return .None
+        if is_quit(a) { return .None }
+        if a == "" { break }
+        limit = match a { "1" => SIZES[0], "2" => SIZES[1], "3" => SIZES[2], _ => parse_size(a) ?? 0 }
+        if limit >= LIMIT_MIN { break }
+        say("That is not a size of at least 10MB.\n")?
+    }
+    let to = Settings { dir: now.dir.clone(), limit, interval_s: now.interval_s }
+    if by_itself == .Never {
+        say("\nMarrow cannot start by itself here. Record with `marrow record`.\n")?
+        return .Some((to, .Manual))
+    }
+    say("\nWhen should Marrow record?\n  1  only while I run `marrow record`\n  2  in the background, from now on and ${if by_itself == .AtBoot { "whenever the machine starts" } else { "at every login" }}\n")?
+    loop {
+        say("1 or 2 [${if mode == .Manual { "1" } else { "2" }}]: ")?
+        let a = line() ?? return .None
+        if is_quit(a) { return .None }
+        match a { "" => return .Some((to, mode)), "1" => return .Some((to, .Manual)), "2" => return .Some((to, .Login)), _ => {} }
+    }
+    .None
+}
+
+/// Only a clear yes counts.
+pub fn agreed() -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
+    say("\nGo ahead? [y/N] ")?
+    let a = (line() ?? "").lower()
+    a == "y" || a == "yes"
+}

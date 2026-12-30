@@ -15,12 +15,14 @@ How far each test is: [ROADMAP.md](ROADMAP.md#where-we-are).
 - `marrow doctor`: what is recorded, what cannot be seen, and why
 - JSON output for all of them
 - A hard size limit that deletes the oldest data
-- A systemd user service file
+- `marrow setup`: size limit, and recording in the background as a systemd user service
 - Linux on x86-64
 
 ## Out, for now
 
-Fetch, downsampling, range comparison, GPU, temperatures, container names, themes, configuration file, arm64, macOS, desktop version.
+Fetch, downsampling, range comparison, GPU, temperatures, container names, themes, arm64 on Linux, desktop version.
+
+macOS and Windows are being prepared (D20 in [DECISIONS.md](DECISIONS.md)). The tests below are for Linux, the others get their own round.
 
 Without downsampling, 256 MB hold however many days they hold. Measuring that number is one of the goals.
 
