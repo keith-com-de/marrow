@@ -4,7 +4,8 @@
     python3 probes/screens.py MARROW OUT [ARGUMENTS...]
 
 Needs `pyte`, and on Windows `pywinpty`, which uses ConPTY, the layer below Windows Terminal.
-Every picture is stored in OUT as text and as the raw bytes that lead to it. Fails if the view
+Every picture is stored in OUT as text and as the raw bytes that lead to it. The text is only a
+rough look, because `pyte` misreads some sequences: feed the bytes to a terminal to judge details. Fails if the view
 does not draw, does not react to a key or does not end with exit code 0.
 """
 import os, sys, threading, time
@@ -67,14 +68,21 @@ class Windows:
 
 def run(argv, out, cols, rows):
     term = (Windows if os.name == "nt" else Unix)(argv, cols, rows)
-    got, last = bytearray(), [time.time()]
+    got, last, started, drawn = bytearray(), [time.time()], time.time(), []
 
     def pump():
         while True:
             b = term.read()
             if not b:
                 return
+            # Every real terminal answers these two. ConPTY itself waits for the first at its start.
+            seen = len(got)
             got.extend(b)
+            for ask, reply in (b"\x1b[c", "\x1b[?62;22c"), (b"\x1b[6n", "\x1b[1;1R"):
+                for _ in range(got.count(ask) - got.count(ask, 0, seen)):
+                    term.write(reply)
+            if not drawn and b" cpu " in got:
+                drawn.append(time.time() - started)
             last[0] = time.time()
 
     threading.Thread(target=pump, daemon=True).start()
@@ -102,6 +110,7 @@ def run(argv, out, cols, rows):
         term.write(key)
         time.sleep(0.5)
     code = term.code()
+    shown.append(f"--- {cols}x{rows}: first picture after {drawn[0]:.2f} s" if drawn else "--- never drawn")
     if code != 0:
         bad.append(f"exit code: {code}")
     return "\n".join(shown), [f"{cols}x{rows} {b}" for b in bad]
