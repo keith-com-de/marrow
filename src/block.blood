@@ -5,6 +5,11 @@
 /// `docs/STORAGE.md` describes the layout.
 namespace marrow.store
 
+/// The year 2255. Later times do not fit into the nanoseconds of the standard library.
+const TIME_MAX: i64 = 9_000_000_000_000
+/// An exbibyte in KiB, or 35 years in microseconds.
+const VALUE_MAX: i64 = 1 << 50
+
 /// The bytes are not a block this version can read.
 @derive(Copy, std.Show)
 pub struct Damaged { pub at: u64 }
@@ -180,6 +185,14 @@ priv fn Decoder.take_count(mut d: Decoder) -> u64 fails { Damaged } {
     n
 }
 
+/// Applies a change to a value. Nothing real is below -1, which stands for unknown, or above
+/// `most`. Refusing the rest here lets everybody else calculate without fear of overflow.
+priv fn Decoder.changed(mut d: Decoder, old: i64, most: i64) -> i64 fails { Damaged } {
+    let v = old.wrapping_add(d.take_signed()?)
+    if v < -1 || v > most { fail Damaged { at: d.at } }
+    v
+}
+
 priv fn Decoder.take_signed(mut d: Decoder) -> i64 fails { Damaged } { bind.unzigzag(d.take()?) }
 
 priv fn Decoder.take_name(mut d: Decoder, mut names: marrow.model.Names) -> u32 fails { Damaged } {
@@ -196,10 +209,10 @@ priv fn Decoder.take_name(mut d: Decoder, mut names: marrow.model.Names) -> u32 
 /// Moves `now` to the next snapshot. False at the end of the block.
 pub fn Decoder.next(mut d: Decoder, mut names: marrow.model.Names) -> bool fails { Damaged } {
     if d.at >= d.raw.len() { return false }
-    d.now.wall_ms = d.now.wall_ms.wrapping_add(d.take_signed()?)
-    d.now.boot_ms = d.now.boot_ms.wrapping_add(d.take_signed()?)
-    d.now.awake_ms = d.now.awake_ms.wrapping_add(d.take_signed()?)
-    for i in 0..d.system_values { d.now.system[i] = d.now.system[i].wrapping_add(d.take_signed()?) }
+    d.now.wall_ms = d.changed(d.now.wall_ms, TIME_MAX)?
+    d.now.boot_ms = d.changed(d.now.boot_ms, TIME_MAX)?
+    d.now.awake_ms = d.changed(d.now.awake_ms, TIME_MAX)?
+    for i in 0..d.system_values { d.now.system[i] = d.changed(d.now.system[i], VALUE_MAX)? }
     d.now.processes = d.take_rows(std.mem.replace(mut d.now.processes, []), mut names, true)?
     d.now.groups = d.take_rows(std.mem.replace(mut d.now.groups, []), mut names, false)?
     d.now.devices = d.take_rows(std.mem.replace(mut d.now.devices, []), mut names, false)?
@@ -222,7 +235,7 @@ priv fn Decoder.take_rows(mut d: Decoder, move old: Vec<marrow.model.Row>, mut n
         if mask & 1 != 0 { old[at].name = d.take_name(mut names)? }
         if mask & 2 != 0 { old[at].group = d.take_name(mut names)? }
         for k in 0..d.row_values {
-            if mask & (4 << k) != 0 { old[at].v[k] = old[at].v[k].wrapping_add(d.take_signed()?) }
+            if mask & (4 << k) != 0 { old[at].v[k] = d.changed(old[at].v[k], VALUE_MAX)? }
         }
     }
     let out: Vec<marrow.model.Row> = Vec.with_capacity(old.len())
@@ -240,7 +253,7 @@ priv fn Decoder.take_rows(mut d: Decoder, move old: Vec<marrow.model.Row>, mut n
             row.name = d.take_name(mut names)?
             row.id = marrow.model.name_id(names.list[row.name.to_u64()])
         }
-        for k in 0..d.row_values { row.v[k] = d.take_signed()? }
+        for k in 0..d.row_values { row.v[k] = d.changed(0, VALUE_MAX)? }
         while next < old.len() && old[next].order(row) is .Less {
             if !gone[next] { out.push(old[next]) }
             next += 1

@@ -30,6 +30,8 @@ pub fn segments(dir: str) -> Vec<Segment> needs { std.sys.Fs } fails { std.sys.I
         if !(e.kind is .File) || !e.name.ends_with(".seg") { continue }
         let parts = std.text.split_once(e.name[0..e.name.len() - 4], "-") ?? continue
         let number = std.num.parse_u64(parts.before) ?? continue
+        // Marrow writes ten digits. A larger number would leave none for the next file.
+        if number > 9_999_999_999 { continue }
         let start_ms = std.num.parse_i64(parts.after) ?? continue
         // A file that disappears between listing and looking has expired.
         let size = (std.sys.Fs.stat("$dir/${e.name}") ?? continue).len
@@ -189,8 +191,10 @@ priv fn Cursor.next_block(mut c: Cursor) -> bool needs { std.sys.Fs } {
     loop {
         if c.at >= c.data.len() {
             if c.file >= c.files.len() { return false }
-            c.data = std.sys.Fs.read("${c.dir}/${c.files[c.file].name}") catch { std.sys.IoError { .. } => [] }
+            let f = c.files[c.file].clone()
             c.file += 1
+            if f.size > RAW_MAX { c.damaged += 1; continue }
+            c.data = std.sys.Fs.read("${c.dir}/${f.name}") catch { std.sys.IoError { .. } => [] }
             if c.data.len() < SEGMENT_HEADER || !c.data.view_of()[0..8].eq(MAGIC) {
                 if c.data.len() > 0 { c.damaged += 1 }
                 c.data = []
