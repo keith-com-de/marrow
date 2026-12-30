@@ -163,7 +163,7 @@ class Series:
                 self.file.close()
             self.number += 1
             path = f"{self.where}/{self.number:010d}-{block.first}.seg"
-            self.file = os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb")
+            self.file = os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600), "wb")
             self.file.write(b"MARROW1\n" + self.boot.encode())
             self.size = 44
         self.file.write(data)

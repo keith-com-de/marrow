@@ -1,0 +1,98 @@
+# An experiment: how far Marrow gets on macOS and Windows. Runs only on this branch.
+name: platforms
+on:
+  push:
+    branches: ["probe/**"]
+permissions:
+  contents: read
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            archive: linux-x86_64.tar.gz
+            sha256: cf8ed8424b7a6bf28425c3464ba9f4d4c005bd0a3c424a14df612ece0e28878a
+          - os: macos-15
+            archive: macos-arm64.tar.gz
+            sha256: cc95dee3f8a31e936fe7514a99278d6b0498cbb72079a117b37cb08515e1ce2a
+          - os: windows-2025
+            archive: windows-x86_64.zip
+            sha256: 38552892462cdf22eb3e1cf50a91ad9946105e298c2b87b2864ae0acc6eb0051
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    env:
+      BLOOD_VERSION: 0.0.27
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Install the pinned Blood release
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o "blood-${{ matrix.archive }}" "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/blood-$BLOOD_VERSION-${{ matrix.archive }}"
+          python3 -c "import hashlib,sys; sys.exit(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest() != sys.argv[2])" "blood-${{ matrix.archive }}" "${{ matrix.sha256 }}"
+          python3 -c "import shutil,sys; shutil.unpack_archive(sys.argv[1], 'blood')" "blood-${{ matrix.archive }}"
+          at=$(dirname "$(find "$PWD/blood" \( -name blood -o -name blood.exe \) -type f | head -1)")
+          chmod +x "$at"/blood* || true
+          if command -v cygpath > /dev/null; then at=$(cygpath -w "$at"); fi
+          echo "$at" >> "$GITHUB_PATH"
+      - run: blood --version
+      - name: Check
+        if: ${{ !cancelled() }}
+        run: blood check
+      - name: Test
+        if: ${{ !cancelled() }}
+        run: blood test
+      - name: Build
+        id: build
+        if: ${{ !cancelled() }}
+        run: blood build && ls -l marrow* && ./marrow --version
+      - name: Read an invented recording
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          python3 probes/demo.py demo --hours 24
+          ./marrow history --dir demo | tee history.txt
+          grep -q rustc history.txt
+          ./marrow --plain --at 2h --dir demo
+      - name: Draw the terminal view
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          py=$(ls "$RUNNER_TEMP"/venv/{bin/python,Scripts/python.exe} 2> /dev/null | head -1)
+          "$py" -m pip -q install pyte==0.8.2
+          if [ "$RUNNER_OS" = Windows ]; then "$py" -m pip -q install pywinpty; "$py" -m pip list; fi
+          program=$(ls marrow marrow.exe 2> /dev/null | tail -1)
+          "$py" probes/screens.py "$program" shots --dir demo
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: shots-${{ matrix.os }}
+          path: shots
+      - name: Record this machine
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          ./marrow record --interval 1 --dir history & pid=$!
+          sleep 5
+          kill -TERM $pid || true
+          wait $pid || true
+          ./marrow doctor --dir history
+      - name: Read the processes with the monitor that comes with Blood
+        if: ${{ !cancelled() }}
+        run: |
+          git clone -q --depth 1 --branch "v$BLOOD_VERSION" --filter=blob:none --sparse https://github.com/anomalyco/blood "$RUNNER_TEMP/source"
+          cd "$RUNNER_TEMP/source"
+          git sparse-checkout set apps/bpm
+          cp -r apps/bpm "$RUNNER_TEMP/bpm"
+          cd "$RUNNER_TEMP/bpm"
+          rm -f ./*_tests.blood
+          python3 -c "import re; s=open('package.blood').read(); open('package.blood','w').write(re.sub(r'Dep \{ name: (\S+)\"', r'Dep { name: \1\", source: .Blood', s))"
+          cat package.blood | head -12
+          blood pkg lock
+          blood build -o monitor
+          ./monitor --once --sort mem | cut -c1-70 | head -12
