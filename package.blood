@@ -10,7 +10,8 @@ Package {
         Dep { name: "ui.tokens", source: .Blood }
     ]
     ffi: Ffi {
-        symbols: ["sysctl", "sysctlbyname", "mach_host_self", "host_statistics64", "proc_pid_rusage", "proc_pidinfo", "proc_pidpath", "mach_timebase_info", "mach_absolute_time", "mach_continuous_time", "NtQuerySystemInformation", "GetProcessHeap", "HeapAlloc", "HeapFree", "RtlMoveMemory", "GetSystemTimes", "GetActiveProcessorCount", "GlobalMemoryStatusEx", "GetTickCount64", "QueryUnbiasedInterruptTime", "CreateFileA", "CloseHandle", "DeviceIoControl", "GetIfTable2", "FreeMibTable"]
+        symbols: ["sysctl", "sysctlbyname", "mach_host_self", "host_statistics64", "proc_pid_rusage", "proc_pidinfo", "proc_pidpath", "mach_timebase_info", "mach_absolute_time", "mach_continuous_time", "IOServiceMatching", "IOServiceGetMatchingServices", "IOIteratorNext", "IOObjectRelease", "IORegistryEntrySearchCFProperty", "CFStringCreateWithCString", "CFStringGetCString", "CFDictionaryGetValue", "CFNumberGetValue", "CFGetTypeID", "CFDictionaryGetTypeID", "CFStringGetTypeID", "CFNumberGetTypeID", "CFRelease", "NtQuerySystemInformation", "GetProcessHeap", "HeapAlloc", "HeapFree", "RtlMoveMemory", "GetSystemTimes", "GetActiveProcessorCount", "GlobalMemoryStatusEx", "GetTickCount64", "QueryUnbiasedInterruptTime", "CreateFileA", "CloseHandle", "DeviceIoControl", "GetIfTable2", "FreeMibTable"]
+        macos: Link { frameworks: ["CoreFoundation", "IOKit"] }
         windows: Link { libs: ["ntdll", "iphlpapi"] }
     }
     caps: [.Clock, .Env, .Fs, .Process, .Stdio]

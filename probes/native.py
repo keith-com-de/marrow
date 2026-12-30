@@ -85,9 +85,8 @@ near("memory in use in %", m["machine"]["memory_percent"], 100 * (1 - memory.ava
 near("number of processes", len(rows), count, 0.1, 5)
 w = total(of_writer, "write_bytes_per_second")
 check("the writer writes", w is not None and 2e6 < w < 2e7, f"{w} bytes per second")
-if sys.platform != "darwin":
-    d = m["machine"]["disk_bytes_per_second"]
-    check("the disk is busy", d is not None and d > 2e6, f"{d} bytes per second")
+d = m["machine"]["disk_bytes_per_second"]
+check("the disk is busy", d is not None and d > 2e6, f"{d} bytes per second")
 n = m["machine"]["network_bytes_per_second"]
 check("the network is known", n is not None, f"{n} bytes per second")
 starts = subprocess.run([marrow, "doctor", "--dir", home], capture_output=True, text=True, encoding="utf-8")

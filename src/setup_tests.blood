@@ -111,9 +111,23 @@ test "leaving the dialog is not a yes" {
     provide { Typed([]) } { assert !agreed()? }
 }
 
-test "a unit takes only paths it cannot misread" {
-    assert marrow.service.plain_path("/home/me/.local/bin/marrow")
-    for bad in ["marrow", "", "/a b", "/a%h", "/a\"", "/a\nExecStart=/bin/sh", "/$$HOME"] { assert !marrow.service.plain_path(bad) }
-    assert marrow.service.unit("/m", .None).contains("ExecStart=/m record\nRestart")
-    assert marrow.service.unit("/m", .Some("/c")).contains("Environment=XDG_CONFIG_HOME=/c\n")
+test "a job takes only paths it cannot misread" {
+    assert marrow.service.plain_path(.Linux, "/home/me/.local/bin/marrow")
+    for bad in ["marrow", "", "/a b", "/a%h", "/a\"", "/a\nExecStart=/bin/sh", "/$$HOME"] { assert !marrow.service.plain_path(.Linux, bad) }
+    assert marrow.service.plain_path(.MacOs, "/Users/me & you/marrow")
+    for bad in ["marrow", "", "/a\nb"] { assert !marrow.service.plain_path(.MacOs, bad) }
+    assert marrow.service.plain_path(.Windows, "C:\\Users\\Me & You\\marrow.exe")
+    for bad in ["marrow.exe", "", "C:\\a\"b", "C:\\%TEMP%\\marrow.exe", "C:\\$$(Arg0)\\marrow.exe"] { assert !marrow.service.plain_path(.Windows, bad) }
+}
+
+test "each system gets its own job" {
+    assert marrow.service.systemd("/m", .None).contains("ExecStart=/m record\nRestart")
+    assert marrow.service.systemd("/m", .Some("/c")).contains("Environment=XDG_CONFIG_HOME=/c\n")
+    let a = marrow.service.agent("/a & <b>/m", .Some("/c"))
+    assert a.contains("<array><string>/a &amp; &lt;b&gt;/m</string><string>record</string></array>")
+    assert a.contains("<key>XDG_CONFIG_HOME</key><string>/c</string>")
+    assert !marrow.service.agent("/m", .None).contains("XDG_CONFIG_HOME")
+    let t = marrow.service.task("C:\\conhost.exe", "C:\\a & b\\m.exe", "PC\\me")
+    assert t.contains("<Arguments>--headless \"C:\\a &amp; b\\m.exe\" record</Arguments>")
+    assert t.contains("<UserId>PC\\me</UserId></LogonTrigger>")
 }

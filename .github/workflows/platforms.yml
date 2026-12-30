@@ -85,8 +85,9 @@ jobs:
           "$py" -m pip -q install psutil
           "$py" probes/native.py "$program" history
       - name: Install, change and remove the background service
-        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
-          sudo loginctl enable-linger "$USER"
-          sleep 2
-          sh probes/service.sh ./marrow
+          py="$RUNNER_TEMP/venv/bin/python" program=marrow
+          if [ "$RUNNER_OS" = Windows ]; then py="$RUNNER_TEMP/venv/Scripts/python.exe" program=marrow.exe; fi
+          if [ "$RUNNER_OS" = Linux ]; then sudo loginctl enable-linger "$USER"; sleep 2; fi
+          "$py" probes/service.py "$program"

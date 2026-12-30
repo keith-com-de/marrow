@@ -144,7 +144,7 @@ pub fn plan(f: Found, move want: Settings, mode: Mode, move unit: str) -> Plan f
         fail Refused { why: "another recorder is writing to ${want.dir}. Stop it first", code: 4 }
     }
     if f.service is .Foreign {
-        fail Refused { why: "there is a marrow.service that `marrow setup` did not write. To replace it, run\n  systemctl --user disable --now marrow\nand move the file away", code: 4 }
+        fail Refused { why: "there is a job for Marrow that `marrow setup` did not write. To replace it, run\n  ${marrow.service.make_room(std.os.target())}", code: 4 }
     }
     if mode == .Login && f.service is .Unavailable { fail Refused { why: "there is no way to start by itself here. Use --mode manual", code: 3 } }
     let save = f.file != text(want)
@@ -204,14 +204,17 @@ priv fn read_text(path: str) -> str needs { std.sys.Fs } {
     std.text.from_utf8_lossy(b.view_of())
 }
 
-/// The unit for this program, wherever it is.
+/// The job for this program, wherever it is.
 pub fn own_unit() -> str needs { std.sys.Env, std.sys.Process } fails { Refused } {
     let program = std.sys.Process.self_path() catch { std.sys.IoError { .. } => fail Refused { why: "cannot find out where this program is", code: 1 } }
-    let config = std.sys.Env.var("XDG_CONFIG_HOME") ?? ""
+    let on = std.os.target()
+    // Windows has its own place for settings, which every program of a user knows.
+    let config = if on is .Windows { "" } else { std.sys.Env.var("XDG_CONFIG_HOME") ?? "" }
     for p in [program.clone(), config.clone()] {
-        if p != "" && !marrow.service.plain_path(p) { fail Refused { why: "a service cannot use the path $p. Move it to one without spaces and quotes", code: 3 } }
+        if p != "" && !marrow.service.plain_path(on, p) { fail Refused { why: "a service cannot use the path $p. Move it to a full path without ${if on is .Linux { "spaces and quotes" } else { "special characters" }}", code: 3 } }
     }
-    marrow.service.unit(program, if config == "" { .None } else { .Some(config) })
+    let user = if on is .Windows { "${std.sys.Env.var("USERDOMAIN") ?? ""}\\${std.sys.Env.var("USERNAME") ?? ""}" } else { "" }
+    marrow.service.unit(on, program, if config == "" { .None } else { .Some(config) }, user)
 }
 
 /// Makes it so. The settings are saved first, because the recorder reads them when it starts.
@@ -225,17 +228,17 @@ pub fn apply(p: Plan) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.
             },
             .Start | .Restart => {
                 if !marrow.service.install(p.unit)? || !recording_soon(p.want.dir) {
-                    fail Refused { why: "the recorder did not start. See: systemctl --user status marrow", code: 1 }
+                    fail Refused { why: "the recorder did not start. ${marrow.service.hint(std.os.target())}", code: 1 }
                 }
             },
-            .Stop => if !marrow.service.remove()? { fail Refused { why: "systemd did not stop the recorder. See: systemctl --user status marrow", code: 1 } },
+            .Stop => if !marrow.service.remove()? { fail Refused { why: "the recorder did not stop. ${marrow.service.hint(std.os.target())}", code: 1 } },
         }
     }
 }
 
-/// Gives the recorder three seconds to take the lock.
+/// Gives the recorder ten seconds to take the lock.
 priv fn recording_soon(dir: str) -> bool needs { std.sys.Fs, std.sys.Clock } {
-    for _ in 0..30u64 {
+    for _ in 0..100u64 {
         if marrow.record.is_recording(marrow.record.raw_dir(dir)) { return true }
         std.sys.Clock.sleep(std.time.millis(100))
     }

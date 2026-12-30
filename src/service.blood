@@ -1,9 +1,13 @@
-/// The job that starts the recorder by itself. On Linux this is a systemd user unit. Elsewhere
-/// there is none yet, and Marrow records only when somebody starts it.
+/// The job that starts the recorder by itself, for the user who runs `marrow setup` and without
+/// administrator rights: a systemd user unit, a launchd agent or a task of the Windows Task
+/// Scheduler.
 namespace marrow.service
 
-/// The first line of the unit. Files without it are not ours and stay untouched.
-const MARK: str = "# Written by `marrow setup`. Undo it with `marrow setup --mode manual --yes`."
+/// Every job says this. One without it is not ours and stays untouched.
+const MARK: str = "Written by `marrow setup`"
+
+/// The name of the launchd agent.
+const LABEL: str = "io.github.keith-com-de.marrow"
 
 @derive(Copy, std.Eq)
 pub enum State {
@@ -12,56 +16,133 @@ pub enum State {
     Off,
     /// Ours. `running` says whether it records right now.
     On { running: bool },
-    /// Somebody else wrote the unit.
+    /// Somebody else made the job.
     Foreign,
 }
 
+/// The file with the job. Windows keeps its own copy, there this one only tells whether the job
+/// is up to date.
 pub fn unit_path() -> Option<str> needs { std.sys.Env } {
+    if std.os.target() is .MacOs {
+        let home = std.sys.Env.var_non_empty("HOME") ?? return .None
+        return .Some("$home/Library/LaunchAgents/$LABEL.plist")
+    }
     let config = std.sys.config_dir() ?? return .None
-    .Some("$config/systemd/user/marrow.service")
+    if std.os.target() is .Windows { .Some("$config/marrow/task.xml") } else { .Some("$config/systemd/user/marrow.service") }
 }
 
-/// Runs `systemctl --user` and says whether it succeeded.
-priv fn systemctl(words: [str]) -> bool needs { std.sys.Process } {
-    let argv: Vec<str> = ["systemctl", "--user", "--quiet"]
-    for w in words { argv.push(w.clone()) }
-    try { std.sys.Process.run(std.sys.argv_command(argv))?; true } catch {
-        std.sys.IoError { .. } => false,
-        std.sys.Nonzero { .. } => false,
+/// What a program prints, `None` if it fails.
+priv fn run(argv: Vec<str>) -> Option<str> needs { std.sys.Process } {
+    let cmd = std.sys.argv_command(argv)
+    cmd.stdout = .Capture
+    cmd.timeout_ns = 30_000_000_000
+    try { .Some(std.sys.Process.run(cmd)?.stdout) } catch {
+        std.sys.IoError { .. } => .None,
+        std.sys.Nonzero { .. } => .None,
     }
 }
 
-pub fn look() -> State needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
-    if !(std.os.target() is .Linux) { return .Unavailable }
-    let path = unit_path() ?? return .Unavailable
-    if !systemctl(["show-environment"]) { return .Unavailable }
-    let text = std.sys.Fs.read(path) catch { std.sys.IoError { .. } => return .Off }
-    if !std.text.from_utf8_lossy(text.view_of()).starts_with(MARK) { return .Foreign }
-    .On { running: systemctl(["is-active", "marrow.service"]) }
+priv fn systemctl(words: [str]) -> bool needs { std.sys.Process } {
+    let argv: Vec<str> = ["systemctl", "--user", "--quiet"]
+    for w in words { argv.push(w.clone()) }
+    run(argv) is .Some(_)
 }
 
-/// Whether the jobs of this user also run while nobody is logged in.
+priv fn launchctl(words: [str]) -> Option<str> needs { std.sys.Process } {
+    let argv: Vec<str> = ["/bin/launchctl"]
+    for w in words { argv.push(w.clone()) }
+    run(argv)
+}
+
+/// Where launchd keeps the jobs of a user who is logged in at the screen.
+priv fn domain() -> str needs { std.sys.Process } { "gui/${(run(["/usr/bin/id", "-u"]) ?? "").trim()}" }
+
+/// A program that comes with Windows.
+priv fn system32(name: str) -> str needs { std.sys.Env } { "${std.sys.Env.var_non_empty("SystemRoot") ?? "C:\\Windows"}\\System32\\$name" }
+
+/// All users share one list of tasks, so the name says whose it is.
+priv fn task_name() -> str needs { std.sys.Env } { "Marrow ${std.sys.Env.var("USERNAME") ?? ""}" }
+
+priv fn schtasks(verb: str, more: [str]) -> Option<str> needs { std.sys.Env, std.sys.Process } {
+    let argv: Vec<str> = [system32("schtasks.exe"), verb.clone(), "/TN", task_name()]
+    for m in more { argv.push(m.clone()) }
+    run(argv)
+}
+
+/// `schtasks` answers in the language of the system, PowerShell does not.
+priv fn task_runs() -> bool needs { std.sys.Env, std.sys.Process } {
+    let ask = "(Get-ScheduledTask -TaskPath '\\' -TaskName '${task_name().replace("'", "''")}').State"
+    (run([system32("WindowsPowerShell\\v1.0\\powershell.exe"), "-NoProfile", "-NonInteractive", "-Command", ask]) ?? "").trim() == "Running"
+}
+
+pub fn look() -> State needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    if std.os.target() is .Windows {
+        let task = schtasks("/Query", ["/XML"]) ?? return .Off
+        return if task.contains(MARK) { .On { running: task_runs() } } else { .Foreign }
+    }
+    let path = unit_path() ?? return .Unavailable
+    let mac = std.os.target() is .MacOs
+    let at = if mac { domain() } else { "" }
+    if mac && launchctl(["print", at.clone()]) is .None || !mac && !systemctl(["show-environment"]) { return .Unavailable }
+    let text = std.sys.Fs.read(path) catch { std.sys.IoError { .. } => return .Off }
+    if !std.text.from_utf8_lossy(text.view_of()).contains(MARK) { return .Foreign }
+    .On { running: if mac { (launchctl(["print", "$at/$LABEL"]) ?? "").contains("state = running") } else { systemctl(["is-active", "marrow.service"]) } }
+}
+
+/// Whether the jobs of this user also run while nobody is logged in. Only systemd offers that.
 pub fn lingers() -> bool needs { std.sys.Fs, std.sys.Env } {
     let user = std.sys.Env.var("USER") ?? return false
     if user == "" || user.contains("/") { return false }
     std.sys.Fs.exists("/var/lib/systemd/linger/$user") catch { std.sys.IoError { .. } => false }
 }
 
-/// Whether `path` can stand in a unit without quoting rules that differ between its fields.
-pub fn plain_path(path: str) -> bool {
-    if !path.starts_with("/") { return false }
+/// Where to look if the job does not do what it should.
+pub fn hint(on: std.os.Os) -> str {
+    match on {
+        .MacOs => "See: launchctl print gui/$$(id -u)/$LABEL",
+        .Windows => "See the task that starts with Marrow in the Task Scheduler",
+        .Linux | .Wasm => "See: systemctl --user status marrow",
+    }
+}
+
+/// How to get rid of a job that is not ours.
+pub fn make_room(on: std.os.Os) -> str {
+    match on {
+        .MacOs => "launchctl bootout gui/$$(id -u)/$LABEL\nand move the file in ~/Library/LaunchAgents away",
+        .Windows => "taskschd.msc\nand delete the task that starts with Marrow",
+        .Linux | .Wasm => "systemctl --user disable --now marrow\nand move the file away",
+    }
+}
+
+/// Whether `path` can stand in a job without being misread. The fields of a unit have different
+/// rules for quotes, so there it must do without. The others are XML, which [[xml]] takes care of.
+pub fn plain_path(on: std.os.Os, path: str) -> bool {
+    let windows = on is .Windows
+    if !std.path.is_abs_in(if windows { .Windows } else { .Posix }, path) { return false }
     for i in 0..path.len() {
         let b = path.byte(i)
-        if b <= ' ' || b == 127 || b == '%' || b == '"' || b == '\'' || b == '\\' || b == '$' || b == ';' { return false }
+        if b < ' ' || b == 127 { return false }
+        if windows && (b == '"' || b == '%' || b == '$') { return false }
+        if on is .Linux && (b == ' ' || b == '%' || b == '"' || b == '\'' || b == '\\' || b == '$' || b == ';') { return false }
     }
     true
 }
 
-/// The unit that runs `program`. `config` is given if the settings are not in the usual place,
-/// because a job does not see the environment of the shell.
-pub fn unit(program: str, config: Option<str>) -> str {
+priv fn xml(s: str) -> str { s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") }
+
+/// The job that runs `program`. `config` is given if the settings are not in the usual place,
+/// because a job does not see the environment of the shell. `user` is the account on Windows.
+pub fn unit(on: std.os.Os, program: str, config: Option<str>, user: str) -> str needs { std.sys.Env } {
+    match on {
+        .MacOs => agent(program, config),
+        .Windows => task(system32("conhost.exe"), program, user),
+        .Linux | .Wasm => systemd(program, config),
+    }
+}
+
+pub fn systemd(program: str, config: Option<str>) -> str {
     let place = if config is .Some(c) { "Environment=XDG_CONFIG_HOME=$c\n" } else { "" }
-    "$MARK
+    "# $MARK. Undo it with `marrow setup --mode manual --yes`.
 [Unit]
 Description=Marrow, a system monitor with memory
 Documentation=https://github.com/keith-com-de/marrow
@@ -84,18 +165,108 @@ WantedBy=default.target
 "
 }
 
-/// Writes the unit and starts it, or starts it again if it runs. False if systemd refused.
-pub fn install(text: str) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
+pub fn agent(program: str, config: Option<str>) -> str {
+    let place = if config is .Some(c) { "\t<key>EnvironmentVariables</key>\n\t<dict><key>XDG_CONFIG_HOME</key><string>${xml(c)}</string></dict>\n" } else { "" }
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>
+<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">
+<!-- $MARK, which can also undo it. -->
+<plist version=\"1.0\">
+<dict>
+	<key>Label</key>
+	<string>$LABEL</string>
+	<key>ProgramArguments</key>
+	<array><string>${xml(program)}</string><string>record</string></array>
+$place	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<dict><key>SuccessfulExit</key><false/></dict>
+	<key>ProcessType</key>
+	<string>Background</string>
+	<key>Umask</key>
+	<integer>63</integer>
+</dict>
+</plist>
+"
+}
+
+/// A task has no way to run a console program without a window, so the console host of Windows
+/// runs it without one. The task starts when it is made and at every login. Every ten minutes it
+/// starts again if it ended, for Windows does not restart a program that failed.
+pub fn task(host: str, program: str, user: str) -> str {
+    let again = "<Repetition><Interval>PT10M</Interval></Repetition>"
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>
+<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">
+  <RegistrationInfo>
+    <Description>Marrow, a system monitor with memory. $MARK, which can also undo it.</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <RegistrationTrigger>$again</RegistrationTrigger>
+    <LogonTrigger>$again<UserId>${xml(user)}</UserId></LogonTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id=\"Author\">
+      <UserId>${xml(user)}</UserId>
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+  </Settings>
+  <Actions Context=\"Author\">
+    <Exec>
+      <Command>${xml(host)}</Command>
+      <Arguments>--headless \"${xml(program)}\" record</Arguments>
+    </Exec>
+  </Actions>
+</Task>
+"
+}
+
+/// Ends the job on macOS and Windows and waits until it is gone, at most ten seconds.
+priv fn end() needs { std.sys.Env, std.sys.Process, std.sys.Clock } {
+    let windows = std.os.target() is .Windows
+    let job = if windows { "" } else { "${domain()}/$LABEL" }
+    // Fails if it does not run, which is just as well.
+    let _ = if windows { schtasks("/End", []) } else { launchctl(["bootout", job.clone()]) }
+    for _ in 0..50u64 {
+        if windows && !task_runs() || !windows && launchctl(["print", job.clone()]) is .None { return }
+        std.sys.Clock.sleep(std.time.millis(200))
+    }
+}
+
+/// Writes the job and starts it, or starts it again if it runs. False if the system refused.
+pub fn install(text: str) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
     let path = unit_path() ?? return false
     marrow.record.make_parent(path)?
     std.sys.Fs.write(path, std.bytes.of_str(text))?
-    systemctl(["daemon-reload"]) && systemctl(["enable", "marrow.service"]) && systemctl(["restart", "marrow.service"])
+    if std.os.target() is .Linux { return systemctl(["daemon-reload"]) && systemctl(["enable", "marrow.service"]) && systemctl(["restart", "marrow.service"]) }
+    end()
+    if std.os.target() is .Windows { return schtasks("/Create", ["/XML", path, "/F"]) is .Some(_) }
+    let at = domain()
+    // Somebody may have switched it off by name, which outlives the file.
+    launchctl(["enable", "$at/$LABEL"]) is .Some(_) && launchctl(["bootstrap", at, path]) is .Some(_)
 }
 
-/// Stops the job and removes the unit.
-pub fn remove() -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
+/// Stops the job and removes it. False if the system refused.
+pub fn remove() -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
     let path = unit_path() ?? return false
-    if !systemctl(["disable", "--now", "marrow.service"]) { return false }
+    if std.os.target() is .Linux {
+        if !systemctl(["disable", "--now", "marrow.service"]) { return false }
+        std.sys.Fs.remove(path)?
+        return systemctl(["daemon-reload"])
+    }
+    end()
+    if std.os.target() is .Windows {
+        if schtasks("/Delete", ["/F"]) is .None { return false }
+        // The copy may be gone already.
+        if std.sys.Fs.exists(path)? { std.sys.Fs.remove(path)? }
+        return true
+    }
+    if launchctl(["print", "${domain()}/$LABEL"]) is .Some(_) { return false }
     std.sys.Fs.remove(path)?
-    systemctl(["daemon-reload"])
+    true
 }

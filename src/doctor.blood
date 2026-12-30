@@ -67,9 +67,9 @@ priv fn history_lines(dir: str) -> str needs { std.sys.Fs, std.sys.Clock } fails
 /// How the recorder starts.
 priv fn start_line() -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
     match marrow.service.look() {
-        .Unavailable => "Start      by hand, there is no user service manager here\n",
+        .Unavailable => "Start      by hand, nothing here can start it\n",
         .Off => "Start      by hand, `marrow setup` can change that\n",
-        .Foreign => "Start      by a marrow.service that `marrow setup` did not write\n",
+        .Foreign => "Start      by a job that `marrow setup` did not write\n",
         .On { running } => "Start      by itself, ${if marrow.service.lingers() { "when the machine starts" } else { "at login, and it ends at logout" }}${if running { "" } else { ", but it is stopped now" }}\n",
     }
 }
@@ -84,7 +84,7 @@ pub fn sight(s: marrow.model.Snapshot, on: std.os.Os) -> str {
     if on is .MacOs {
         return "Processes  $all, CPU, memory and disk use known for $known
            macOS tells them only for your own processes, the others are just names
-Disks      not read yet
+Disks      bytes only, how busy they are is not known
 Pressure   not available, spikes are found by CPU use only
 $NOT_SEEN"
     }

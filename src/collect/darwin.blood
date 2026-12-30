@@ -1,4 +1,4 @@
-/// macOS: asks the kernel through `sysctl`, Mach and `libproc`.
+/// macOS: asks the kernel through `sysctl`, Mach and `libproc`, and IOKit about disks.
 ///
 /// The kernel tells CPU time, memory and disk use only for processes of the same user. For the
 /// others Marrow knows that they exist, and nothing more, unless it runs as root.
@@ -35,6 +35,102 @@ shareable extern service DarwinSys {
     fn ticks_awake() -> u64 = "mach_absolute_time";
     @target(os: "macos")
     fn ticks() -> u64 = "mach_continuous_time";
+    // From here on IOKit and CoreFoundation. Their objects are addresses, 0 is none.
+    @target(os: "macos")
+    fn matching(class: std.ffi.CStr) -> u64 = "IOServiceMatching";
+    @target(os: "macos")
+    fn services(port: u32, matching: u64, mut found: u32) -> i32 = "IOServiceGetMatchingServices";
+    @target(os: "macos")
+    fn next(list: u32) -> u32 = "IOIteratorNext";
+    @target(os: "macos")
+    fn drop_object(object: u32) -> i32 = "IOObjectRelease";
+    @target(os: "macos")
+    fn search(entry: u32, plane: std.ffi.CStr, key: u64, allocator: u64, options: u32) -> u64 = "IORegistryEntrySearchCFProperty";
+    @target(os: "macos")
+    fn cf_string(allocator: u64, text: std.ffi.CStr, encoding: u32) -> u64 = "CFStringCreateWithCString";
+    @target(os: "macos")
+    fn cf_text(string: u64, @ptr mut out: [u8], size: i64, encoding: u32) -> u8 = "CFStringGetCString";
+    @target(os: "macos")
+    fn cf_get(dictionary: u64, key: u64) -> u64 = "CFDictionaryGetValue";
+    @target(os: "macos")
+    fn cf_number(number: u64, kind: i64, mut out: i64) -> u8 = "CFNumberGetValue";
+    @target(os: "macos")
+    fn cf_type(object: u64) -> u64 = "CFGetTypeID";
+    @target(os: "macos")
+    fn cf_dictionaries() -> u64 = "CFDictionaryGetTypeID";
+    @target(os: "macos")
+    fn cf_strings() -> u64 = "CFStringGetTypeID";
+    @target(os: "macos")
+    fn cf_numbers() -> u64 = "CFNumberGetTypeID";
+    @target(os: "macos")
+    fn cf_drop(object: u64) = "CFRelease";
+}
+
+const UTF8: u32 = 0x0800_0100
+/// Where to look for a property: here and in everything below, or here and in everything above.
+const BELOW: u32 = 1
+const ABOVE: u32 = 3
+
+/// A property of a driver or of its relatives. The caller gives it back with `cf_drop`.
+priv fn property(entry: u32, name: std.ffi.CStr, where_: u32) -> u64 needs { DarwinSys } {
+    if !(std.os.target() is .MacOs) { return 0 }
+    let key = DarwinSys.cf_string(0, name, UTF8)
+    if key == 0 { return 0 }
+    defer { DarwinSys.cf_drop(key) }
+    DarwinSys.search(entry, c"IOService", key, 0, where_)
+}
+
+/// What a dictionary says under a name, 0 if it is no dictionary. It belongs to the dictionary.
+priv fn entry_of(dictionary: u64, name: std.ffi.CStr) -> u64 needs { DarwinSys } {
+    if !(std.os.target() is .MacOs) { return 0 }
+    if dictionary == 0 || DarwinSys.cf_type(dictionary) != DarwinSys.cf_dictionaries() { return 0 }
+    let key = DarwinSys.cf_string(0, name, UTF8)
+    if key == 0 { return 0 }
+    defer { DarwinSys.cf_drop(key) }
+    DarwinSys.cf_get(dictionary, key)
+}
+
+priv fn text_of(string: u64) -> str needs { DarwinSys } {
+    if !(std.os.target() is .MacOs) { return "" }
+    if string == 0 || DarwinSys.cf_type(string) != DarwinSys.cf_strings() { return "" }
+    let b = std.bytes.Bytes.zeroed(128)
+    let s = b.slice_mut(0, 128)
+    if DarwinSys.cf_text(string, mut s, 128, UTF8) == 0 { return "" }
+    until_nul(b.view_of(), 0, 128)
+}
+
+priv fn number_of(number: u64) -> Option<u64> needs { DarwinSys } {
+    if !(std.os.target() is .MacOs) { return .None }
+    if number == 0 || DarwinSys.cf_type(number) != DarwinSys.cf_numbers() { return .None }
+    let n: i64 = 0
+    // 4 is a signed number of 64 bits.
+    if DarwinSys.cf_number(number, 4, mut n) == 0 || n < 0 { return .None }
+    .Some(n.to_u64())
+}
+
+/// Bytes read and written by each whole disk since it was attached. How long a disk was busy is
+/// not known here: its drivers count the time of every request, and those overlap.
+priv fn read_disks(mut names: marrow.model.Names, mut out: Vec<marrow.model.Row>) needs { DarwinSys } {
+    if !(std.os.target() is .MacOs) { return }
+    let found: u32 = 0
+    // The question is used up by asking it.
+    if DarwinSys.services(0, DarwinSys.matching(c"IOBlockStorageDriver"), mut found) != 0 || found == 0 { return }
+    defer { let _ = DarwinSys.drop_object(found) }
+    loop {
+        let driver = DarwinSys.next(found)
+        if driver == 0 { return }
+        defer { let _ = DarwinSys.drop_object(driver) }
+        let held: [u64; 3] = [property(driver, c"Statistics", 0), property(driver, c"BSD Name", BELOW), property(driver, c"Protocol Characteristics", ABOVE)]
+        let name = text_of(held[1])
+        // A mounted image is a file on a disk that is counted already.
+        let image = text_of(entry_of(held[2], c"Physical Interconnect Location")) == "File"
+        if name != "" && !image {
+            if number_of(entry_of(held[0], c"Bytes (Read)")) is .Some(r) {
+                if number_of(entry_of(held[0], c"Bytes (Write)")) is .Some(w) { out.push(device_row(mut names, "disk:$name", r, w)) }
+            }
+        }
+        for h in held { if h != 0 { DarwinSys.cf_drop(h) } }
+    }
 }
 
 /// Mach counts time in ticks of `numer / denom` nanoseconds.
@@ -216,6 +312,7 @@ fn Collector.read_darwin(mut c: Collector, mut s: marrow.model.Snapshot) needs {
     }
     s.system[marrow.model.S_IO_DENIED] = denied
     s.system[marrow.model.S_DROPPED] = dropped
+    read_disks(mut c.names, mut s.devices)
     // CTL_NET, PF_ROUTE, 0, 0, NET_RT_IFLIST2, 0
     if list([4, 17, 0, 0, 6, 0], mut all) { parse_interfaces(all.view_of(), mut c.names, mut s.devices) }
 }
