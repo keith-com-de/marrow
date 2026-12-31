@@ -114,11 +114,32 @@ pub fn launch(program: str, args: [str] = []) needs { std.sys.Process } fails { 
     }
 }
 
-/// Another program of Marrow in the same directory as this one, `None` if it is not there.
-pub fn beside(name: str) -> Option<str> needs { std.sys.Fs, std.sys.Process } {
+/// Waits until the program in the taskbar has ended. It holds a lock next to its file.
+pub fn wait_gone() -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    let path = wanted_path() ?? return true
+    let held = std.sys.Fs.lock_path_within(path, std.time.seconds(10)) catch { std.sys.IoError { kind, .. } => return !(kind is .TimedOut) }
+    std.sys.Fs.Lock.release(move held)
+    true
+}
+
+/// Ends the program in the taskbar and leaves everything else, so that a newer one can start.
+pub fn stop() -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    if wanted_path() is .Some(p) { remove(p) catch { std.sys.IoError { .. } => return false } }
+    wait_gone()
+}
+
+/// Another program of Marrow, `None` if it is not there. All are in one directory, except on macOS,
+/// where the window is an app.
+pub fn beside(name: str) -> Option<str> needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
     let me = std.sys.Process.self_path() catch { std.sys.IoError { .. } => return .None }
     let cut = me.len()
     while cut > 0 && me.byte(cut - 1) != '/' && me.byte(cut - 1) != '\\' { cut -= 1 }
     let path = "${me[0..cut]}$name${if std.os.target() is .Windows { ".exe" } else { "" }}"
-    if std.sys.Fs.exists(path) ?? false { .Some(path) } else { .None }
+    if std.sys.Fs.exists(path) ?? false { return .Some(path) }
+    if !(std.os.target() is .MacOs) { return .None }
+    let home = std.sys.Env.var_non_empty("HOME") ?? return .None
+    for at in ["$home/.local/bin/$name", "$home/Applications/Marrow.app/Contents/MacOS/$name"] {
+        if std.sys.Fs.exists(at) ?? false { return .Some(at.clone()) }
+    }
+    .None
 }

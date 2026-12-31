@@ -3,12 +3,14 @@
 
     python3 packaging/release.py DIR VERSION [BASE]
 
-DIR holds the programs. The installers and SHA256SUMS are written next to them. BASE is where the
+DIR holds the programs and the archives for the desktop, which desktop.py makes. The installers and SHA256SUMS are written next to them. BASE is where the
 files will be, the release on GitHub if left out.
 """
 import hashlib, pathlib, sys
 
-NAMES = {"LINUX": "marrow-linux-x64", "MACOS": "marrow-macos-arm64", "WINDOWS": "marrow-windows-x64.exe"}
+NAMES = {"LINUX": "marrow-linux-x64", "MACOS": "marrow-macos-arm64", "WINDOWS": "marrow-windows-x64.exe",
+         "DESKTOP_LINUX": "marrow-desktop-linux-x64.tar.gz", "DESKTOP_MACOS": "marrow-desktop-macos-arm64.tar.gz",
+         "DESKTOP_WINDOWS": "marrow-desktop-windows-x64.zip"}
 
 
 def render(out, version, base=None):

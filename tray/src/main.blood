@@ -4,6 +4,8 @@ namespace marrow.tray
 /// How often to look for load spikes in the history, which means reading a day of it.
 const LOOK_MS: i64 = 300_000
 const DAY_MS: i64 = 86_400_000
+/// How often to look whether the icons are still wanted.
+const ASK_NS: u64 = 2_000_000_000
 
 priv struct Source {
     priv dir: str
@@ -109,13 +111,20 @@ priv fn follow(dir: str, stays: bool) needs { std.sys.Fs, std.sys.Clock, std.sys
             for i in 0..4u64 { if look.shade == .Auto && active.has(marrow.icons.KINDS[i]) && trays[i].outdated() { outdated = true } }
             let now = std.perf.now_ns()
             if now >= next || outdated { break }
-            marrow.bar.wait(trays, next - now)
+            marrow.bar.wait(trays, std.num.min(next - now, ASK_NS))
+            if stays && !marrow.startup.is_wanted() { return }
         }
     }
 }
 
-priv fn switch(on: bool) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } {
-    try { if on { marrow.startup.switch_on(std.sys.Process.self_path()?)? } else { marrow.startup.switch_off()? }; 0 } catch {
+priv fn switch(on: bool) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Stdio } {
+    try {
+        // An installer replaces the programs next, so the old one has to be gone.
+        if !on { marrow.startup.switch_off()? }
+        if !marrow.startup.stop() { std.sys.Stdio.eprintln("marrow-tray: the icons do not go away"); return 1 }
+        if on { marrow.startup.switch_on(std.sys.Process.self_path()?)? }
+        0
+    } catch {
         marrow.setup.Refused { why, code } => { std.sys.Stdio.eprintln("marrow-tray: $why"); code },
         std.sys.IoError { kind, path } => { std.sys.Stdio.eprintln("marrow-tray: $path: $kind"); 1 },
     }
@@ -125,6 +134,7 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Proc
     provide { marrow.collect.DarwinSys, marrow.collect.WindowsSys, marrow.collect.OwnKernel, std.os.Libc, marrow.bar.Host } {
         let dir: Option<str> = .None
         let args = std.os.args()
+        if args.contains("--version") { std.sys.Stdio.write_out("$VERSION\n") catch { std.sys.IoError { .. } => return 1 }; return 0 }
         for i in 0..args.len() { if args[i] == "--dir" && i + 1 < args.len() { dir = .Some(args[i + 1].clone()) } }
         // For installers: the same as the switch in the window.
         if args.contains("--on") || args.contains("--off") { return switch(args.contains("--on")) }
@@ -133,11 +143,10 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Proc
         let set = marrow.setup.settings(dir, .None, .None) catch { e => { std.sys.Stdio.eprintln("marrow-tray: ${e.why}"); return e.code } }
         if !marrow.startup.is_wanted() { follow(set.dir, false); return 0 }
         // Started twice, by a login and by hand, there would be two sets of icons.
-        let only = std.sys.Fs.try_lock_path(marrow.startup.wanted_path() ?? "", .Exclusive) catch { std.sys.IoError { .. } => .None }
-        match move only {
-            .Some(held) => { follow(set.dir, true); std.sys.Fs.Lock.release(move held) },
-            .None => {},
-        }
+        // Waits a moment, because one that was just switched off may still be leaving.
+        let only = std.sys.Fs.lock_path_within(marrow.startup.wanted_path() ?? "", std.time.seconds(3)) catch { std.sys.IoError { .. } => return 0 }
+        follow(set.dir, true)
+        std.sys.Fs.Lock.release(move only)
         0
     }
 }

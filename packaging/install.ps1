@@ -4,6 +4,8 @@
 #
 # It puts one program into %LOCALAPPDATA%\Programs\Marrow and then runs `marrow setup`, which asks
 # before anything is recorded. With $env:MARROW_NO_SETUP = 1 it stops after the first part.
+# With $env:MARROW_DESKTOP = 1 it adds the window and the icons in the taskbar, with 0 it does not,
+# otherwise it asks.
 # Everything is inside of a function, so a download that breaks off does nothing, and no `exit`
 # closes the window of the person who runs this.
 function Install-Marrow {
@@ -14,7 +16,20 @@ function Install-Marrow {
     $dir = Join-Path $env:LOCALAPPDATA 'Programs\Marrow'
     $to = Join-Path $dir 'marrow.exe'
     $new = Join-Path $dir 'marrow.new.exe'
-    $old = Join-Path $dir 'marrow.old.exe'
+    $tray = Join-Path $dir 'marrow-tray.exe'
+    $parts = Join-Path $dir 'desktop.new'
+    # A program that runs cannot be replaced, but it can be renamed.
+    $replace = {
+        param($from, $name)
+        $at = Join-Path $dir "$name.exe"
+        $old = Join-Path $dir "$name.old.exe"
+        if (Test-Path $old) { Remove-Item $old -ErrorAction SilentlyContinue }
+        if (Test-Path $at) { Move-Item $at $old -Force }
+        Move-Item $from $at
+        Remove-Item $old -ErrorAction SilentlyContinue
+    }
+    # These have no console, so PowerShell would not wait. With -Wait it would wait for the icons, too.
+    $run = { param($words) $p = Start-Process $tray $words -PassThru; $null = $p.Handle; $p.WaitForExit(); $p.ExitCode -eq 0 }
 
     $cpu = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
     if ($cpu -ne 'AMD64') { throw "marrow: there is no program for Windows on $cpu, only for x86-64" }
@@ -35,15 +50,42 @@ function Install-Marrow {
         if ((Get-FileHash $new -Algorithm SHA256).Hash -ne $sha) { throw 'marrow: the download is damaged or was changed, nothing was installed' }
         $version = & $new --version
         if ($LASTEXITCODE -ne 0) { throw 'marrow: the program does not run here' }
-        # A program that runs cannot be replaced, but it can be renamed.
-        if (Test-Path $old) { Remove-Item $old -ErrorAction SilentlyContinue }
-        if (Test-Path $to) { Move-Item $to $old -Force }
-        Move-Item $new $to
+        & $replace $new 'marrow'
     } finally {
         if (Test-Path $new) { Remove-Item $new }
     }
-    Remove-Item $old -ErrorAction SilentlyContinue
     Write-Host "Installed $version as $to"
+
+    $asks = -not $env:MARROW_NO_SETUP -and -not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected
+    # An update brings along what is there, and icons that are already on start again.
+    $on = Test-Path (Join-Path $env:APPDATA 'marrow\taskbar')
+    $want = if ($env:MARROW_DESKTOP) { $env:MARROW_DESKTOP -ne '0' } else { Test-Path $tray }
+    if (-not $want -and -not $env:MARROW_DESKTOP -and $asks) {
+        Write-Host ''
+        $want = $on = (Read-Host 'Also install a window with the history, and small icons in the taskbar that show the load? [y/N]') -match '^[yY]'
+    }
+    if ($want) {
+        try {
+            if (Test-Path $parts) { Remove-Item $parts -Recurse }
+            New-Item -ItemType Directory $parts | Out-Null
+            $zip = Join-Path $parts 'archive.zip'
+            Invoke-WebRequest '@BASE@/marrow-desktop-windows-x64.zip' -OutFile $zip -UseBasicParsing
+            if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne '@SHA_DESKTOP_WINDOWS@') { throw 'marrow: the download is damaged or was changed, the window and the icons were not installed' }
+            Expand-Archive $zip $parts
+            foreach ($name in 'marrow-tray', 'marrow-window') { & $replace (Join-Path $parts "$name.exe") $name }
+        } finally {
+            if (Test-Path $parts) { Remove-Item $parts -Recurse }
+        }
+        $link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Marrow.lnk'))
+        $link.TargetPath = Join-Path $dir 'marrow-window.exe'
+        $link.Description = 'System monitor that remembers'
+        New-Item -ItemType Directory -Force (Split-Path $link.FullName) | Out-Null
+        $link.Save()
+        Write-Host 'Installed the window, it is in the start menu as Marrow'
+        if (-not $on) { Write-Host "The icons in the taskbar are off. To switch them on, run`n  & '$tray' --on" }
+        elseif (& $run '--on') { Write-Host 'The icons are in the taskbar, at first maybe behind its arrow. Their menu leads to the settings' }
+        else { Write-Host 'The icons could not be started' }
+    }
 
     # The Path of this user, read and written as it is, because it may contain names such as %USERPROFILE%.
     $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
@@ -56,11 +98,11 @@ function Install-Marrow {
     }
     $key.Close()
     if (($env:Path -split ';') -notcontains $dir) { $env:Path += ";$dir" }
-    if (-not $env:MARROW_NO_SETUP -and -not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected) {
+    if ($asks) {
         Write-Host ''
         & $to setup
     } else {
-        Write-Host "`nNothing was started. To choose when to record, or to restart a recorder after an update, run`n  & '$to' setup"
+        Write-Host "`nNo recorder was started. To choose when to record, or to restart a recorder after an update, run`n  & '$to' setup"
     }
 }
 Install-Marrow

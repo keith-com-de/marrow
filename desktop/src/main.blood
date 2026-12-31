@@ -139,6 +139,7 @@ priv fn window(dir: str, back_ms: Option<i64>, manage: bool) -> u8 needs { Nativ
                 move c
             }
         }
+        if manage && is_replaced() { open = false }
         if !manage && s.fill(mut a) { w.invalidate() }
         if a.manage.wish is .Some(wish) {
             // Shows that something happens before it does. The window rests meanwhile.
@@ -172,6 +173,7 @@ priv fn window(dir: str, back_ms: Option<i64>, manage: bool) -> u8 needs { Nativ
 pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Stdio } {
     provide { Native, ui.WindowHost, marrow.collect.DarwinSys, marrow.collect.WindowsSys, marrow.collect.OwnKernel, std.os.Libc } {
         let args = std.os.args()
+        if args.contains("--version") { std.sys.Stdio.write_out("$VERSION\n") catch { std.sys.IoError { .. } => return 1 }; return 0 }
         let dir: Option<str> = .None
         let manage = false
         let back: Option<i64> = .None
@@ -182,6 +184,9 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Proc
             if args[i] == "--back" && i + 1 < args.len() { back = .Some((std.num.parse_i64(args[i + 1]) ?? 0) * 60_000) }
         }
         let set = marrow.setup.settings(dir, .None, .None) catch { e => { std.sys.Stdio.eprintln("marrow-window: ${e.why}"); return e.code } }
-        window(set.dir, back, manage)
+        let only: Option<std.sys.Fs.Lock> = if manage && !args.contains("--headless-render") { take_over() } else { .None }
+        let code = window(set.dir, back, manage)
+        if move only is .Some(held) { std.sys.Fs.Lock.release(move held) }
+        code
     }
 }

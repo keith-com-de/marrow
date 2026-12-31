@@ -38,6 +38,7 @@ New-Item -ItemType Directory -Force "$lab\files" | Out-Null
 icacls $lab /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null
 Copy-Item "$PSScriptRoot\desk-inside.ps1", "$PSScriptRoot\desk-type.py" $lab
 foreach ($n in 'marrow-linux-x64', 'marrow-macos-arm64', 'marrow-windows-x64.exe') { Copy-Item $marrow "$lab\files\$n" }
+foreach ($n in 'linux-x64.tar.gz', 'macos-arm64.tar.gz', 'windows-x64.zip') { Set-Content "$lab\files\marrow-desktop-$n" 'not in this test' }
 & $python "$PSScriptRoot\..\packaging\release.py" "$lab\files" test http://127.0.0.1:8123
 & $python -m venv "$lab\venv"
 & "$lab\venv\Scripts\python.exe" -m pip -q install pywinpty==3.1.2

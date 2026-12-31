@@ -38,6 +38,8 @@ Only this second way has been tried so far.
 
 A picture without a window: `./marrow-window --headless-render out.png --frames 3`.
 
+There is one settings window at a time. A new one closes the old one, because not every desktop lets a program bring a window to the front.
+
 Settings requests 1040 × 610 points. On Windows and macOS it removes resizing and zoom from the native window. On X11 it asks the window manager for equal minimum and maximum sizes. Wayland has only a minimum through Blood. When a larger window is imposed, the panel stays centered. History remains resizable.
 
 ## What was tested

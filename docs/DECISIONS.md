@@ -85,6 +85,8 @@ Newest last. A decision can be changed by a new entry that says why.
 
 **D34. Settings are a small window of fixed size, apart from the history.** (2026-12-31) It cannot be made bigger where the system lets a program say so. Where it does not, the content stays in the middle. There is no main switch for the taskbar: it is on while at least one icon is. The texts exist in English and German.
 
+**D35. The window and the icons are one more archive, and the installer asks.** (2026-12-31) Most of the download is the window, and a server needs neither. The answer without typing anything is no. An update brings along what is there. On macOS the window is an app in `~/Applications`, signed without a certificate like the other programs, see D23. Its icon there and on Windows is put in when packing, from the same drawing the window shows. On Linux everything but wgpu-native comes from the system, so the window needs glibc 2.38, more than the command does. [INSTALL.md](INSTALL.md)
+
 ## Open
 
 | | Question | Suggestion | Needed by |

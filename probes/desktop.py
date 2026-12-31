@@ -121,8 +121,16 @@ if sys.platform != "darwin":
 else:
     print("     the menu bar is", "light" if tray("--shade").returncode == 10 else "dark")
 
-w = subprocess.Popen([programs / f"marrow-window{end}", "--settings"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-time.sleep(8)
+def settings():
+    p = subprocess.Popen([programs / f"marrow-window{end}", "--settings"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    time.sleep(8)
+    return p
+
+
+old = settings()
+w = settings()
+check("a second settings window takes the place of the first", old.poll() == 0 and w.poll() is None, str(old.poll()))
+if old.poll() is None: old.kill()
 picture("settings")
 alive = w.poll() is None
 check("the window stays open", alive, "" if alive else f"exit {w.returncode}: {w.stdout.read().decode(errors='replace')[-600:]}")
@@ -159,7 +167,12 @@ if alive:
     w.kill()
     w.wait()
 
+if sys.platform == "darwin":
+    subprocess.run(["open", programs / "Marrow.app"], check=True)
+    time.sleep(6)
+    picture("app")
+    check("the app opens", subprocess.run(["pkill", "-f", "Marrow.app/Contents/MacOS"]).returncode == 0)
+
 r = tray("--off")
-time.sleep(5)
 check("off: it is gone", r.returncode == 0 and not running(), r.stderr.strip())
 sys.exit(bad > 0)

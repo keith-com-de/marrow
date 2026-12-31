@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Installs Marrow the way a person would, from a web server on this machine.
 
-    python3 probes/install.py MARROW
+    python3 probes/install.py MARROW [DESKTOP]
 
 The home directory is a temporary one and the questions of `marrow setup` are answered with q, so
 nothing on this machine changes, except on Windows, where the Path of the user gets one more
 directory. Runs on Linux, macOS and Windows.
+
+With DESKTOP, the archive of packaging/desktop.py, it also installs the window and switches the icons
+in the taskbar on and off, for which it needs psutil and a screen. Only for throwaway machines.
 """
 import functools, http.server, os, pathlib, shutil, subprocess, sys, tempfile, threading, time
 
@@ -18,8 +21,20 @@ version = subprocess.run([marrow, "--version"], capture_output=True, text=True, 
 root = pathlib.Path(tempfile.mkdtemp(prefix="marrow-install-"))
 files, home = root / "files", root / "home"
 files.mkdir(), home.mkdir()
-for name in NAMES.values():
-    shutil.copy(marrow, files / name)
+desktop = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else None
+
+
+def fill():
+    for name in NAMES.values():
+        if desktop and name == desktop.name:
+            shutil.copy(desktop, files / name)
+        elif "desktop" in name:
+            (files / name).write_bytes(b"not in this test")
+        else:
+            shutil.copy(marrow, files / name)
+
+
+fill()
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -64,7 +79,7 @@ def left():
 for shell in ["powershell", "pwsh"] if windows else ["sh"]:
     r = install(shell)
     check(f"{shell} installs", r.returncode == 0 and left() == [to.name] and version in r.stdout)
-    check("without a terminal it says how to go on", "Nothing was started" in r.stdout and "setup" in r.stdout)
+    check("without a terminal it says how to go on", "No recorder was started" in r.stdout and "setup" in r.stdout)
     if windows:
         import winreg
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
@@ -93,8 +108,57 @@ for name in NAMES.values():
     (files / name).unlink()
 r = install()
 check("a missing download changes nothing", "Installed" not in r.stdout and to.read_bytes() == before and left() == [to.name])
-for name in NAMES.values():
-    shutil.copy(marrow, files / name)
+fill()
+
+if desktop:
+    import psutil
+    bin = to.parent
+    window = home / "Applications/Marrow.app/Contents/MacOS/marrow-window" if sys.platform == "darwin" else bin / ("marrow-window.exe" if windows else "marrow-window")
+    tray = bin / ("marrow-tray.exe" if windows else "marrow-tray")
+    more = "-s -- --no-setup --desktop"
+
+    def icons():
+        return [p.pid for p in psutil.process_iter(["exe", "cmdline"]) if (p.info["exe"] or "").removesuffix(" (deleted)") == str(tray.resolve()) and "--on" not in p.info["cmdline"]]
+
+    def switch(word):
+        return subprocess.run([tray, word], env=env, timeout=60).returncode == 0
+
+    env["MARROW_DESKTOP"] = "1"
+    r = install(more=more)
+    check("the window and the icons are added", window.exists() and tray.exists() and "are off" in r.stdout and not icons())
+    said = subprocess.run([window, "--version"], env=env, capture_output=True, text=True, timeout=30).stdout
+    check("they have the same version", version in said)
+    if windows:
+        check("the window is in the start menu", (home / "roaming/Microsoft/Windows/Start Menu/Programs/Marrow.lnk").exists())
+    elif sys.platform == "linux":
+        entry = home / ".local/share/applications/marrow.desktop"
+        if shutil.which("desktop-file-validate"):
+            r = subprocess.run(["desktop-file-validate", entry], capture_output=True, text=True)
+            check("the entry in the menu is valid", r.returncode == 0 and not r.stdout.strip())
+        else:
+            print("     desktop-file-validate is missing, the entry in the menu was not checked")
+        check("it has an icon", (home / ".local/share/icons/hicolor/256x256/apps/marrow.png").exists())
+    switch("--on")
+    time.sleep(3)
+    first = icons()
+    check("the icons run", len(first) == 1)
+    del env["MARROW_DESKTOP"]
+    r = install()
+    time.sleep(3)
+    check("an update without options starts them again", "are in the taskbar" in r.stdout and len(icons()) == 1 and icons() != first)
+    before = tray.read_bytes()
+    with open(files / desktop.name, "ab") as f:
+        f.write(b"!")
+    r = install()
+    check("a changed archive is refused", "damaged or was changed" in r.stdout + r.stderr and tray.read_bytes() == before and len(icons()) == 1)
+    fill()
+    check("off: they are gone at once", switch("--off") and not icons())
+    names = {to.name, tray.name} | ({window.name} if window.parent == bin else set())
+    install()
+    check("nothing else is left there", set(left()) == names)
+    if not windows:
+        (bin / "marrow-window").unlink(missing_ok=True)
+        shutil.rmtree(home / ".config")
 
 # Cut inside of the function, where a script without one would already have done half of its work.
 end = ".ps1" if windows else ".sh"
@@ -117,7 +181,7 @@ if not windows:
     pid, fd = pty.fork()
     if pid == 0:
         os.execvpe("sh", ["sh", "-c", f"curl -fsSL {base}/install.sh | sh"], env)
-    seen, sent, until = b"", False, time.monotonic() + 40
+    seen, sent, refused, until = b"", False, False, time.monotonic() + 40
     while time.monotonic() < until:
         if select.select([fd], [], [], 1)[0]:
             try:
@@ -127,6 +191,9 @@ if not windows:
             if not got:
                 break
             seen += got
+        if not refused and b"[y/N]" in seen:
+            os.write(fd, b"n\n")
+            refused = True
         if not sent and b"such as 500MB" in seen:
             os.write(fd, b"q\n")
             sent = True
