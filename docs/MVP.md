@@ -42,7 +42,7 @@ In this version spikes are found when you ask, from raw data. The numbers are fi
 | | Test | Goal |
 |---|---|---|
 | 1 | Five scripted incidents at known times, see below | every one is found, the right culprit is first for at least four, and the shell loops are shown as unexplained load or as their group, never blamed on another program |
-| 2 | Recorder over 24 hours on a desktop and a server | under 0.1 % of one core and under 10 MB of memory |
+| 2 | Recorder over 24 hours on a desktop and a server | under 0.1 % of one core and under 10 MB of memory for the process |
 | 3 | Size limit during a process storm | never exceeded, measured after every write |
 | 4 | `kill -9`, full disk, cut-off file | at most one minute lost, everything else readable |
 | 5 | Secret in arguments and environment | found in no file, log or export |

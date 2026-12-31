@@ -4,11 +4,11 @@ Planned order of work. There are no dates. A milestone is done when its test pas
 
 ## Where we are
 
-As of 2026-12-30. **No milestone is done.** There is a test version, 0.1.0-alpha.2, for people who want to try it. The code for 0.1 is nearly complete, its proof is not.
+As of 2026-12-31. **No milestone is done.** There is a test version, 0.1.0-alpha.2, for people who want to try it. The code for 0.1 is nearly complete, its proof is not.
 
 | Part | Works | Missing |
 |---|---|---|
-| Recorder | system, processes, control groups, pressure, disks, networks. Size limit, damaged files, `setup` with a background job on all three systems | result of the first 24-hour run, which is under way |
+| Recorder | system, processes, control groups, pressure, disks, networks. Size limit, damaged files, `setup` with a background job on all three systems | 24 hours on a desktop |
 | Answers as text | `history`, `--at`, `inspect`, `doctor` | tests with real incidents |
 | JSON | `history`, `--at`, `inspect` | `doctor` |
 | Terminal view | live and past on one screen, a far and a near timeline, details of a program in wide windows, day and month overview, one program over time, sorting, filter, mouse, narrow and ASCII layouts | process tree, trial with new users, a week of real data |
@@ -22,7 +22,7 @@ The six tests of [MVP.md](MVP.md#it-works-when):
 | | Test | State |
 |---|---|---|
 | 1 | Five scripted incidents | the [scripts](../probes/README.md#incidents) are written, none has been run yet |
-| 2 | 24 hours of recording | running on a server, a desktop has to follow |
+| 2 | 24 hours of recording | [done on a server](BENCHMARKS.md#first-24-hours): CPU and the memory of the process are within the goal, the memory systemd counts is not. A desktop has to follow |
 | 3 | Size limit | tested in memory after every write, not yet with a real process storm |
 | 4 | `kill -9`, full disk, cut-off file | full disk and cut-off file tested in memory, `kill -9` not yet |
 | 5 | Secrets | tested in memory for recorded blocks, not yet with a real process, logs and exports |
@@ -30,12 +30,11 @@ The six tests of [MVP.md](MVP.md#it-works-when):
 
 **Next, in this order:**
 
-1. Evaluate the 24-hour run and publish its numbers. Settle P1 and P2 in [DECISIONS.md](DECISIONS.md#provisional). If size or load is off, that is fixed first.
-2. Run the five [incident scripts](../probes/README.md#incidents) against Marrow, atop and below, and publish the results, also if they are bad.
-3. Close the gaps in tests 3 to 5 with real processes and a real disk, and add JSON to `doctor`.
-4. Test 2 on a desktop, then test 6.
-5. Collect what testers of 0.1.0-alpha.2 report. This can be done next to steps 1 to 4.
-6. Decide with the results: release 0.1, or change course as described in [MVP.md](MVP.md#when-we-stop-or-change-course).
+1. Run the five [incident scripts](../probes/README.md#incidents) against Marrow, atop and below, and publish the results, also if they are bad.
+2. Close the gaps in tests 3 to 5 with real processes and a real disk, and add JSON to `doctor`.
+3. Test 2 on a desktop, then test 6.
+4. Collect what testers of 0.1.0-alpha.2 report. This can be done next to steps 1 to 3.
+5. Decide with the results: release 0.1, or change course as described in [MVP.md](MVP.md#when-we-stop-or-change-course).
 
 After that 0.2 needs its process tree and its trial with new users. O5 decides whether fetch comes first.
 
@@ -81,7 +80,7 @@ The desktop application comes after 1.0, because Blood's window framework needs 
 
 ## First steps
 
-Each step is one reviewable change. Steps 1 to 7 are done, except for the result of the 24-hour run and the JSON output of `doctor`. The terminal view of 0.2 was built early, see D16 in [DECISIONS.md](DECISIONS.md).
+Each step is one reviewable change. Steps 1 to 7 are done, except for the JSON output of `doctor`. The terminal view of 0.2 was built early, see D16 in [DECISIONS.md](DECISIONS.md).
 
 1. Project skeleton, pinned toolchain, continuous integration with tests, check and lint.
 2. `collect` for system and processes, tested with stored `/proc` files.

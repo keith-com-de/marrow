@@ -12,9 +12,9 @@ pub const LIMIT: u64 = 256_000_000
 pub const INTERVAL_S: u64 = 10
 /// Smaller limits hold too little to be useful.
 pub const LIMIT_MIN: u64 = 10_000_000
-/// What one day needs at the default interval. Provisional: 11 hours on one Linux machine with
-/// about 240 processes, `marrow doctor`, 2026-12-30.
-const DAY: u64 = 8_300_000
+/// What one day needs at the default interval: 24 hours on one Linux machine with about 230
+/// processes, `marrow doctor`, 2026-12-31. A busier machine needs more.
+const DAY: u64 = 8_500_000
 
 pub fn settings_path() -> Option<str> needs { std.sys.Env } {
     let config = std.sys.config_dir() ?? return .None

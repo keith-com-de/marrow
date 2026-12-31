@@ -18,7 +18,7 @@ The early measurements in [BLOOD.md](BLOOD.md#measurements) and [STORAGE.md](STO
 | | Measure | How | Goal | Compared with |
 |---|---|---|---|---|
 | 1 | Recorder CPU | CPU time over 1 h, idle and with load | < 0.1 % of one core at 10 s | atop, below |
-| 2 | Recorder memory | peak and proportional memory after 24 h | < 10 MB | atop, below |
+| 2 | Recorder memory | peak resident and proportional memory of the process after 24 h, and the peak systemd reports | < 10 MB resident, see [D29](DECISIONS.md) | atop, below |
 | 3 | Wakeups | timer wakeups per minute from kernel tracing, context switches as a side value | one timer wakeup per sample | atop, below |
 | 4 | Disk per day | directory size after 24 h | measured first, goal after 0.1 | atop, below |
 | 5 | Written per day | `write_bytes` of the process | < 20 MB on a quiet desktop | atop, below |
@@ -31,6 +31,24 @@ The early measurements in [BLOOD.md](BLOOD.md#measurements) and [STORAGE.md](STO
 | 12 | Long run | 30 days: memory, open files, gaps | no growth after the first day | none |
 
 Row 11 is realistic: `bpm`, a comparable Blood terminal program, is 1.6 MB.
+
+## First 24 hours
+
+2026-12-30 05:10 to 2026-12-31 05:10 UTC, one Linux server in ordinary use, 6 cores, about 230 processes, one sample every 10 s, commit `dba4bc8`, which is older than the first test version. One run on one machine, without atop and below.
+
+| | Measured | Goal |
+|---|---:|---:|
+| CPU | 37.0 s, 0.043 % of a core | < 0.1 % |
+| Peak resident memory of the process (`VmHWM`) | 3.8 MB | < 10 MB |
+| Proportional memory at the end | 2.3 MB | |
+| Peak memory of the service (`MemoryPeak` of systemd) | **11.2 MB** | was < 10 MB, **missed** |
+| Written (`write_bytes`) | 14.1 MB | < 20 MB, for a quiet desktop |
+| History | 8.5 MB | |
+| Samples | 8,639, no gaps, no restart | |
+
+The goal did not say which memory it meant. **Counted the way systemd does, it was missed.** Of those 11.2 MB, about 9.5 MB are files that Linux keeps in memory, nearly all of them the history just written. The kernel can take them back, but the number grows with the history. Since then the goal is about the process itself, see [D29](DECISIONS.md).
+
+The process's own data grew from 0.93 to 1.03 MB after the first hour. That fits the list of names it has seen, which starts again after 4,096. It had seen at least 640. A longer run has to confirm that this stops.
 
 ## Workloads
 

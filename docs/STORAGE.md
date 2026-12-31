@@ -1,6 +1,6 @@
 # Storage
 
-**Proposal:** append-only segment files with compressed blocks, no database engine. The decision becomes final after a 24-hour recording confirms it (check 1 in [BLOOD.md](BLOOD.md#feasibility-checks)).
+Append-only segment files with compressed blocks, no database engine. The first [24-hour recording](BENCHMARKS.md#first-24-hours) needed 8.5 MB, which settled it (D27 in [DECISIONS.md](DECISIONS.md)).
 
 ## What the data looks like
 
@@ -118,7 +118,7 @@ A process is identified by boot, process number and start time. To follow a prog
 
 ## Limits
 
-Provisional defaults:
+Defaults. Only the 10 seconds and the total of 256 MB are settled:
 
 | Series | Resolution | Kept for | Share of the limit |
 |---|---|---|---:|
