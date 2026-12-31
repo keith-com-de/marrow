@@ -24,15 +24,17 @@ const RECENT: u64 = 60
 
 /// What the user asked for on the command line.
 @derive(Copy)
-pub struct Drawing { pub ascii: bool = false, pub flat: bool = false }
+pub struct Drawing { pub ascii: bool = false, pub basic: bool = false, pub flat: bool = false }
 
 /// Runs until the user quits. Returns the exit code. `at` starts in the past.
 pub fn run(dir: str, at: Option<i64>, sort: marrow.show.Sort, drawing: Drawing) -> u8
     needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio, std.sys.Env, terminal.HostSys, std.os.Libc, std.os.ExitCleanup, marrow.collect.Kernel }
 {
     let caps = terminal.caps_from_env()
+    caps.color = depth(caps.color, std.os.target())
     let look = if caps.color is .Mono { Look.without_colour() } else { Look.dark() }
     look.ascii = drawing.ascii
+    look.basic = drawing.basic
     if drawing.flat { look = look.without_surface() }
     let host = terminal.Host.open()
     if !host.is_tty() {
@@ -104,6 +106,12 @@ pub fn run(dir: str, at: Option<i64>, sort: marrow.show.Sort, drawing: Drawing) 
     }
     let _ = terminal.Host.close(move host)
     0
+}
+
+/// Windows sets nothing that tells how many colours a console has. Every console that understands
+/// escape sequences, which the view needs anyway, has all of them.
+priv fn depth(told: std.sys.ColorDepth, on: std.os.Os) -> std.sys.ColorDepth {
+    if on is .Windows && !(told is .Mono) { .Truecolor } else { told }
 }
 
 priv fn wall() -> i64 needs { std.sys.Clock } { std.sys.Clock.wall().ns / 1_000_000 }
@@ -292,4 +300,10 @@ test "a spike with nothing before it blames nobody, and unknown disk use stays u
         let other = read_program("/raw", u, Program { name: "absent", title: "absent", group: "" })
         assert other.disk[0] == 0 && other.count[0] == 0
     }
+}
+
+test "Windows has all colours without saying so, but `NO_COLOR` still counts" {
+    assert depth(.C16, .Windows) is .Truecolor
+    assert depth(.Mono, .Windows) is .Mono
+    assert depth(.C16, .Linux) is .C16
 }

@@ -110,7 +110,7 @@ storm: at most 9,846,579 of 10,000,000 bytes, the oldest file had to go
 
 ## screens.py
 
-`python3 screens.py MARROW OUT [ARGS]` drives the terminal view in a real pseudo terminal on Linux, macOS and Windows and keeps what it drew.
+`python3 screens.py MARROW OUT [ARGS]` drives the terminal view in a real pseudo terminal on Linux, macOS and Windows and keeps what it drew. It fails if the view falls back to ASCII or to few colours. On Windows it sets no variables, as nobody else does.
 
 ## native.py
 

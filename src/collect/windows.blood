@@ -49,6 +49,20 @@ shareable extern service WindowsSys {
     fn interfaces(mut table: u64) -> u32 = "GetIfTable2";
     @target(os: "windows")
     fn free_table(table: u64) = "FreeMibTable";
+    @target(os: "windows")
+    fn console_window() -> u64 = "GetConsoleWindow";
+    @target(os: "windows")
+    fn class_name(window: u64, @ptr mut out: [u8], size: i32) -> i32 = "GetClassNameA";
+}
+
+/// Whether the console is the old window of Windows, which takes every character from one font.
+/// Windows Terminal and others get a hidden window of the class `PseudoConsoleWindow` instead.
+/// `WT_SESSION` is not enough: it is missing if Windows itself opens a program in Windows Terminal.
+pub fn is_classic_console() -> bool needs { WindowsSys } {
+    if !(std.os.target() is .Windows) { return false }
+    let name: [u8; 64] = [0; 64]
+    let n = WindowsSys.class_name(WindowsSys.console_window(), mut name, 64)
+    n > 0 && std.bytes.eq(name[0..n.to_u64()], b"ConsoleWindowClass")
 }
 
 /// A copy of memory that Windows owns.

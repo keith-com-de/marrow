@@ -62,6 +62,8 @@ Newest last. A decision can be changed by a new entry that says why.
 
 **D29. The memory goal is about the process.** (2026-12-31) It counts the resident memory of the recorder. systemd also counts the files it wrote, as long as Linux keeps them in memory, and that part grows with the history. By that count the first run missed the goal, 11.2 MB instead of 10. The kernel can take this memory back at any time. We changed what the goal means after seeing the result, so both numbers are published. [BENCHMARKS.md](BENCHMARKS.md#first-24-hours)
 
+**D30. Windows is asked what kind of window it is.** (2026-12-31) Up to 0.1.0-alpha.3 the view was ASCII in 16 colours on Windows, because it relied on variables that only exist elsewhere. Now it uses all colours there, and plain blocks if the console window is the old one, whose fonts lack the finer ones. The class of the window tells, because `WT_SESSION` is missing if Windows itself opens a program in Windows Terminal.
+
 ## Provisional
 
 **P3. Commands.** Of the proposed list we would keep `record`, `history`, `inspect`, `compare`, `export`, `fetch` and `doctor`.

@@ -27,7 +27,7 @@ The last column is the contrast ratio. Text needs 4.5, so **marrow, deep and emb
 
 - The background stays the terminal's own, except behind the far timeline and the key hints. That surface is a small step from the background the terminal reports. `--flat` leaves it out, for transparent windows.
 - On light terminals the bone tones flip to dark greys. The reds stay.
-- With 256 or 16 colours each role maps to a fixed entry. With `NO_COLOR` the view uses bold, dim and reverse.
+- With 256 or 16 colours each role maps to a fixed entry. Windows never says how many it has, so the view uses all of them there. With `NO_COLOR` the view uses bold, dim and reverse.
 - Load is never shown by colour alone. A number stands next to it.
 
 ## Rules for the layout
@@ -37,7 +37,7 @@ The last column is the contrast ratio. Text needs 4.5, so **marrow, deep and emb
 - `·` means not available. `×` in a graph means not recorded. `0` means zero.
 - The selected process stays selected when the order changes.
 - One line of key hints at the bottom, everything else behind `?`.
-- No Nerd Font needed. Two glyph sets: blocks and ASCII.
+- No Nerd Font needed. Three glyph sets: blocks, plain blocks for the old console window of Windows, and ASCII.
 - Nothing moves without a reason. No animation, no blinking.
 
 ## What came out differently
@@ -54,6 +54,7 @@ The last column is the contrast ratio. Text needs 4.5, so **marrow, deep and emb
 - **"What changed" is one line,** two in tall windows. It keeps its place when there is nothing to say.
 - Numbers are red only in `glow`, from half a core on. The darker reds are for shapes, as the table of colours demands.
 - **The time cursor is bone, not red,** in the graphs too.
+- **The old console window of Windows gets plainer blocks.** It takes every character from one font, and Consolas, Lucida Console and Courier New have neither eighths of a block nor heavy lines. Graphs move in half cells there. Windows Terminal shows the same as Linux.
 - Not there yet: the process tree, going to a typed time inside the view, comparing two ranges.
 
 ## Terminal view
@@ -180,7 +181,7 @@ firefox               6.2     2.1G
 
 ### ASCII only
 
-For the Linux console, serial lines and screen readers that struggle with Braille. Chosen automatically when the locale is not UTF-8, or with `--ascii`.
+For the Linux console, serial lines and screen readers that struggle with Braille. Chosen automatically when the locale is not UTF-8, or with `--ascii`. Windows has no such locale and never chooses it by itself.
 
 ```
 marrow  studio                                 14:32:10  replay  -3h 04m

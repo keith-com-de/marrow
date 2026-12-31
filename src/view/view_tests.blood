@@ -48,13 +48,19 @@ priv fn picture(mut u: Ui, cols: u64, rows: u64) -> str {
     out
 }
 
-test "every size and page paints, in Unicode and in ASCII" {
-    for ascii in [false, true] {
+/// What Consolas, Lucida Console and Courier New have in common, as far as the view needs it.
+const BASIC: str = "…·×•←→↑↓─│└┘▄█▌"
+
+priv fn is_basic(c: u32) -> bool { for b in BASIC.chars() { if b == c { return true } }; false }
+
+test "every size and page paints, in all three sets of characters" {
+    for (ascii, basic) in [(false, false), (false, true), (true, false)] {
         for page in [Page.Core, .Strata, .Program, .Help] {
             for rows_of in [Rows.Programs, .Processes, .Groups] { for size in [(1u64, 1u64), (29, 8), (30, 8), (40, 12), (56, 14), (60, 20), (78, 22), (80, 24), (100, 30), (140, 44), (250, 80)] {
                 let (cols, rows) = size
                 let u = sample_ui()
                 u.look.ascii = ascii
+                u.look.basic = basic
                 u.page = page
                 u.rows = rows_of
                 u.arrange()
@@ -64,6 +70,7 @@ test "every size and page paints, in Unicode and in ASCII" {
                     if back { u.go(T0 + 1_860_000) }
                     let p = picture(mut u, cols, rows)
                     assert !ascii || p.is_ascii()
+                    if basic { for c in p.chars() { assert c < 0x80 || is_basic(c) } }
                 }
             } }
         }

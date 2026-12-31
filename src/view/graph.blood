@@ -53,6 +53,8 @@ pub fn plot(mut g: terminal.Grid, l: Look, p: Plot, values: Vec<i64>, cursor: Op
             let style = terminal.Style { fg: if here { l.lit_heat(heat, p.calm) } else { l.heat(heat, p.calm) }, bg, attr: turn }
             let n = eighths(v, p.full, p.h, r)
             if l.ascii { put_glyph(mut g, p.x + c, y, if n >= 5 { "#" } else if n >= 1 { ":" } else { " " }, style) }
+            // Halves are all there is, and a line for next to nothing.
+            else if l.basic { put_glyph(mut g, p.x + c, y, if n >= 7 { "█" } else if n >= 3 { "▄" } else if n >= 1 { "_" } else { " " }, style) }
             else { terminal.put_eighth_v(mut g, p.x + c, y, n.to_u8(), style) }
         }
     }
@@ -79,8 +81,8 @@ pub fn layer(mut g: terminal.Grid, l: Look, p: Plot, values: Vec<i64>, cursor: O
             } else {
                 let heat = l.layer_heat(p.shade(v), p.calm)
                 // The cursor is a thin line, so that the load below it stays readable.
-                if here { put_glyph(mut g, x, y, "▏", terminal.style_fg_bg(l.bone, heat)) }
-                else { put_glyph(mut g, x, y, if p.slim { "▄" } else if r == 0 { "▆" } else { "█" }, terminal.style_fg(heat)) }
+                if here { put_glyph(mut g, x, y, l.sign("▏", "│", "|"), terminal.style_fg_bg(l.bone, heat)) }
+                else { put_glyph(mut g, x, y, if p.slim { "▄" } else if r == 0 { l.sign("▆", "▄", "#") } else { "█" }, terminal.style_fg(heat)) }
             }
         }
     }

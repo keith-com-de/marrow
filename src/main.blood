@@ -179,8 +179,10 @@ priv fn inspect(name: str, last: str, json: bool, dir: Option<str>) -> u8 needs 
     answer(text)
 }
 
-/// Whether the locale can show more than ASCII. An unset locale means `C`.
-priv fn is_utf8() -> bool needs { std.sys.Env } {
+/// Whether the terminal can show more than ASCII. An unset locale means `C`, except on Windows:
+/// there are no such variables, and the terminal library switches the console to UTF-8.
+priv fn is_utf8(on: std.os.Os) -> bool needs { std.sys.Env } {
+    if on is .Windows { return true }
     for name in ["LC_ALL", "LC_CTYPE", "LANG"] {
         let v = std.sys.Env.var(name) ?? ""
         if v.len() > 0 { let l = v.lower(); return l.contains("utf-8") || l.contains("utf8") }
@@ -188,13 +190,13 @@ priv fn is_utf8() -> bool needs { std.sys.Env } {
     false
 }
 
-priv fn look(v: View) -> u8 needs { marrow.collect.Kernel, std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdio, terminal.HostSys, std.os.Libc, std.os.ExitCleanup } {
+priv fn look(v: View) -> u8 needs { marrow.collect.Kernel, marrow.collect.WindowsSys, std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdio, terminal.HostSys, std.os.Libc, std.os.ExitCleanup } {
     let sort: marrow.show.Sort = match v.sort { "cpu" => .Cpu, "mem" => .Memory, "disk" => .Disk, "name" => .Name, _ => return refuse("--sort takes cpu, mem, disk or name") }
     let now = wall_ms()
     let at = if v.at is .Some(t) { marrow.when.moment(t, now) ?? return refuse("--at takes a time such as 14:30, 3h, 'yesterday 9:15' or '2026-12-30 14:30'") } else { now }
     if !v.plain && !v.json && std.sys.Stdio.is_tty(1) {
         let home = (wanted(v.dir, .None, .None) catch { e => return stop(e) }).dir
-        return marrow.view.run(home, if v.at is .Some(_) { .Some(at) } else { .None }, sort, marrow.view.Drawing { ascii: v.ascii || !is_utf8(), flat: v.flat })
+        return marrow.view.run(home, if v.at is .Some(_) { .Some(at) } else { .None }, sort, marrow.view.Drawing { ascii: v.ascii || !is_utf8(std.os.target()), basic: marrow.collect.is_classic_console(), flat: v.flat })
     }
     let raw = raw_or_refuse(v.dir) ?? return 1
     let found = marrow.timeline.frame_at(raw, at) catch { e => return failed(e) }
@@ -214,7 +216,7 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Proc
     provide { marrow.collect.DarwinSys, marrow.collect.WindowsSys, marrow.collect.OwnKernel, terminal.HostSys, std.os.Libc, std.os.ExitCleanup } { command(move c) }
 }
 
-priv fn command(move c: Cli) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Signals, std.sys.Stdio, marrow.collect.Kernel, terminal.HostSys, std.os.Libc, std.os.ExitCleanup } {
+priv fn command(move c: Cli) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Signals, std.sys.Stdio, marrow.collect.Kernel, marrow.collect.WindowsSys, terminal.HostSys, std.os.Libc, std.os.ExitCleanup } {
     match move c {
         .Look(v) => look(v),
         .History { last, json, dir } => history(last, json, dir),

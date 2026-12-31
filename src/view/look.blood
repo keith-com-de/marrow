@@ -29,6 +29,9 @@ pub struct Look {
     /// `NO_COLOR`: only bold, dim and reverse.
     pub mono: bool = false,
     pub ascii: bool = false,
+    /// Only characters that Consolas, Lucida Console and Courier New have. The old console window
+    /// of Windows shows a box for everything else.
+    pub basic: bool = false,
     pub flat: bool = false,
 }
 
@@ -61,6 +64,7 @@ pub fn Look.on_ground(l: Look, light: bool, rgb: Option<u32>) -> Look {
     if l.mono { return l }
     let to = if light { Look.light() } else { Look.dark() }
     to.ascii = l.ascii
+    to.basic = l.basic
     // A step from the terminal's own background, so that it fits any colour scheme.
     if rgb is .Some(c) { to.surface = terminal.hex_color(mix(c, to.lit, 12)) }
     if l.flat { return to.without_surface() }
@@ -111,6 +115,9 @@ priv fn along(r: [u32; 5], load: i64) -> u32 {
     let i = (v / 250).to_u64()
     mix(r[i], r[i + 1], v % 250)
 }
+
+/// The same sign in the three sets of characters.
+pub fn Look.sign(l: Look, full: str, basic: str, ascii: str) -> str { if l.ascii { ascii.clone() } else if l.basic { basic.clone() } else { full.clone() } }
 
 pub fn Look.ink(_l: Look, c: terminal.Color) -> terminal.Style { terminal.style_fg(c) }
 pub fn Look.strong(l: Look, c: terminal.Color) -> terminal.Style { terminal.Style { fg: c, bg: terminal.Color.Default, attr: terminal.ATTR_BOLD } }

@@ -103,6 +103,8 @@ def run(argv, out, cols, rows):
         shown.append(f"--- {name} {cols}x{rows}, {len(raw)} bytes\n{text}")
         if not text.strip():
             bad.append(f"{name}: nothing drawn")
+        elif name == "start" and (not set("▁▂▃▄▅▆▇█") & set(text) or b"38;2;" not in raw):
+            bad.append(f"{name}: no blocks or not all colours")
         elif text == before:
             bad.append(f"{name}: the key changed nothing")
         before = text
@@ -119,7 +121,13 @@ def run(argv, out, cols, rows):
 if __name__ == "__main__":
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    os.environ.update(TERM="xterm-256color", COLORTERM="truecolor", LANG="C.UTF-8")
+    told = dict(TERM="xterm-256color", COLORTERM="truecolor", LANG="C.UTF-8")
+    if os.name == "nt":
+        # Windows sets none of these. Setting them here once hid that people there only got ASCII.
+        for name in [*told, "LC_ALL", "LC_CTYPE", "WT_SESSION"]:
+            os.environ.pop(name, None)
+    else:
+        os.environ.update(told)
     program, out = os.path.abspath(sys.argv[1]), sys.argv[2]
     os.makedirs(out, exist_ok=True)
     bad = []

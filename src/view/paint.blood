@@ -85,7 +85,7 @@ priv fn paint_head(mut g: terminal.Grid, u: Ui) {
     let x = put(mut g, l, 1, 0, "marrow", l.strong(l.bone))
     let end = u.width - 1
     let live = u.is_live()
-    let state = if live { if l.ascii { "* live" } else { "● live" } } else { "${marrow.text.span(u.now_ms - u.moment())} ago" }
+    let state = if live { "${l.sign("●", "•", "*")} live" } else { "${marrow.text.span(u.now_ms - u.moment())} ago" }
     let at = put_right(mut g, l, end, 0, state, l.ink(l.muted))
     at = put_right(mut g, l, at - 2, 0, u.when(u.moment(), true), l.strong(l.bone))
     if x + 2 + u.host.str_width() < at { x = put(mut g, l, x + 2, 0, u.host, l.quiet()) }
@@ -118,7 +118,7 @@ priv fn paint_foot(mut g: terminal.Grid, u: Ui) {
     }
     let arrows = if l.ascii { "left/right" } else { "←→" }
     let updown = if l.ascii { "up/down" } else { "↑↓" }
-    let go = if l.ascii { "enter" } else { "↵" }
+    let go = l.sign("↵", "enter", "enter")
     if u.page == .Help { hints(mut g, u, [("any key", "back")], u.width); return }
     let end = put_right(mut g, l, u.width - 1, u.height - 1, "all keys", l.quiet()) - 2
     let _ = put(mut g, l, end, u.height - 1, "?", l.strong(l.muted))
@@ -243,7 +243,7 @@ priv fn paint_far(mut g: terminal.Grid, mut u: Ui, y0: u64, all: bool) -> u64 {
     let a = u.column_in(std.num.max(u.start(), from) + 1, from, span) ?? 0
     let b = std.num.max(u.column_in(std.num.min(u.end(), from + span), from, span) ?? a, a)
     for c in a..=b {
-        let mark = if l.ascii { "^" } else if a == b { "╹" } else if c == a { "┗" } else if c == b { "┛" } else { "━" }
+        let mark = if a == b { l.sign("╹", "│", "^") } else if c == a { l.sign("┗", "└", "^") } else if c == b { l.sign("┛", "┘", "^") } else { l.sign("━", "─", "^") }
         let _ = put(mut g, l, u.graph_x + c, y, mark, l.ink(l.bone))
     }
     y += 1
@@ -291,7 +291,7 @@ priv fn paint_spikes(mut g: terminal.Grid, u: Ui, y: u64) {
         if s.to_ms <= u.start() || s.from_ms >= u.end() { continue }
         let from = u.column_of(std.num.max(s.from_ms, u.start()) + 1) ?? 0
         let to = u.column_of(std.num.min(s.to_ms, u.end())) ?? from
-        for c in from..=to { let _ = put(mut g, l, u.graph_x + c, y, if l.ascii { "=" } else { "━" }, l.strong(l.glow)) }
+        for c in from..=to { let _ = put(mut g, l, u.graph_x + c, y, l.sign("━", "─", "="), l.strong(l.glow)) }
     }
 }
 
@@ -506,8 +506,8 @@ priv fn paint_bar(mut g: terminal.Grid, l: Look, x: u64, y: u64, w: u64, load: i
     for i in 0..w {
         let n = halves - std.num.min(halves, i * 2)
         if l.ascii { if n > 0 { let _ = put(mut g, l, x + i, y, "=", style) } }
-        else if n > 0 { let _ = put(mut g, l, x + i, y, if n == 1 { "╸" } else { "━" }, style) }
-        else if !l.mono { let _ = put(mut g, l, x + i, y, "━", b.plain(l.track)) }
+        else if n > 0 { let _ = put(mut g, l, x + i, y, if n == 1 { l.sign("╸", "▄", "=") } else { l.sign("━", "▄", "=") }, style) }
+        else if !l.mono { let _ = put(mut g, l, x + i, y, l.sign("━", "▄", "="), b.plain(l.track)) }
     }
 }
 
@@ -627,7 +627,7 @@ priv fn paint_event(mut g: terminal.Grid, u: Ui, s: marrow.timeline.Spike, y: u6
     let b = Ground { bg, turn }
     if on { for r in 0..2u64 { for x in 0..u.width { let _ = put(mut g, l, x, y + r, " ", b.plain(l.text)) } } }
     let worst = std.num.max(s.cpu, std.num.max(s.memory_wait, s.disk_wait) * 2)
-    let _ = put(mut g, l, 2, y, if l.ascii { "*" } else { "●" }, b.plain(l.heat(worst, false)))
+    let _ = put(mut g, l, 2, y, l.sign("●", "•", "*"), b.plain(l.heat(worst, false)))
     let x = put(mut g, l, 4, y, u.when(s.from_ms, false), b.bold(l.bone))
     x = put(mut g, l, std.num.max(x + 3, 24), y, marrow.text.span(s.to_ms - s.from_ms), b.plain(l.text))
     let _ = put(mut g, l, std.num.max(x + 3, 38), y, marrow.show.reason(s), b.plain(l.muted))
