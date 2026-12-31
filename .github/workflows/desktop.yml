@@ -1,0 +1,95 @@
+# Builds the programs for the desktop on all three systems, starts them and takes pictures.
+name: desktop
+on:
+  push:
+    branches: ["probe/desktop"]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, archive: linux-x86_64.tar.gz, sha256: 6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b }
+          - { os: macos-15, archive: macos-arm64.tar.gz, sha256: 67037f4b13d6e8eacfd9f320dac2a02f9f6fe393263bed06d02ba281db2d9ee1 }
+          - { os: windows-2025, archive: windows-x86_64.zip, sha256: 096ab95093b94792736121437f43f5eed7a240d14030196c126db79dd1f6aa0b }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    env:
+      BLOOD_VERSION: 0.0.28
+      BLOOD_CPU: generic
+      BLOOD_NO_RELR: 1
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Install the pinned Blood release
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o "blood-${{ matrix.archive }}" "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/blood-$BLOOD_VERSION-${{ matrix.archive }}"
+          python3 -c "import hashlib,sys; sys.exit(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest() != sys.argv[2])" "blood-${{ matrix.archive }}" "${{ matrix.sha256 }}"
+          python3 -c "import shutil,sys; shutil.unpack_archive(sys.argv[1], 'blood')" "blood-${{ matrix.archive }}"
+          at=$(dirname "$(find "$PWD/blood" \( -name blood -o -name blood.exe \) -type f | head -1)")
+          chmod +x "$at"/blood* || true
+          if command -v cygpath > /dev/null; then at=$(cygpath -w "$at"); fi
+          echo "$at" >> "$GITHUB_PATH"
+      - name: Install what the window needs on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -yqq --no-install-recommends clang-19 lld-19 libwayland-dev libxcb1-dev libxcb-*-dev libxkbcommon-dev libxkbcommon-x11-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev libdbus-1-dev mesa-vulkan-drivers libvulkan1 xvfb xfce4-panel dbus-x11 imagemagick adwaita-icon-theme fonts-dejavu-core
+          curl -fsSL -o wgpu.zip https://github.com/gfx-rs/wgpu-native/releases/download/v29.0.1.1/wgpu-linux-x86_64-release.zip
+          echo "95a4d90c071005a98d03eab348beaa6b07e16eb00d1dcdb9f8348f75eb97ec5a  wgpu.zip" | sha256sum -c
+          mkdir wgpu && (cd wgpu && python3 -m zipfile -e ../wgpu.zip .)
+          sudo cp -r wgpu/include/webgpu /usr/include/
+          # Only the static library, so that nobody has to install it.
+          sudo cp wgpu/lib/libwgpu_native.a /usr/lib/x86_64-linux-gnu/
+          rm -r wgpu wgpu.zip
+          echo "BLOOD_CC=clang-19" >> "$GITHUB_ENV"
+      - name: Check
+        run: tray/build.sh check && desktop/build.sh check
+      - name: Build
+        run: |
+          mkdir app; x=; [ "$RUNNER_OS" != Windows ] || x=.exe
+          blood build -o "app/marrow$x"
+          tray/build.sh "$PWD/app/marrow-tray$x"
+          desktop/build.sh "$PWD/app/marrow-window$x"
+          ls -l app
+      - name: Look at what the programs need
+        if: ${{ !cancelled() }}
+        run: |
+          case "$RUNNER_OS" in
+            Linux) for p in app/*; do echo "$p"; objdump -p "$p" | grep NEEDED; done ;;
+            macOS) otool -L app/* ;;
+            Windows) for p in app/*; do echo "$p"; objdump -p "$p" | grep 'DLL Name'; done ;;
+          esac
+      - name: Try them
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          py="$RUNNER_TEMP/venv/bin/python"
+          [ "$RUNNER_OS" != Windows ] || py="$RUNNER_TEMP/venv/Scripts/python.exe"
+          "$py" -m pip -q install psutil==7.2.2
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -s '-screen 0 1280x820x24' dbus-run-session -- bash -c "xfce4-panel & sleep 4; '$py' probes/desktop.py app shots"
+          else
+            "$py" probes/desktop.py app shots
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ !cancelled() }}
+        with:
+          name: desktop-shots-${{ matrix.os }}
+          path: shots
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ !cancelled() }}
+        with:
+          name: desktop-programs-${{ matrix.os }}
+          path: app
