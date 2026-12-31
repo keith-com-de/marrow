@@ -16,6 +16,9 @@ pub enum Msg {
     Open(i64),
     Live,
     Sort(marrow.show.Sort),
+    /// Shows the page with the switches, or the history.
+    Manage(bool),
+    Want(Wish),
     Quit,
 }
 
@@ -43,6 +46,7 @@ pub struct App {
     pub notes: Vec<Note> = [],
     pub notes_title: str = "",
     pub causes: Map<i64, str>,
+    pub manage: Manage = Manage {},
 }
 
 pub fn App.new() -> App { App { names: marrow.model.Names.new(), causes: Map.new() } }
@@ -134,6 +138,8 @@ pub fn App.apply(mut a: App, m: Msg) -> bool {
         .Open(t) => a.go(t),
         .Live => { a.cursor = .None },
         .Sort(by) => { a.sort = by; a.arrange() },
+        .Manage(on) => { a.manage.open = on; a.manage.problem = "" },
+        .Want(w) => if a.manage.wish is .None { a.manage.wish = .Some(w); a.manage.problem = "" },
         .Quit => return false,
     }
     true

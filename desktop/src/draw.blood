@@ -78,6 +78,7 @@ pub fn draw(a: App, mut v: ui.View<Msg>) {
     v.key(ui.KeyIn.Char { ch: 0x71 }, ui.Mods { cmd: true }, .Quit)
     v.col("root", ui.Box { h: .Fill, gap: 14.0, style: root }) { mut v =>
         draw_head(a, s, mut v)
+        if a.manage.open { draw_manage(a, s, mut v); return }
         draw_graphs(a, s, w - PAD * 2.0, if h > 900.0 { 190.0 } else { h * 0.2 }, mut v)
         v.row("below", ui.Box { h: .Fill, gap: 20.0 }) { mut v =>
             v.col("left", ui.Box { h: .Fill, gap: 12.0 }) { mut v =>
@@ -103,6 +104,8 @@ priv fn draw_head(a: App, s: Styles, mut v: ui.View<Msg>) {
             let quiet = v.style(ui.Style { pad: ui.Insets.xy(10.0, 4.0), radius: 6.0, bg: .Some(rgb(LINE)), hover_bg: .Some(rgb(0x3d3435)) })
             v.row("back", ui.Box { w: .Hug, style: quiet }) { mut v => v.on_click(.Live); v.text("t", "Back to live", s.text) }
         }
+        let page = v.style(ui.Style { pad: ui.Insets.xy(10.0, 4.0), radius: 6.0, bg: .Some(rgb(LINE)), hover_bg: .Some(rgb(0x3d3435)) })
+        v.row("page", ui.Box { w: .Hug, style: page }) { mut v => v.on_click(.Manage(!a.manage.open)); v.text("t", if a.manage.open { "History" } else { "Settings" }, s.text) }
     }
 }
 

@@ -75,3 +75,26 @@ test "columns keep the highest value and leave gaps open" {
     a.span_ms = 21_600_000
     assert a.columns(100, { p => p.cpu })[0] == -1
 }
+
+test "a switch asks once, and rests until it is done" {
+    let a = sample()
+    let _ = a.apply(.Manage(true))
+    let _ = a.apply(.Want(.Record(true)))
+    let _ = a.apply(.Want(.Taskbar(true)))
+    assert a.manage.wish == .Some(Wish.Record(true))
+}
+
+test "marrow setup gets the new value and keeps the other one" {
+    let m = Manage { background: true, limit: 256_000_000 }
+    assert std.text.join(setup_words("/m", m, .Limit(1_000_000_000)), " ") == "/m setup --mode login --limit 1GB --yes --json"
+    assert std.text.join(setup_words("/m", m, .Record(false)), " ") == "/m setup --mode manual --limit 256MB --yes --json"
+}
+
+test "the switch for the taskbar works only if there is a program for it" {
+    for there in [true, false] {
+        let a = sample()
+        a.manage = Manage { open: true, has_marrow: there, has_tray: there, limit: 256_000_000 }
+        send(mut a, .Activate { id: ui.key("root").child("manage").child("taskbar").child("on").child("s").child("action") })
+        assert a.manage.wish == if there { .Some(Wish.Taskbar(true)) } else { .None }
+    }
+}

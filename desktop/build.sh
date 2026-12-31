@@ -7,9 +7,10 @@
 # Blood lets a downloaded package read system headers only.
 set -e
 cd "$(dirname "$0")"
+rm -rf src/shared
 mkdir -p src/shared
-for f in model measure block store timeline text show; do cp "../src/$f.blood" src/shared/; done
-cp ../src/collect/collect.blood ../src/collect/linux.blood src/shared/
+for f in model measure block store timeline text show record service setup startup doctor; do cp "../src/$f.blood" src/shared/; done
+for f in collect darwin kernel linux windows; do cp "../src/collect/$f.blood" src/shared/; done
 if [ "$1" = check ]; then
     blood check
     blood lint

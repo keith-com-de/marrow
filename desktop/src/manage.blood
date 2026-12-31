@@ -1,0 +1,87 @@
+/// The second page: what runs, what is kept, and the switches for it.
+namespace marrow.desktop
+
+/// Sizes to choose from. Any other one can be set with `marrow setup`.
+pub const LIMITS: [u64; 4] = [100_000_000, 256_000_000, 512_000_000, 1_000_000_000]
+
+@derive(Copy, std.Eq)
+pub enum Wish { Record(bool), Limit(u64), Taskbar(bool) }
+
+pub struct Manage {
+    pub open: bool = false
+    pub recording: bool = false
+    /// Whether the recorder starts by itself.
+    pub background: bool = false
+    pub limit: u64 = 0
+    pub interval_s: u64 = 0
+    pub dir: str = ""
+    pub used: u64 = 0
+    pub per_day: Option<u64> = .None
+    pub first_ms: i64 = 0
+    pub taskbar: bool = false
+    /// Whether the programs these switches start are there.
+    pub has_marrow: bool = false
+    pub has_tray: bool = false
+    /// Carried out by the main loop. The switches rest until it is done.
+    pub wish: Option<Wish> = .None
+    pub problem: str = ""
+}
+
+/// What to call `marrow` with. It does the work, so that there is one way to set Marrow up.
+pub fn setup_words(program: str, m: Manage, w: Wish) -> Vec<str> {
+    let mode = if w is .Record(on) { on } else { m.background }
+    let limit = if w is .Limit(n) { n } else { m.limit }
+    [program.clone(), "setup", "--mode", if mode { "login" } else { "manual" }, "--limit", marrow.setup.size(limit), "--yes", "--json"]
+}
+
+priv fn line(s: Styles, mut v: ui.View<Msg>, key: str, name: str, about: str, control: |mut ui.View<Msg>| -> ()) {
+    v.row(key, ui.Box { align: .Center, gap: 16.0, min_h: 44.0, pad: ui.Insets.xy(16.0, 0.0) }) { mut v =>
+        v.col("t", ui.Box { gap: 3.0 }) { mut v =>
+            v.text("n", name, s.strong)
+            v.text("a", about, s.faint)
+        }
+        v.row("c", ui.Box { w: .Hug, align: .Center, gap: 6.0 }) { mut v => control(mut v) }
+    }
+}
+
+/// A line whose name is the switch itself. Without `works` it only says how things are.
+priv fn switch_line(s: Styles, mut v: ui.View<Msg>, key: str, name: str, about: str, on: bool, works: bool, wish: Wish) {
+    if !works { line(s, mut v, key, name, about) { mut v => v.text("s", if on { "on" } else { "off" }, s.muted) }; return }
+    v.col(key, ui.Box {}) { mut v =>
+        ui.kit.switch(mut v, "s", name, on, .Want(wish), .Dark)
+        v.row("a", ui.Box { pad: ui.Insets.xy(16.0, 0.0) }) { mut v => v.text("t", about, s.faint) }
+    }
+}
+
+priv fn draw_manage(a: App, s: Styles, mut v: ui.View<Msg>) {
+    let m = a.manage
+    let busy = m.wish is .Some(_)
+    let card = v.style(ui.Style { bg: .Some(rgb(PANEL)), radius: 8.0, pad: ui.Insets.xy(2.0, 14.0) })
+    v.col("manage", ui.Box { w: .Fixed { pt: 640.0 }, gap: 14.0 }) { mut v =>
+        v.col("record", ui.Box { gap: 14.0, style: card }) { mut v =>
+            let now = if m.recording { "Marrow is recording" } else { "Nothing is being recorded" }
+            switch_line(s, mut v, "on", "Record in the background", if m.has_marrow { "$now. Starts by itself at login" } else { "$now. The program marrow is not next to this one" }, m.background, !busy && m.has_marrow, .Record(!m.background))
+            line(s, mut v, "limit", "Space for the history", "The oldest part is deleted above this") { mut v =>
+                for i in 0..LIMITS.len {
+                    let n = LIMITS[i]
+                    let on = n == m.limit
+                    let pick = v.style(ui.Style { pad: ui.Insets.xy(10.0, 6.0), radius: 6.0, bg: .Some(rgb(if on { 0x4a2a2b } else { LINE })), hover_bg: .Some(rgb(if on { 0x4a2a2b } else { 0x3d3435 })) })
+                    v.row_ix(i, ui.Box { w: .Hug, style: pick }) { mut v =>
+                        if !on && !busy && m.has_marrow { v.on_click(.Want(.Limit(n))) }
+                        v.text("t", marrow.setup.size(n), if on { s.strong } else { s.muted })
+                    }
+                }
+            }
+            let day = if m.per_day is .Some(n) { ", about ${marrow.text.size((n / 1024).to_i64())} a day" } else { "" }
+            let since = if m.first_ms > 0 { "Since ${a.when(m.first_ms, "%H:%M")}" } else { "Empty" }
+            line(s, mut v, "used", "Used now", "$since$day, every ${m.interval_s} seconds, in ${m.dir}") { mut v =>
+                v.text("n", marrow.text.size((m.used / 1024).to_i64()), s.strong)
+            }
+        }
+        v.col("taskbar", ui.Box { gap: 14.0, style: card }) { mut v =>
+            switch_line(s, mut v, "on", "System monitor in the taskbar", if m.has_tray { "Shows the load all the time, also after a restart" } else { "The program marrow-tray is not next to this one" }, m.taskbar, !busy && m.has_tray, .Taskbar(!m.taskbar))
+        }
+        if busy { v.text("busy", "One moment …", s.muted) }
+        if m.problem != "" { v.text("problem", m.problem, s.hot) }
+    }
+}
