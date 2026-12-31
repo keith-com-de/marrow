@@ -1,0 +1,21 @@
+namespace marrow.icons
+
+test "every picture is 16 points wide and has its color in the line" {
+    for k in KINDS {
+        for r in rows(k) { assert r.len() == 16 }
+        let p = picture(k, 1000, 16)
+        assert p.len() == 1024
+        assert p[1020].to_u32() == color(k) >> 16 && p[1023] == 255
+    }
+}
+
+priv fn at(level: i64, x: u64) -> u32 { picture(.Memory, level, 16)[(15 * 16 + x) * 4].to_u32() }
+
+test "the line follows the load and never vanishes" {
+    assert at(0, 0) == 0x6f && at(0, 1) == 0x3a
+    assert at(500, 7) == 0x6f && at(500, 8) == 0x3a
+}
+
+test "rates fill the line by doubling" {
+    assert of_rate(0) == 0 && of_rate(15) == 0 && of_rate(1024) == 500 && of_rate(1_000_000) == 1000
+}

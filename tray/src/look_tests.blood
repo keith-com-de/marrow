@@ -1,0 +1,13 @@
+namespace marrow.look
+
+test "what is written is read back" {
+    let l = Look { disk: false, every_s: 5, language: .German }
+    assert parse(written(l), .English) == l
+    let none = Look { cpu: false, memory: false, disk: false, network: false }
+    assert parse(written(none), .English) == none && !none.any()
+}
+
+test "an empty file and unknown lines change nothing" {
+    assert parse("", .German) == Look { language: .German }
+    assert parse("color = red\nevery = 900\nlanguage = xx\nnonsense", .English) == Look {}
+}

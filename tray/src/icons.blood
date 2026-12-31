@@ -1,0 +1,61 @@
+/// The four small pictures of the taskbar. The window shows the same ones.
+namespace marrow.icons
+
+@derive(Copy, std.Eq)
+pub enum Kind { Cpu, Memory, Disk, Network }
+
+pub const KINDS: [Kind; 4] = [.Cpu, .Memory, .Disk, .Network]
+
+/// Red, green and blue in one number.
+pub fn color(k: Kind) -> u32 { match k { .Cpu => 0xff2f2f, .Memory => 0x6fe3a5, .Disk => 0xfbb724, .Network => 0x4aa8f0 } }
+
+const TILE: u32 = 0x0d0d0d
+const TRACK: u32 = 0x3a3a3a
+const INK: u32 = 0xf5f1ec
+
+/// How full the line under a picture is, in thousandths. Disks and networks have no 100 %, so each
+/// doubling between 16 KiB and 256 MiB per second counts the same.
+pub fn level(k: Kind, p: marrow.model.Point) -> i64 {
+    match k {
+        .Cpu => clamp(p.cpu),
+        .Memory => clamp(p.memory),
+        .Disk => of_rate(p.disk),
+        .Network => of_rate(p.net),
+    }
+}
+
+priv fn clamp(x: i64) -> i64 { std.num.min(std.num.max(x, 0), 1000) }
+
+priv fn of_rate(kib: i64) -> i64 {
+    let n: i64 = 0
+    let v = kib
+    while v >= 16 && n < 14 { v = v / 2; n += 1 }
+    n * 1000 / 14
+}
+
+/// 16 rows of 16 points. The last two are the line.
+priv fn rows(k: Kind) -> [str; 13] {
+    match k {
+        .Cpu => ["....#..##..#....", "....#..##..#....", "...##########...", ".###........###.", "...#..####..#...", "...#..#..#..#...", ".###..#..#..###.", "...#..#..#..#...", "...#..####..#...", ".###........###.", "...##########...", "....#..##..#....", "....#..##..#...."],
+        .Memory => ["................", "................", "................", ".##############.", ".#.##.#..#.##.#.", ".#.##.#..#.##.#.", ".#.##.#..#.##.#.", ".#............#.", ".##############.", "..#.#.#..#.#.#..", "..#.#.#..#.#.#..", "................", "................"],
+        .Disk => ["................", "..############..", "..#..........#..", "..#...####...#..", "..#..#....#..#..", "..#..#.##.#..#..", "..#..#....#..#..", "..#...####...#..", "..#..........#..", "..############..", "..#........#.#..", "..############..", "................"],
+        .Network => ["................", "...........#....", "............#...", ".#############..", "............#...", "...........#....", "................", "....#...........", "...#............", "..#############.", "...#............", "....#...........", "................"],
+    }
+}
+
+/// `side` times `side` points, red, green, blue and opacity in one byte each, from the top left.
+pub fn picture(k: Kind, level: i64, side: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity(side * side * 4)
+    let art = rows(k)
+    // At least one point, so that the line always shows whose picture it is.
+    let full = std.num.max((clamp(level).to_u64() * side + 999) / 1000, 1)
+    for y in 0..side {
+        let row = y * 16 / side
+        for x in 0..side {
+            let c = if row >= 14 { if x < full { color(k) } else { TRACK } } else if row < 13 && art[row].byte(x * 16 / side) == '#' { INK } else { TILE }
+            for shift in [16u32, 8, 0] { out.push((c >> shift & 255).to_u8()) }
+            out.push(255)
+        }
+    }
+    out
+}

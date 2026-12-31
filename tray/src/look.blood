@@ -1,0 +1,71 @@
+/// What the window decides about the taskbar, in a small file both programs read. Whether there is
+/// anything in the taskbar at all is a file of its own, see [[marrow.startup]].
+namespace marrow.look
+
+@derive(Copy, std.Eq)
+pub enum Language { English, German }
+
+@derive(Copy, std.Eq)
+pub struct Look {
+    pub cpu: bool = true
+    pub memory: bool = true
+    pub disk: bool = true
+    pub network: bool = true
+    pub every_s: u64 = 2
+    pub language: Language = .English
+}
+
+pub const EVERY: [u64; 4] = [1, 2, 5, 10]
+
+pub fn Look.has(l: Look, k: marrow.icons.Kind) -> bool { match k { .Cpu => l.cpu, .Memory => l.memory, .Disk => l.disk, .Network => l.network } }
+
+pub fn Look.set(mut l: Look, k: marrow.icons.Kind, on: bool) { match k { .Cpu => l.cpu = on, .Memory => l.memory = on, .Disk => l.disk = on, .Network => l.network = on } }
+
+pub fn Look.any(l: Look) -> bool { l.cpu || l.memory || l.disk || l.network }
+
+pub fn path() -> Option<str> needs { std.sys.Env } {
+    let config = std.sys.config_dir() ?? return .None
+    .Some("$config/marrow/desktop")
+}
+
+/// Lines nobody knows are left out, because an older program may read the file of a newer one.
+fn parse(text: str, first: Language) -> Look {
+    let out = Look { language: first }
+    for line in text.split("\n") {
+        let at = std.text.find_byte_in(line, 0, line.len(), '=')
+        if at >= line.len() { continue }
+        let value = line[at + 1..line.len()].trim()
+        match line[0..at].trim() {
+            "show" => {
+                let words = value.split(" ")
+                out.cpu = words.contains("cpu"); out.memory = words.contains("memory"); out.disk = words.contains("disk"); out.network = words.contains("network")
+            },
+            "every" => { let n = std.num.parse_u64(value) ?? 0; if n >= 1 && n <= 60 { out.every_s = n } },
+            "language" => { if value == "de" { out.language = .German } else if value == "en" { out.language = .English } },
+            _ => {},
+        }
+    }
+    out
+}
+
+fn written(l: Look) -> str {
+    let show = ""
+    if l.cpu { show.push(" cpu") }
+    if l.memory { show.push(" memory") }
+    if l.disk { show.push(" disk") }
+    if l.network { show.push(" network") }
+    "# Written by Marrow\nshow =$show\nevery = ${l.every_s}\nlanguage = ${if l.language == .German { "de" } else { "en" }}\n"
+}
+
+/// `first` is the language as long as nobody chose one.
+pub fn load(first: Language) -> Look needs { std.sys.Fs, std.sys.Env } {
+    let p = path() ?? return Look { language: first }
+    let raw = std.sys.Fs.read(p) ?? []
+    parse(std.text.from_utf8_lossy(raw.view_of()), first)
+}
+
+pub fn save(l: Look) needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
+    let p = path() ?? return
+    marrow.record.make_parent(p)?
+    std.sys.Fs.write(p, std.bytes.of_str(written(l)))?
+}
