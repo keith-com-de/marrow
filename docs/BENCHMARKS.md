@@ -52,31 +52,39 @@ The process's own data grew from 0.93 to 1.03 MB after the first hour. That fits
 
 ## Five incidents
 
-2026-12-31, the [five scripts](../probes/README.md#incidents) one after the other on the same server, Marrow 0.1.0-alpha.3 and atop 2.12.1 recording at the same time, both every 10 s and without root. One run each. Every script measured that its load was strong enough, so all five count. [Raw results](../probes/results/2026-12-31-incidents).
+2026-12-31, the [five scripts](../probes/README.md#incidents) one after the other on the same server, twice. Every script measured that its load was strong enough, so all ten runs count. Marrow is 0.1.0-alpha.3 with one sample every 10 s and without root, both times. The first time atop 2.12.1 ran next to it without root. The second time atop and below 0.11.0 ran as root, atop every 10 s and with its default of 10 minutes, below every 10 s and with its default of 5 s. Raw results of Marrow: [first](../probes/results/2026-12-31-incidents), [second](../probes/results/2026-12-31-incidents-root).
 
-| Load | Marrow `history` | atop, at the right time |
-|---|---|---|
-| one busy loop per core | found, `spinner` first | first in the default view |
-| shell loops starting `true` | found, `sh` first | first in the default view |
-| parallel compile | found, `make` first, then `cc1` | `cc1` first in the default view |
-| more memory than allowed | found, `hungry` first | pressure is shown. `hungry` is second when sorted by memory, and not at the top of the default view |
-| synced writes in a container | found, the container first | the busy disk is shown, but not who writes. Without root it cannot read that |
+**Marrow found ten of ten and named the right culprit first every time.** The goal was four of five.
 
-**Marrow found five of five and named the right culprit first in all five.** The goal was four. Next to `spinner` it also listed two programs of an automatic system update that ran at the same moment. They did use CPU time.
+atop and below do not look for spikes by themselves. So for them we looked up the known time and chose the fitting view, which is more help than a person would have. As root, second round:
 
-This is weaker than it looks. We wrote the loads ourselves, each ran once, for two minutes, on one machine that was quiet before. Real slowdowns are messier. The comparison is not even either:
+| Load | Marrow `history` | atop every 10 s | below every 5 s |
+|---|---|---|---|
+| one busy loop per core | `spinner` | `spinner` first in the default view | `spinner` first by CPU |
+| shell loops starting `true` | `sh` | `sh` right behind two processes of below | the same by process. First by control group, with 520 to 550 % |
+| parallel compile | `make`, then `cc1` | `cc1` first in the default view | `cc1` first by CPU |
+| more memory than allowed | `hungry` | second when sorted by memory | second by memory. The control group shows 89 % of its time waiting for memory |
+| synced writes in a container | the container | first when sorted by disk: the shells that start `dd` | first by disk: the shells, then `dd`, with their rates |
 
-- atop does not look for spikes by itself. We looked up the known times, a person would have to find them first.
-- atop is made to run as root, where it also sees who writes and programs that end between two samples. That was not tried, and neither was its default interval of ten minutes.
-- below is missing. There is no ready-made program, and it could not be built on that machine.
+**With root, a known time and the right view, atop and below show the cause of all five as well.** For the container they say more than Marrow, which names only the container. below lists every `dd` with its rate, because it also catches programs that end between two samples.
 
-| In 73 minutes | Marrow | atop |
-|---|---:|---:|
-| CPU | 1.9 s, 0.04 % of a core | 20.4 s, 0.5 % of a core |
-| Peak memory of the service, as systemd counts | 2.4 MB | 28 MB |
-| History | 0.4 MB | 15.6 MB |
+- Without root, atop could not say who writes. below was not tried without root.
+- Marrow adds up processes of the same name, the lists of the others above do not. atop can do that after a key press, below by control group.
+- With atop's default of 10 minutes, two minutes of load are thinned out. The busy loops and the compile are still first. The shell loops are not among the first four, and the memory incident does not show in the default view. The container cannot be judged, because the recording ended before that interval did.
 
-atop records much more about each process, among it the command line.
+What Marrow does differently is that it finds the moment by itself, without root and at a lower cost:
+
+| Second round, 73 minutes | CPU of one core | Peak memory of the service, as systemd counts | History |
+|---|---:|---:|---:|
+| Marrow, 10 s | 0.05 % | 1.9 MB | 0.5 MB |
+| atop, 10 s, root | 0.65 % | 186 MB | 26 MB |
+| atop, 10 min, root (default) | 0.03 % | 171 MB | 2.2 MB |
+| below, 10 s, root | 0.9 % | 280 MB | 35 MB |
+| below, 5 s, root (default) | 1.5 % | 157 MB | 55 MB |
+
+Without root, in the first round, atop needed 0.5 % of a core, 28 MB and 15.6 MB of history. Both record much more about each process, among it the command line. That is why their recordings are not published.
+
+This is weaker than it looks. We wrote the loads ourselves, each lasted two minutes, on one machine that was quiet before. Real slowdowns are messier. In the second round five recorders ran at the same time and saw each other.
 
 ## Workloads
 

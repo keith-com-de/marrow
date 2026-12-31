@@ -1,0 +1,137 @@
+[
+    {
+        "from_ms": 1798705370819,
+        "to_ms": 1798705480819,
+        "kind": "cpu",
+        "cpu_percent": 100.0,
+        "memory_wait_percent": 0.0,
+        "disk_wait_percent": 0.2,
+        "culprits": [
+            {
+                "name": "spinner",
+                "is_group": false,
+                "group": "/user.slice/user-1000.slice/user@1000.service/app.slice/marrow-incident-busy-585427.scope",
+                "processes": 6,
+                "cpu_change_percent": 579.8,
+                "memory_change_bytes": 0,
+                "read_bytes_per_second": 0,
+                "write_bytes_per_second": 0
+            }
+        ],
+        "unexplained_cpu_change_percent": 0.8
+    },
+    {
+        "from_ms": 1798706240833,
+        "to_ms": 1798706350820,
+        "kind": "cpu",
+        "cpu_percent": 96.0,
+        "memory_wait_percent": 0.0,
+        "disk_wait_percent": 0.5,
+        "culprits": [
+            {
+                "name": "sh",
+                "is_group": false,
+                "group": "/user.slice/user-1000.slice/user@1000.service/app.slice/marrow-incident-shells-610901.scope",
+                "processes": 8,
+                "cpu_change_percent": 526.4,
+                "memory_change_bytes": 8253440,
+                "read_bytes_per_second": 0,
+                "write_bytes_per_second": 633856
+            },
+            {
+                "name": "below",
+                "is_group": false,
+                "group": "/system.slice/cmp-below10.service",
+                "processes": 1,
+                "cpu_change_percent": 7.7,
+                "memory_change_bytes": 222089216,
+                "read_bytes_per_second": 0,
+                "write_bytes_per_second": 0
+            },
+            {
+                "name": "below",
+                "is_group": false,
+                "group": "/system.slice/cmp-below5.service",
+                "processes": 1,
+                "cpu_change_percent": 7.2,
+                "memory_change_bytes": 120496128,
+                "read_bytes_per_second": 0,
+                "write_bytes_per_second": 0
+            }
+        ],
+        "unexplained_cpu_change_percent": -0.5
+    },
+    {
+        "from_ms": 1798707110820,
+        "to_ms": 1798707220819,
+        "kind": "cpu",
+        "cpu_percent": 99.9,
+        "memory_wait_percent": 0.0,
+        "disk_wait_percent": 0.4,
+        "culprits": [
+            {
+                "name": "make",
+                "is_group": false,
+                "group": "/user.slice/user-1000.slice/user@1000.service/app.slice/marrow-incident-compile-1863131.scope",
+                "processes": 1,
+                "cpu_change_percent": 315.6,
+                "memory_change_bytes": 0,
+                "read_bytes_per_second": 386048,
+                "write_bytes_per_second": 196608
+            },
+            {
+                "name": "cc1",
+                "is_group": false,
+                "group": "/user.slice/user-1000.slice/user@1000.service/app.slice/marrow-incident-compile-1863131.scope",
+                "processes": 6,
+                "cpu_change_percent": 262.5,
+                "memory_change_bytes": 125345792,
+                "read_bytes_per_second": 5120,
+                "write_bytes_per_second": 0
+            }
+        ],
+        "unexplained_cpu_change_percent": -1.0
+    },
+    {
+        "from_ms": 1798707970819,
+        "to_ms": 1798708100818,
+        "kind": "memory",
+        "cpu_percent": 3.2,
+        "memory_wait_percent": 93.7,
+        "disk_wait_percent": 0.9,
+        "culprits": [
+            {
+                "name": "hungry",
+                "is_group": false,
+                "group": "/user.slice/user-1000.slice/user@1000.service/app.slice/marrow-incident-memory-1889113.scope",
+                "processes": 1,
+                "cpu_change_percent": 0.1,
+                "memory_change_bytes": 606875648,
+                "read_bytes_per_second": 0,
+                "write_bytes_per_second": 0
+            }
+        ],
+        "unexplained_cpu_change_percent": -0.1
+    },
+    {
+        "from_ms": 1798708840820,
+        "to_ms": 1798708970814,
+        "kind": "disk",
+        "cpu_percent": 4.0,
+        "memory_wait_percent": 0.0,
+        "disk_wait_percent": 72.5,
+        "culprits": [
+            {
+                "name": "/system.slice/docker-95f606d025c4b57073444c8ad489ad34135f261445c8b2723ebc72c8ccafe1bb.scope",
+                "is_group": true,
+                "group": "",
+                "processes": 1,
+                "cpu_change_percent": 2.7,
+                "memory_change_bytes": 708608,
+                "read_bytes_per_second": 0,
+                "write_bytes_per_second": 31558656
+            }
+        ],
+        "unexplained_cpu_change_percent": -0.7
+    }
+]

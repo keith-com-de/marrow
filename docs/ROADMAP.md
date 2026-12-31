@@ -21,19 +21,18 @@ The six tests of [MVP.md](MVP.md#it-works-when):
 
 | | Test | State |
 |---|---|---|
-| 1 | Five scripted incidents | [passed](BENCHMARKS.md#five-incidents), five of five with the right culprit first, one run each. atop ran next to it without root, below is missing |
-| 2 | 24 hours of recording | [done on a server](BENCHMARKS.md#first-24-hours): CPU and the memory of the process are within the goal, the memory systemd counts is not. A desktop has to follow |
+| 1 | Five scripted incidents | [passed](BENCHMARKS.md#five-incidents) twice, with the right culprit first in all ten runs. atop and below ran next to it as root |
+| 2 | 24 hours of recording | [done on a server](BENCHMARKS.md#first-24-hours): CPU and the memory of the process are within the goal, the memory systemd counts is not. A desktop is under way |
 | 3 | Size limit | passed on Linux, in memory after every write and in a [real storm](../probes/README.md#endurepy) of 600 processes that change their names and about 200 programs per second. The size was looked at every few milliseconds there, not after every write |
 | 4 | `kill -9`, full disk, cut-off file | passed on Linux with [real processes](../probes/README.md#endurepy) and a small file system. A power failure was not tried |
 | 5 | Secrets | passed on Linux with [real processes](../probes/README.md#secretspy), for the recording, the log and all answers. On macOS and Windows not tested |
-| 6 | Three people look for an incident | not started |
+| 6 | Three people look for an incident | postponed |
 
 **Next, in this order:**
 
-1. Run the five incidents again with atop as root and with below, which needs a machine where both can be installed.
-2. Test 2 on a desktop, then test 6.
-3. Collect what testers of 0.1.0-alpha.3 report. This can be done next to steps 1 and 2.
-4. Decide with the results: release 0.1, or change course as described in [MVP.md](MVP.md#when-we-stop-or-change-course).
+1. Finish test 2 on a desktop and publish its numbers.
+2. Collect what testers of 0.1.0-alpha.3 report. This can be done next to step 1.
+3. Decide with the results, and without test 6 for now: release 0.1, or change course as described in [MVP.md](MVP.md#when-we-stop-or-change-course).
 
 After that 0.2 needs its process tree and its trial with new users. O5 decides whether fetch comes first.
 
@@ -79,7 +78,7 @@ The desktop application comes after 1.0, because Blood's window framework needs 
 
 ## First steps
 
-Each step is one reviewable change. All of them are done, except that below is missing in step 8. The terminal view of 0.2 was built early, see D16 in [DECISIONS.md](DECISIONS.md).
+Each step is one reviewable change. All of them are done. The terminal view of 0.2 was built early, see D16 in [DECISIONS.md](DECISIONS.md).
 
 1. Project skeleton, pinned toolchain, continuous integration with tests, check and lint.
 2. `collect` for system and processes, tested with stored `/proc` files.
