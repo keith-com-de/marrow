@@ -82,17 +82,15 @@ priv struct MacTray {
     rows: Obj = Obj { raw: 0 }
 }
 
-// A 24-bit BMP, bottom row first. At 36 pixels each row already ends on a word boundary.
-fn bitmap(bar: Bar) -> Vec<u8> {
-    let b: Vec<u8> = ['B', 'M']
-    for n in [3942u32, 0, 54, 40, 36, 36, 0x00180001, 0, 3888, 0, 0, 0, 0] { for i in 0..4u32 { b.push((n >> i * 8).to_u8()) } }
-    let pixels = marrow.icons.picture(bar.kind, bar.level, 36, bar.light)
-    for y in 0..36u64 {
-        for x in 0..36u64 {
-            let i = ((35 - y) * 36 + x) * 4
-            b.push(pixels[i + 2]); b.push(pixels[i + 1]); b.push(pixels[i])
-        }
+/// A TIFF with opacity in one strip, the simplest format with it that macOS reads.
+fn tiff(bar: Bar) -> Vec<u8> {
+    let b: Vec<u8> = ['I', 'I', 42, 0, 8, 0, 0, 0, 11, 0]
+    // Tag, type (3 has two bytes, 4 has four), count, value. Four samples do not fit, so 146 is where they are.
+    for (tag, kind, count, value) in [(256u32, 3u32, 1u32, 36u32), (257, 3, 1, 36), (258, 3, 4, 146), (259, 3, 1, 1), (262, 3, 1, 2), (273, 4, 1, 154), (277, 3, 1, 4), (278, 3, 1, 36), (279, 4, 1, 5184), (284, 3, 1, 1), (338, 3, 1, 2)] {
+        for n in [tag | kind << 16, count, value] { for i in 0..4u32 { b.push((n >> i * 8).to_u8()) } }
     }
+    for n in [0u8, 0, 0, 0, 8, 0, 8, 0, 8, 0, 8, 0] { b.push(n) }
+    b.append_copy(marrow.icons.picture(bar.kind, bar.level, 36, bar.light))
     b
 }
 
@@ -101,7 +99,7 @@ priv fn show_mac(t: MacTray, bar: Bar, picture: bool, title: bool, menu: bool) n
     defer Mac.pool_pop(pool)
     let button = Mac.button(t.item)
     if picture {
-        let bytes = bitmap(bar)
+        let bytes = tiff(bar)
         let data = Mac.data(Mac.data_class(), bytes.view_of(), bytes.len())
         if Mac.image(Mac.alloc(Mac.image_class()), data) is .Some(image) {
             Mac.set_size(image, Size { w: 18.0, h: 18.0 })
