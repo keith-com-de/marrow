@@ -123,6 +123,15 @@ if not windows:
     check("a job that was switched off is on again", a["changes"] == ["restart the recorder"] and "switched off" not in call(marrow, "doctor")[1])
     second = recorders()
 
+if not windows:
+    shared, theirs = pathlib.Path(tempfile.mkdtemp()), pathlib.Path(tempfile.mkdtemp())
+    shared.chmod(0o770)
+    check("a directory of the group is refused, with the way out", "chmod go-w" in setup("--mode", "login", "--dir", str(shared), "--yes", code=1))
+    subprocess.run(["sudo", "-n", "chown", "nobody", theirs], check=True)
+    subprocess.run(["sudo", "-n", "chmod", "755", theirs], check=True)
+    check("so is one of somebody else", "belongs to somebody else" in setup("--mode", "login", "--dir", str(theirs), "--yes", code=1))
+    check("the old recorder still runs", recorders() == second and not list(shared.iterdir()))
+
 if windows:
     call("schtasks", "/End", "/TN", task)
     time.sleep(3)

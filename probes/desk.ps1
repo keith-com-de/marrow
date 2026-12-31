@@ -94,6 +94,10 @@ check 'the administrator replaces the old task' ($t -match 'over ended with 0' -
 $t = inside change Limited
 show 'changed in an ordinary window after that' $t
 check 'the ordinary window may change it now' ($t -match 'change ended with 0' -and $t -match 'Recorder +running')
+$t = inside broken Limited
+show 'the Task Scheduler refuses the new task after the old one is gone' $t
+check 'the old task is back and records' ($t -match 'refused: True' -and $t -match 'did not accept' -and $t -match 'Recorder +running')
+check 'the next change works again' ($t -match 'afterwards ended with 0')
 $t = inside free Highest
 show 'undone as administrator' $t
 check 'then it is gone' ($t -match 'Done\.' -and $t -match 'Recorder +not running')

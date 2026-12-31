@@ -83,14 +83,14 @@ priv fn record(interval: Option<u64>, limit: Option<str>, dir: Option<str>) -> u
 
 priv struct SetupFlags { mode: Option<str>, limit: Option<str>, interval: Option<u64>, dir: Option<str>, yes: bool, json: bool }
 
-priv fn setup(f: SetupFlags) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Stdio } {
+priv fn setup(f: SetupFlags) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Stdio, marrow.collect.Kernel } {
     try { setup_steps(f)? } catch {
         std.sys.IoError { kind, path } => failed(std.sys.IoError { kind, path }),
         marrow.setup.Refused { why, code } => stop(marrow.setup.Refused { why, code }),
     }
 }
 
-priv fn setup_steps(f: SetupFlags) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { marrow.setup.Refused, std.sys.IoError } {
+priv fn setup_steps(f: SetupFlags) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Stdio, marrow.collect.Kernel } fails { marrow.setup.Refused, std.sys.IoError } {
     let dialog = f.mode is .None && f.limit is .None && f.interval is .None && f.dir is .None && !f.yes && !f.json
     if dialog && !(std.sys.Stdio.is_tty(0) && std.sys.Stdio.is_tty(1)) {
         return refuse("setup asks questions in a terminal. Without one, use --mode manual or --mode login")

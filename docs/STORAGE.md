@@ -52,7 +52,7 @@ Segments are a file format, not a database. There is no query language, no updat
 
 ## Format
 
-One directory, `~/.local/state/marrow`, mode 0700, files 0600.
+One directory, `~/.local/state/marrow`, mode 0700, files 0600. On Linux and macOS the recorder refuses a directory that belongs to somebody else, or that the group or everybody may write to, because others could swap the files in it.
 
 ```
 raw/         one sample every 10 s

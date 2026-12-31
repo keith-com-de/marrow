@@ -35,6 +35,31 @@ $m = "$env:LOCALAPPDATA\Programs\Marrow\marrow.exe"
         }
         'over' { & $m setup --mode login --limit 96MB --yes; "over ended with $LASTEXITCODE"; & $m doctor }
         'change' { & $m setup --limit 80MB --yes; "change ended with $LASTEXITCODE"; & $m doctor }
+        'broken' {
+            # Programs that pass everything on, except that the first new task is refused.
+            $root = "$lab\windows"
+            New-Item -ItemType Directory -Force "$root\System32\WindowsPowerShell\v1.0" | Out-Null
+            Add-Type -OutputType ConsoleApplication -OutputAssembly "$lab\pass.exe" -TypeDefinition @'
+using System; using System.Diagnostics; using System.IO;
+class Pass { static int Main(string[] a) {
+    string own = Process.GetCurrentProcess().MainModule.FileName, flag = @"C:\marrow-desk\refused";
+    if (own.EndsWith("schtasks.exe") && a[0] == "/Create" && !File.Exists(flag)) { File.WriteAllText(flag, ""); return 1; }
+    Environment.SetEnvironmentVariable("SystemRoot", @"C:\Windows");
+    for (int i = 0; i < a.Length; i++) a[i] = "\"" + a[i] + "\"";
+    var p = Process.Start(new ProcessStartInfo(own.Replace(@"C:\marrow-desk\windows", @"C:\Windows"), string.Join(" ", a)) { UseShellExecute = false });
+    p.WaitForExit(); return p.ExitCode;
+} }
+'@
+            foreach ($n in 'schtasks', 'whoami', 'WindowsPowerShell\v1.0\powershell') { Copy-Item "$lab\pass.exe" "$root\System32\$n.exe" }
+            $env:SystemRoot = $root
+            cmd /c "marrow setup --limit 72MB --yes 2>&1"
+            $env:SystemRoot = 'C:\Windows'
+            "refused: $(Test-Path "$lab\refused")"
+            Start-Sleep 5
+            marrow doctor
+            marrow setup --limit 76MB --yes
+            "afterwards ended with $LASTEXITCODE"
+        }
         'free' { & $m setup --mode manual --yes; & $m doctor }
         'low' { & "$lab\venv\Scripts\python.exe" "$lab\desk-type.py" $line }
         'other' {

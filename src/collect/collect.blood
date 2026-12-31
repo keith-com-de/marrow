@@ -12,6 +12,9 @@ pub service Kernel {
     fn read(mut c: Collector, mut s: marrow.model.Snapshot) fails { std.sys.IoError };
     /// 36 characters that are different after every start of the machine.
     fn boot_id() -> str fails { std.sys.IoError };
+    /// Whether somebody else owns the directory `path`, and is not the administrator. Windows does
+    /// not say, there it is false.
+    fn is_foreign(path: str) -> bool fails { std.sys.IoError };
     /// The name of this machine, empty if it cannot be read.
     fn host_name() -> str;
 }
@@ -20,6 +23,7 @@ pub service Kernel {
 pub layer NoKernel: Kernel {
     fn read(mut _c: Collector, mut _s: marrow.model.Snapshot) fails { std.sys.IoError } { fail unsupported() }
     fn boot_id() -> str fails { std.sys.IoError } { fail unsupported() }
+    fn is_foreign(_path: str) -> bool fails { std.sys.IoError } { false }
     fn host_name() -> str { "" }
 }
 

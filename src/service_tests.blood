@@ -1,0 +1,53 @@
+/// Replacing the task of Windows, with a Task Scheduler that refuses.
+namespace marrow.service
+
+/// Keeps its task in a file. It refuses to delete it if `locked`, and to create a task that says "bad".
+layer Scheduler(locked: bool): std.sys.Process needs { std.sys.Fs } {
+    fn run_status(cmd: std.sys.Command) -> std.sys.Output fails { std.sys.IoError } {
+        let has = std.sys.Fs.exists("/task")?
+        let words: Vec<str> = []
+        for a in cmd.args { words.push("$a") }
+        let ok = match words[0] {
+            "/Query" => has,
+            "/Delete" => if has && !locked { std.sys.Fs.remove("/task")?; true } else { false },
+            "/Create" => {
+                let text = std.sys.Fs.read(words[4])?
+                if has || text.view_of().eq("bad") { false } else { std.sys.Fs.write("/task", text)?; true }
+            },
+            "/Run" => { std.sys.Fs.write("/ran", [1])?; has },
+            _ => false,
+        }
+        std.sys.Output { status: std.sys.Exit.Code { code: if ok { 0 } else { 1 } }, stdout: "", stderr: "" }
+    }
+    fn self_path() -> str fails { std.sys.IoError } { fail std.sys.io_of(std.os.ENOENT, "") }
+    fn pid() -> u32 { 1 }
+    fn kill(_pid: u64, _sig: i32) fails { std.os.Errno } { fail std.os.Errno { code: std.os.ESRCH } }
+    fn ignore_sigpipe() {}
+    fn exit(_code: u8) {}
+}
+
+priv fn holds(path: str, text: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.Fs.read(path)?.view_of().eq(text) }
+
+test "a task is replaced, and stays if the new one is refused" {
+    provide { std.sys.MemFs, std.sys.Env.Test, Scheduler(false) } {
+        assert replace_task("/xml", "one")?
+        assert replace_task("/xml", "two")? && holds("/task", "two")? && holds("/xml", "two")?
+        assert !replace_task("/xml", "bad")?
+        assert holds("/task", "two")? && holds("/xml", "two")?
+    }
+}
+
+test "a first task that is refused leaves nothing" {
+    provide { std.sys.MemFs, std.sys.Env.Test, Scheduler(false) } {
+        assert !replace_task("/xml", "bad")?
+        assert !std.sys.Fs.exists("/task")? && !std.sys.Fs.exists("/xml")?
+    }
+}
+
+test "a task that may not be deleted runs again" {
+    provide { std.sys.MemFs, std.sys.Env.Test, Scheduler(true) } {
+        assert replace_task("/xml", "one")?
+        assert !replace_task("/xml", "two")?
+        assert holds("/task", "one")? && holds("/xml", "one")? && std.sys.Fs.exists("/ran")?
+    }
+}

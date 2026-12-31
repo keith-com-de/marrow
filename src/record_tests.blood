@@ -73,8 +73,26 @@ test "many names start a new list without mixing them up" {
 }
 
 test "a recording can be in a folder without a path" {
-    provide { std.sys.MemFs } {
+    provide { std.sys.MemFs, marrow.collect.NoKernel } {
         prepare("history")?
         assert std.sys.Fs.exists("history/raw")?
     }
+}
+
+/// Everything belongs to somebody else.
+layer Foreign: marrow.collect.Kernel needs { marrow.collect.Kernel } {
+    fn is_foreign(_path: str) -> bool fails { std.sys.IoError } { true }
+    ..
+}
+
+test "the directory of somebody else is refused" {
+    provide { std.sys.MemFs, marrow.collect.NoKernel, Foreign } {
+        let refused = try { prepare("/theirs")?; "" } catch { std.sys.IoError { path, .. } => path.clone() }
+        assert refused.contains("belongs to somebody else")
+    }
+}
+
+test "only the owner may write" {
+    for fine in [0o700u16, 0o755, 0o750, 0o40700, 0] { assert !is_shared(fine) }
+    for bad in [0o770u16, 0o775, 0o702, 0o777, 0o40720, 0o1777] { assert is_shared(bad) }
 }

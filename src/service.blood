@@ -300,22 +300,28 @@ priv fn end(dir: str) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Process, 
     false
 }
 
+/// Puts the task into `path` and into the Task Scheduler, where it starts. False if that was
+/// refused. Then the old task runs again, for it is better than none.
+fn replace_task(path: str, text: str) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
+    let old: Option<Vec<u8>> = if std.sys.Fs.exists(path)? { .Some(std.sys.Fs.read(path)?) } else { .None }
+    std.sys.Fs.write(path, std.bytes.of_str(text))?
+    // Overwriting a task keeps who may change it, so an old one has to go first.
+    let there = schtasks("/Query", []) is .Some(_)
+    let kept = there && schtasks("/Delete", ["/F"]) is .None
+    if !kept && schtasks("/Create", ["/XML", path.clone()]) is .Some(_) { return true }
+    if old is .Some(o) { std.sys.Fs.write(path, o)? } else { std.sys.Fs.remove(path)? }
+    if kept { let _ = schtasks("/Run", []) } else if there && old is .Some(_) { let _ = schtasks("/Create", ["/XML", path.clone()]) }
+    false
+}
+
 /// Writes the job and starts it, or starts it again if it records into `was`, else empty. False if the system refused.
 pub fn install(text: str, was: str) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
     let path = unit_path() ?? return false
     marrow.record.make_parent(path)?
+    if std.os.target() is .Windows { return end(was) && replace_task(path, text)? }
     std.sys.Fs.write(path, std.bytes.of_str(text))?
     if std.os.target() is .Linux { return systemctl(["daemon-reload"]) && systemctl(["enable", "marrow.service"]) && systemctl(["restart", "marrow.service"]) }
     if !end(was) { return false }
-    if std.os.target() is .Windows {
-        // Overwriting a task keeps who may change it, so an old one has to go first.
-        if schtasks("/Query", []) is .Some(_) && schtasks("/Delete", ["/F"]) is .None {
-            // Better the old one than none.
-            let _ = schtasks("/Run", [])
-            return false
-        }
-        return schtasks("/Create", ["/XML", path]) is .Some(_)
-    }
     let at = domain()
     // Somebody may have switched it off by name, which outlives the file.
     launchctl(["enable", "$at/$LABEL"]) is .Some(_) && launchctl(["bootstrap", at, path]) is .Some(_)

@@ -235,7 +235,9 @@ pub fn own_unit() -> str needs { std.sys.Env, std.sys.Process } fails { Refused 
 }
 
 /// Makes it so. The settings are saved first, because the recorder reads them when it starts.
-pub fn apply(p: Plan) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { Refused, std.sys.IoError } {
+pub fn apply(p: Plan) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, marrow.collect.Kernel } fails { Refused, std.sys.IoError } {
+    // The recorder would refuse a directory too, but only after the old one was stopped.
+    for c in p.changes { if c is .Start | .Restart { marrow.record.prepare(p.want.dir)? } }
     for c in p.changes {
         match c {
             .Save => {
