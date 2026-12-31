@@ -57,9 +57,12 @@ finally:
     except subprocess.TimeoutExpired:
         recorder.kill()
         check("the recorder ends when asked", False, "it had to be killed")
-    busy.kill()
-    writer.kill()
-    writer.wait()
+    # The children too: on Windows they outlive the launcher for a moment and keep the file open.
+    helpers = [q for p in (busy, writer) for q in [psutil.Process(p.pid)] + psutil.Process(p.pid).children(recursive=True)]
+    for q in helpers:
+        try: q.kill()
+        except psutil.NoSuchProcess: pass
+    psutil.wait_procs(helpers, timeout=10)
     os.remove(scratch)
 
 a = ask("--at", "3s", "--json")
