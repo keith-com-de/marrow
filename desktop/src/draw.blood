@@ -84,9 +84,9 @@ pub fn draw(a: App, mut v: ui.View<Msg>) {
         v.row("below", ui.Box { h: .Fill, gap: 20.0 }) { mut v =>
             v.col("left", ui.Box { h: .Fill, gap: 12.0 }) { mut v =>
                 draw_notes(a, s, mut v)
-                draw_table(a, s, mut v)
+                draw_table(a, s, group_width(w), mut v)
             }
-            if w > 900.0 { draw_spikes(a, s, mut v) }
+            if spikes_width(w) > 0.0 { draw_spikes(a, s, spikes_width(w), mut v) }
         }
     }
 }
@@ -268,6 +268,8 @@ priv fn draw_notes(a: App, s: Styles, mut v: ui.View<Msg>) {
 const NAME: f32 = 190.0
 const NUMBER: f32 = 76.0
 const BAR: f32 = 120.0
+/// A row of the table without the group: name, bar, three numbers, five gaps and the edges.
+const ROW: f32 = 604.0
 
 priv fn heading(a: App, s: Styles, mut v: ui.View<Msg>, name: str, by: marrow.show.Sort) {
     v.row(name, ui.Box { w: .Fixed { pt: NUMBER } }) { mut v =>
@@ -276,7 +278,20 @@ priv fn heading(a: App, s: Styles, mut v: ui.View<Msg>, name: str, by: marrow.sh
     }
 }
 
-priv fn draw_table(a: App, s: Styles, mut v: ui.View<Msg>) {
+/// The list of load spikes in a window `w` wide, 0 if the table needs that room.
+pub fn spikes_width(w: f32) -> f32 {
+    let left = std.num.min(w - PAD * 2.0 - 20.0 - ROW, 350.0)
+    if left < 250.0 { 0.0 } else { left }
+}
+
+/// What is left for the group, 0 if that is too little to read.
+pub fn group_width(w: f32) -> f32 {
+    let beside = spikes_width(w)
+    let left = w - PAD * 2.0 - ROW - if beside > 0.0 { beside + 20.0 } else { 0.0 }
+    if left < 80.0 { 0.0 } else { left }
+}
+
+priv fn draw_table(a: App, s: Styles, group: f32, mut v: ui.View<Msg>) {
     v.col("table", ui.Box { h: .Fill, gap: 6.0 }) { mut v =>
         v.row("head", ui.Box { gap: 10.0, pad: ui.Insets.xy(8.0, 0.0) }) { mut v =>
             v.text_box("name", "${a.order.len()} processes", .Fixed { pt: NAME }, .Hug, s.faint)
@@ -284,24 +299,24 @@ priv fn draw_table(a: App, s: Styles, mut v: ui.View<Msg>) {
             v.spacer("bar", .Fixed { pt: BAR }, .Fixed { pt: 1.0 })
             heading(a, s, mut v, "memory", .Memory)
             heading(a, s, mut v, "disk /s", .Disk)
-            v.text("group", "   group", s.faint)
+            if group > 0.0 { v.text_box("group", "   group", .Fixed { pt: group }, .Hug, s.faint) }
         }
         v.scroll("rows", ui.Box { h: .Fill }) { mut v =>
             if a.frame is .Some(f) {
                 if f.unexplained >= 50 {
                     let place = if f.unexplained_in > 0 { "in ${marrow.text.group(a.names.list[f.unexplained_in.to_u64()])}" } else { "" }
-                    draw_row(s, mut v, 9999, "short-lived programs", f.unexplained, -1, -1, place)
+                    draw_row(s, group, mut v, 9999, "short-lived programs", f.unexplained, -1, -1, place)
                 }
                 for k in 0..std.num.min(a.order.len(), 60) {
                     let e = f.processes[a.order[k]]
-                    draw_row(s, mut v, k, marrow.text.clean(a.names.list[e.name.to_u64()]), if e.cpu < 0 { e.cpu } else { e.work() }, e.memory, if e.read < 0 { -1 } else { e.disk() }, marrow.text.group(a.names.list[e.group.to_u64()]))
+                    draw_row(s, group, mut v, k, marrow.text.clean(a.names.list[e.name.to_u64()]), if e.cpu < 0 { e.cpu } else { e.work() }, e.memory, if e.read < 0 { -1 } else { e.disk() }, marrow.text.group(a.names.list[e.group.to_u64()]))
                 }
             }
         }
     }
 }
 
-priv fn draw_row(s: Styles, mut v: ui.View<Msg>, k: u64, name: str, cpu: i64, memory: i64, disk: i64, group: str) {
+priv fn draw_row(s: Styles, wide: f32, mut v: ui.View<Msg>, k: u64, name: str, cpu: i64, memory: i64, disk: i64, group: str) {
     let line = v.style(ui.Style { radius: 4.0, pad: ui.Insets.xy(8.0, 3.0), hover_bg: .Some(rgb(0x241d1e)) })
     v.row_ix(k, ui.Box { gap: 10.0, align: .Center, style: line }) { mut v =>
         v.text_box("n", name, .Fixed { pt: NAME }, .Hug, if cpu >= 100 { s.strong } else { s.text })
@@ -312,13 +327,13 @@ priv fn draw_row(s: Styles, mut v: ui.View<Msg>, k: u64, name: str, cpu: i64, me
         }
         v.text_box("m", if memory < 0 { "" } else { marrow.text.size(memory) }, .Fixed { pt: NUMBER }, .Hug, if memory >= 1024 * 1024 { s.number_strong } else if memory >= 10_240 { s.number } else { s.number_faint })
         v.text_box("d", if disk < 0 { "·" } else { marrow.text.size(disk) }, .Fixed { pt: NUMBER }, .Hug, if disk >= 10_240 { s.number_hot } else if disk >= 100 { s.number } else { s.number_faint })
-        v.text("g", "   $group", s.faint)
+        if wide > 0.0 { v.text_box("g", "   $group", .Fixed { pt: wide }, .Hug, s.faint) }
     }
 }
 
-priv fn draw_spikes(a: App, s: Styles, mut v: ui.View<Msg>) {
+priv fn draw_spikes(a: App, s: Styles, wide: f32, mut v: ui.View<Msg>) {
     let card = v.style(ui.Style { bg: .Some(rgb(PANEL)), radius: 8.0, pad: ui.Insets.xy(8.0, 12.0) })
-    v.col("spikes", ui.Box { w: .Fixed { pt: 350.0 }, h: .Fill, gap: 8.0, style: card }) { mut v =>
+    v.col("spikes", ui.Box { w: .Fixed { pt: wide }, h: .Fill, gap: 8.0, style: card }) { mut v =>
         v.row("t", ui.Box { pad: ui.Insets.xy(8.0, 0.0) }) { mut v => v.text("a", "Load spikes", s.strong) }
         if a.spikes.len() == 0 { v.row("none", ui.Box { pad: ui.Insets.xy(8.0, 0.0) }) { mut v => v.text("a", "None recorded", s.muted) } }
         v.scroll("list", ui.Box { h: .Fill, gap: 2.0 }) { mut v =>

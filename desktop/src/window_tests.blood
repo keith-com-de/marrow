@@ -134,3 +134,8 @@ test "both languages fit the fixed controls in a larger centered window" {
         assert a.manage.volume(4_200_000) == if language == .German { "4,2 MB" } else { "4.2 MB" }
     }
 }
+
+test "the group is left out where a narrow window has no room for it" {
+    assert group_width(1000.0) == 0.0 && group_width(1280.0) > 200.0 && group_width(900.0) > 80.0
+    assert spikes_width(900.0) == 0.0 && spikes_width(1000.0) > 300.0 && spikes_width(1280.0) == 350.0
+}
