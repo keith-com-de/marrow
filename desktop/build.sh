@@ -18,7 +18,8 @@ if [ "$1" = check ]; then
     blood test
     exit
 fi
-out=$(realpath -m "${1:-marrow-window}")
+out=${1:-marrow-window}
+case "$out" in /* | ?:*) ;; *) out="$PWD/$out" ;; esac
 if [ -n "$BLOOD_SOURCE" ]; then
     app="$BLOOD_SOURCE/apps/marrow_window"
     mkdir -p "$app"

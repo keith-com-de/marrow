@@ -6,3 +6,7 @@ test "a login entry names the program and who wrote it" {
     let m = entry(.MacOs, "/Users/me/.local/bin/marrow-tray")
     assert m.contains("<array><string>/Users/me/.local/bin/marrow-tray</string></array>") && m.contains(MARK)
 }
+
+test "the picture is an SVG that says who wrote it" {
+    assert PICTURE.starts_with("<svg ") && PICTURE.contains("<!-- $MARK -->") && PICTURE.ends_with("</svg>\n")
+}

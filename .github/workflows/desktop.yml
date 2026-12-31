@@ -45,7 +45,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -yqq --no-install-recommends clang-19 lld-19 libwayland-dev libxcb1-dev libxcb-*-dev libxkbcommon-dev libxkbcommon-x11-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev libdbus-1-dev mesa-vulkan-drivers libvulkan1 xvfb xfce4-panel dbus-x11 imagemagick adwaita-icon-theme fonts-dejavu-core
+          sudo apt-get install -yqq --no-install-recommends clang-19 lld-19 libwayland-dev libxcb1-dev libxcb-*-dev libxkbcommon-dev libxkbcommon-x11-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev libdbus-1-dev mesa-vulkan-drivers libvulkan1 xvfb xfce4-panel dbus-x11 librsvg2-common xdotool imagemagick adwaita-icon-theme fonts-dejavu-core
           curl -fsSL -o wgpu.zip https://github.com/gfx-rs/wgpu-native/releases/download/v29.0.1.1/wgpu-linux-x86_64-release.zip
           echo "95a4d90c071005a98d03eab348beaa6b07e16eb00d1dcdb9f8348f75eb97ec5a  wgpu.zip" | sha256sum -c
           mkdir wgpu && (cd wgpu && python3 -m zipfile -e ../wgpu.zip .)
@@ -79,6 +79,8 @@ jobs:
           [ "$RUNNER_OS" != Windows ] || py="$RUNNER_TEMP/venv/Scripts/python.exe"
           "$py" -m pip -q install psutil==7.2.2
           if [ "$RUNNER_OS" = Linux ]; then
+            # The recorder is a user service, which needs a session.
+            sudo loginctl enable-linger "$USER"; sleep 2; export XDG_RUNTIME_DIR="/run/user/$(id -u)"
             xvfb-run -s '-screen 0 1280x820x24' dbus-run-session -- bash -c "xfce4-panel & sleep 4; '$py' probes/desktop.py app shots"
           else
             "$py" probes/desktop.py app shots

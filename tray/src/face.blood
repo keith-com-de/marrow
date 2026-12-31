@@ -8,6 +8,8 @@ pub struct Face {
     pub point: Option<marrow.model.Point> = .None
     /// Highest first.
     pub busy: Vec<Busy> = []
+    /// The name of the icon on Linux.
+    pub icon: str = "utilities-system-monitor"
     pub recording: bool = false
     /// The last load spike and what caused it, one line each.
     pub spike: Vec<str> = []
@@ -42,7 +44,7 @@ pub fn busiest(f: marrow.model.Frame, names: marrow.model.Names, most: u64) -> V
 pub fn draw(mut bar: menubar.Bar, f: Face, on: std.os.Os) -> Wish {
     let wish = Wish.Nothing
     // Windows draws the start of the title if there is no icon, so the number itself is the icon there.
-    let icon = match on { .Linux => "utilities-system-monitor", .MacOs => "waveform.path.ecg", _ => "" }
+    let icon = match on { .Linux => f.icon.clone(), .MacOs => "waveform.path.ecg", _ => "" }
     if f.point is .Some(p) {
         // Linux would replace the icon with a red square.
         bar.icon(icon, color: if p.cpu > marrow.timeline.CPU_HIGH && !(on is .Linux) { .Red } else { .Auto })

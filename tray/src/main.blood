@@ -47,7 +47,7 @@ priv fn last_spike(raw: str, now_ms: i64) -> Vec<str> needs { std.sys.Fs, std.sy
 /// Shows the icon until somebody ends it.
 priv fn follow(dir: str, stays: bool) needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, marrow.collect.Kernel, menubar.Host } {
     let window = marrow.startup.beside("marrow-window") ?? ""
-    let s = Source { dir: dir.clone(), live: marrow.collect.Collector.new(), last: marrow.model.Snapshot {}, face: Face { has_window: window != "", stays } }
+    let s = Source { dir: dir.clone(), live: marrow.collect.Collector.new(), last: marrow.model.Snapshot {}, face: Face { icon: marrow.startup.icon(), has_window: window != "", stays } }
     menubar.run(every: EVERY_S) { mut bar =>
         // The window switched it off.
         if stays && !marrow.startup.is_wanted() { bar.stop(); return }

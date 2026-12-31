@@ -59,8 +59,8 @@ priv fn draw_manage(a: App, s: Styles, mut v: ui.View<Msg>) {
     let card = v.style(ui.Style { bg: .Some(rgb(PANEL)), radius: 8.0, pad: ui.Insets.xy(2.0, 14.0) })
     v.col("manage", ui.Box { w: .Fixed { pt: 640.0 }, gap: 14.0 }) { mut v =>
         v.col("record", ui.Box { gap: 14.0, style: card }) { mut v =>
-            let now = if m.recording { "Marrow is recording" } else { "Nothing is being recorded" }
-            switch_line(s, mut v, "on", "Record in the background", if m.has_marrow { "$now. Starts by itself at login" } else { "$now. The program marrow is not next to this one" }, m.background, !busy && m.has_marrow, .Record(!m.background))
+            let now = if m.recording { "Recording now" } else { "Not recording now" }
+            switch_line(s, mut v, "on", "Record in the background", if m.has_marrow { "$now. On means now and after every login" } else { "$now. The program marrow is not next to this one" }, m.background, !busy && m.has_marrow, .Record(!m.background))
             line(s, mut v, "limit", "Space for the history", "The oldest part is deleted above this") { mut v =>
                 for i in 0..LIMITS.len {
                     let n = LIMITS[i]

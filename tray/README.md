@@ -12,7 +12,7 @@ The switch in the window does the same as `--on` and `--off`.
 
 | System | What to know |
 |---|---|
-| Linux | Desktops that show app icons, such as KDE and Xfce. GNOME needs the AppIndicator extension, which Ubuntu has built in |
+| Linux | Desktops that show app icons, such as KDE and Xfce. GNOME needs the AppIndicator extension, which Ubuntu has built in. `--on` also puts a small icon into `~/.local/share/icons`, `--off` removes it |
 | macOS | The number is in the menu bar |
 | Windows | The number is the icon. Windows hides new icons behind the small arrow, drag it out |
 

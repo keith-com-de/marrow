@@ -26,6 +26,21 @@ priv fn entry_path(on: std.os.Os) -> Option<str> needs { std.sys.Env } {
     }
 }
 
+/// On Linux an icon is named and not sent, and the names every theme has differ. So this one is ours.
+const ICON: str = "marrow-symbolic"
+const PICTURE: str = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" viewBox=\"0 0 16 16\"><!-- $MARK --><path fill=\"#8c8c8c\" d=\"M1 9h4v5H1zM6 2h4v12H6zM11 6h4v8h-4z\"/></svg>\n"
+
+priv fn icon_path() -> Option<str> needs { std.sys.Env } {
+    let data = std.sys.Env.var_non_empty("XDG_DATA_HOME") ?? "${std.sys.Env.var_non_empty("HOME") ?? return .None}/.local/share"
+    .Some("$data/icons/hicolor/scalable/apps/$ICON.svg")
+}
+
+/// The icon to show on Linux: ours once it was put there, else the usual name for such a program.
+pub fn icon() -> str needs { std.sys.Fs, std.sys.Env } {
+    if icon_path() is .Some(p) && (std.sys.Fs.exists(p) ?? false) { return ICON }
+    "utilities-system-monitor"
+}
+
 /// What that file says. The path must be plain, see [[marrow.service.plain_path]].
 fn entry(on: std.os.Os, program: str) -> str {
     if on is .Linux { return "[Desktop Entry]\n# $MARK\nType=Application\nName=Marrow\nComment=System monitor in the taskbar\nExec=$program\nX-GNOME-Autostart-enabled=true\n" }
@@ -70,6 +85,10 @@ pub fn switch_on(program: str) needs { std.sys.Fs, std.sys.Env, std.sys.Process 
         marrow.record.make_parent(path)?
         std.sys.Fs.write(path, std.bytes.of_str(entry(on, program)))?
     }
+    if on is .Linux && icon_path() is .Some(p) {
+        marrow.record.make_parent(p)?
+        std.sys.Fs.write(p, std.bytes.of_str(PICTURE))?
+    }
     marrow.record.make_parent(wanted)?
     std.sys.Fs.write(wanted, std.bytes.of_str("$MARK. `marrow-tray` ends when this file is gone.\n"))?
     launch(program)?
@@ -78,10 +97,13 @@ pub fn switch_on(program: str) needs { std.sys.Fs, std.sys.Env, std.sys.Process 
 pub fn switch_off() needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
     if wanted_path() is .Some(p) { remove(p)? }
     if std.os.target() is .Windows { let _ = reg(["delete", RUN_KEY, "/v", "Marrow", "/f"]) }
-    if entry_path(std.os.target()) is .Some(p) {
-        let old = std.sys.Fs.read(p) ?? []
-        if std.text.from_utf8_lossy(old.view_of()).contains(MARK) { remove(p)? }
-    }
+    if entry_path(std.os.target()) is .Some(p) { remove_ours(p)? }
+    if std.os.target() is .Linux && icon_path() is .Some(p) { remove_ours(p)? }
+}
+
+priv fn remove_ours(path: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let old = std.sys.Fs.read(path) ?? []
+    if std.text.from_utf8_lossy(old.view_of()).contains(MARK) { remove(path)? }
 }
 
 priv fn remove(path: str) needs { std.sys.Fs } fails { std.sys.IoError } { if std.sys.Fs.exists(path)? { std.sys.Fs.remove(path)? } }
