@@ -134,7 +134,7 @@ The limit is **256 MB**, whichever comes first, size or age. It means the total 
 
 One exception is outside our control: a file that is deleted while someone still reads it takes up space until it is closed. Our own readers close files after each query.
 
-The test fills the store with a process storm and checks the total after every write.
+A test in memory checks the total after every write, and [`endure.py`](../probes/README.md#endurepy) watches it during a real process storm.
 
 ## Privacy
 
@@ -151,6 +151,6 @@ The test fills the store with a process storm and checks the total after every w
 
 ## Export
 
-The answers of `--at`, `history` and `inspect` are available with `--json` today. A complete export is planned:
+The answers of `--at`, `history`, `inspect` and `doctor` are available with `--json` today. A complete export is planned:
 
 JSON Lines and CSV with stable field names, units in the name (`rss_bytes`, `cpu_seconds`) and gaps marked. Names that are not valid UTF-8 are escaped. Export is the supported way to use the data elsewhere. The segment format may change before 1.0, and each release reads the format of the one before it.

@@ -97,6 +97,17 @@ Measured on 2026-12-30 with the two timelines. The view with a single one, run a
 
 `python3 secrets.py MARROW` starts one busy program per core with made-up secrets in its arguments and its environment, and records it for a good minute into a directory of its own. `history` has to name that program, and the secrets must not be in any answer, the log, or the files, also after decompressing them. Linux only. It runs in continuous integration.
 
+## endure.py
+
+`python3 endure.py MARROW [--small DIR]` kills a recorder with `kill -9`, cuts its files at random places, fills up the small file system `DIR` during a recording, and starts a storm of processes while the history is close to its limit. Afterwards nothing but the last minute may be missing, and the limit must have held. Linux only, about four minutes. It runs in continuous integration on ext4. On 2026-12-31 on a server with 6 cores:
+
+```
+kill: 20 s lost, killed 20 s after a write, the next recorder went on in a new file
+cut:  everything before the damage was readable in 20 of 20 cases
+full: 60 s missing, one half-written block skipped, recording again once there was room
+storm: at most 9,846,579 of 10,000,000 bytes, the oldest file had to go
+```
+
 ## screens.py
 
 `python3 screens.py MARROW OUT [ARGS]` drives the terminal view in a real pseudo terminal on Linux, macOS and Windows and keeps what it drew.

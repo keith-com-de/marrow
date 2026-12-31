@@ -50,7 +50,7 @@ Give it this sentence:
 
    `changes` and `notes` say what would happen, `dir` is where the history goes. `--limit` takes any size from 10MB.
 4. **Ask the person** whether to do this. Silence is not a yes. If they agree, run the same command with `--yes`. If they do not want recording in the background, there is nothing more to do, and `marrow record` records until it is stopped.
-5. Check that `applied` and `recording` are `true`. After two minutes `marrow doctor` shows the first recorded data.
+5. Check that `applied` and `recording` are `true`. After two minutes `marrow doctor` (from the next version on also with `--json`) shows the first recorded data.
 6. Tell the person how to look back (`marrow`, then the ← key) and [how to remove it](#removing-it).
 
 `marrow setup` ends with 0 if all is well, also after a preview. 1 means that something failed, 2 that an option is wrong, 3 that this is not possible here, and 4 that another recorder or a job that Marrow did not write is in the way. Do not remove such a job without asking.

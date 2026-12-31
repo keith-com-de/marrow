@@ -118,7 +118,7 @@ Next, in order of how much they could change the plan:
 State on 2026-12-30:
 
 - **1** is under way, the recording runs. The scripted spikes are missing.
-- **3** is tested in memory for a full disk and cut-off files, not yet with `kill -9` and a real disk.
+- **3** passed on Linux with real processes, see [`endure.py`](../probes/README.md#endurepy).
 - **5** passes with an invented week: 10 ms per step in the worst zoom ([numbers](../probes/README.md#keys)). Real data is missing.
 - The others are open.
 

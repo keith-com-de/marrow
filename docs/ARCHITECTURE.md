@@ -39,7 +39,7 @@ The price of the second idea is that the last minute of recorded history may not
 | `setup` | settings file, the dialog, what has to change | change anything without a yes | exists |
 | `service` | the job that starts the recorder | know about settings | systemd, launchd, Windows Task Scheduler |
 | `fetch` | selected facts, logos, layout | start the terminal interface | planned |
-| `main`, `show`, `inspect`, `export`, `doctor` | arguments, text and JSON output | contain logic of their own | exist, `doctor` without JSON |
+| `main`, `show`, `inspect`, `export`, `doctor` | arguments, text and JSON output | contain logic of their own | exist |
 | `text`, `when` | numbers, names and times as people write them | know where a value came from | exist |
 
 There was a plan for a module `os` around system calls and the C interface. It does not exist: Linux needs only files, and the calls for macOS and Windows are in the file of `collect` that uses them.
