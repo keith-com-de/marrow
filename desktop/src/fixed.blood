@@ -26,7 +26,7 @@ extern service Native {
     @target(os: "macos")
     @objc("sharedApplication") fn app(c: Object) -> Object
     @target(os: "macos")
-    @objc("mainWindow") fn main_window(a: Object) -> Option<Object>
+    @objc("windows") fn windows(a: Object) -> Object
     @target(os: "macos")
     @objc("styleMask") fn mask(w: Object) -> u64
     @target(os: "macos")
@@ -74,7 +74,8 @@ fn fix_size(mut sh: ui.Window) needs { Native, ui.WindowHost, std.sys.Env, std.s
             let _ = Native.set_style(w, -16, Native.style(w, -16) & 0xfffaffff)
             let _ = Native.update(w, 0, 0, 0, 0, 0, 0x37)
         },
-        .MacOs => if Native.main_window(Native.app(Native.app_class())) is .Some(w) {
+        // There is only one. It is not yet the main window this early.
+        .MacOs => if Native.first(Native.windows(Native.app(Native.app_class()))) is .Some(w) {
             Native.set_mask(w, Native.mask(w) & 0xfffffffffffffff7)
             Native.enable(Native.button(w, 2), false)
         },
