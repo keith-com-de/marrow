@@ -17,7 +17,7 @@ A prototype, written in Blood with its `ui` package. It reads the same history a
 
 ## Build
 
-You need what [`ui` needs on Linux](https://github.com/anomalyco/blood/tree/v0.0.27/pkg/ui#readme): Clang 19, a Vulkan driver, wgpu-native v29 and the development packages of Wayland, XCB, xkbcommon, FreeType, HarfBuzz and Fontconfig.
+You need what [`ui` needs on Linux](https://github.com/anomalyco/blood/tree/v0.0.28/pkg/ui#readme): Clang 19, a Vulkan driver, wgpu-native v29 and the development packages of Wayland, XCB, xkbcommon, FreeType, HarfBuzz and Fontconfig.
 
 ```sh
 ./build.sh
@@ -27,7 +27,7 @@ You need what [`ui` needs on Linux](https://github.com/anomalyco/blood/tree/v0.0
 
 `--back` starts that many minutes in the past. `./build.sh check` runs check, lint and tests, and needs none of these packages.
 
-Blood lets a downloaded package read system headers only. If yours are somewhere else, build inside a checkout of Blood v0.0.27, with `BLOOD_CC` set to a wrapper that adds the paths:
+Blood lets a downloaded package read system headers only. If yours are somewhere else, build inside a checkout of Blood v0.0.28, with `BLOOD_CC` set to a wrapper that adds the paths:
 
 ```sh
 BLOOD_SOURCE=~/src/blood BLOOD_CC=~/bin/wgpu-clang ./build.sh

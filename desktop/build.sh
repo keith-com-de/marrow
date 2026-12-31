@@ -2,7 +2,7 @@
 # Builds the window prototype: build.sh [OUTPUT], or build.sh check.
 #
 # A package may not contain links to files outside of it, so the modules shared with the command
-# line program are copied first. With BLOOD_SOURCE set to a checkout of Blood v0.0.27 the program is
+# line program are copied first. With BLOOD_SOURCE set to a checkout of Blood v0.0.28 the program is
 # built inside that checkout, which is needed when the C headers are not installed system-wide:
 # Blood lets a downloaded package read system headers only.
 set -e

@@ -64,6 +64,8 @@ Newest last. A decision can be changed by a new entry that says why.
 
 **D30. Windows is asked what kind of window it is.** (2026-12-31) Up to 0.1.0-alpha.3 the view was ASCII in 16 colours on Windows, because it relied on variables that only exist elsewhere. Now it uses all colours there, and plain blocks if the console window is the old one, whose fonts lack the finer ones. The class of the window tells, because `WT_SESSION` is missing if Windows itself opens a program in Windows Terminal.
 
+**D31. Blood is pinned to 0.0.28.** (2026-12-31) The reason is the tray icon of the desktop version: the package we want to try for it needs 0.0.28. This replaces the number in D7, not the rule. [BLOOD.md](BLOOD.md#upgrade-policy)
+
 ## Provisional
 
 **P3. Commands.** Of the proposed list we would keep `record`, `history`, `inspect`, `compare`, `export`, `fetch` and `doctor`.

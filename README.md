@@ -13,7 +13,7 @@
 
 ## Try it
 
-[Install the test version in one line](docs/INSTALL.md), also through a coding agent. To build Marrow yourself you need Linux on x86-64, macOS 15 on Apple silicon or Windows on x86-64, [Blood 0.0.27](https://github.com/anomalyco/blood/releases/tag/v0.0.27) and `clang`.
+[Install the test version in one line](docs/INSTALL.md), also through a coding agent. To build Marrow yourself you need Linux on x86-64, macOS 15 on Apple silicon or Windows on x86-64, [Blood 0.0.28](https://github.com/anomalyco/blood/releases/tag/v0.0.28) and `clang`.
 
 ```sh
 blood build

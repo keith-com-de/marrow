@@ -24,7 +24,7 @@ Marrow is a local system monitor that records history, written in Blood. The fir
 
 ## Toolchain
 
-The Blood version is pinned exactly. The baseline for the first milestone is **0.0.27**. Upgrades follow `docs/BLOOD.md#upgrade-policy` and never share a commit with other work.
+The Blood version is pinned exactly. The version is **0.0.28**. Upgrades follow `docs/BLOOD.md#upgrade-policy` and never share a commit with other work.
 
 The gate before every commit is:
 

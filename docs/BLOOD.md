@@ -73,7 +73,7 @@ A [prototype](../desktop/README.md) built with it on 2026-12-30 opened a window,
 
 ## Upgrade policy
 
-**Pin exactly.** `toolchain: "0.0.27"` in `package.blood`, and `package.lock` in Git. Continuous integration downloads the release archive and checks its SHA-256.
+**Pin exactly.** `toolchain: "0.0.28"` in `package.blood`, and `package.lock` in Git. Continuous integration downloads the release archive and checks its SHA-256.
 
 **Upgrade for a reason.** A fix we need, a feature we need, or at most once a month to stay close. Never because a release exists.
 
@@ -94,6 +94,7 @@ A [prototype](../desktop/README.md) built with it on 2026-12-30 opened a window,
 | From | To | What broke | Time spent |
 |---|---|---|---|
 | | 0.0.27 | first version | |
+| 0.0.27 | 0.0.28 | nothing, no line of source changed. On Linux both builds name the same spikes and culprits in three recordings | under an hour, 2026-12-31 |
 
 ## Feasibility checks
 
