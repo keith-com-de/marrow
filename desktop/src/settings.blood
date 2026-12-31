@@ -1,0 +1,266 @@
+/// A fixed panel inside the window, including when a compositor ignores size hints.
+namespace marrow.desktop
+
+const PAPER: u32 = 0xf5f1ec
+const RED: u32 = 0xff2f2f
+const RULE: u32 = 0x4a4a4a
+
+fn Manage.title(m: Manage, i: u64) -> str {
+    match i {
+        0 => m.tr("General", "Allgemein"),
+        1 => m.tr("Recording", "Aufzeichnung"),
+        2 => m.tr("Taskbar", "Taskleiste"),
+        _ => m.tr("Appearance", "Darstellung"),
+    }
+}
+
+priv fn Manage.subtitle(m: Manage) -> str {
+    match m.page {
+        0 => m.tr("History and version", "Verlauf und Version"),
+        1 => m.tr("Keep a history of system activity", "Systemaktivität aufzeichnen"),
+        2 => m.tr("Show resources in the notification area", "Ressourcen im Infobereich anzeigen"),
+        _ => m.tr("Language of the settings", "Sprache der Einstellungen"),
+    }
+}
+
+fn Manage.resource(m: Manage, k: marrow.icons.Kind) -> str {
+    match k {
+        .Cpu => m.tr("Processor", "Prozessor"),
+        .Memory => m.tr("Memory", "Arbeitsspeicher"),
+        .Disk => m.tr("Disk", "Datenträger"),
+        .Network => m.tr("Network", "Netzwerk"),
+    }
+}
+
+fn Manage.seconds(m: Manage, n: u64) -> str {
+    if n == 1 { m.tr("1 second", "1 Sekunde") } else { m.tr("$n seconds", "$n Sekunden") }
+}
+
+fn Manage.volume(m: Manage, bytes: u64) -> str {
+    if bytes < 1000 { return "$bytes B" }
+    let scale: u64 = if bytes >= 1_000_000_000 { 1_000_000_000 } else if bytes >= 1_000_000 { 1_000_000 } else { 1000 }
+    let unit = if scale == 1000 { "kB" } else if scale == 1_000_000 { "MB" } else { "GB" }
+    let n = (bytes + scale / 20) / (scale / 10)
+    if n % 10 == 0 { "${n / 10} $unit" } else { "${n / 10}${m.tr(".", ",")}${n % 10} $unit" }
+}
+
+priv fn figure(a: App, k: marrow.icons.Kind) -> str {
+    if a.points.len() == 0 { return "—" }
+    let p = a.points[0]
+    let n = match k { .Cpu => p.cpu, .Memory => p.memory, .Disk => p.disk, .Network => p.net }
+    if n < 0 || (p.span_ms == 0 && k != .Memory) { return "—" }
+    if k == .Cpu || k == .Memory { "${(n + 5) / 10} %" } else { "${a.manage.volume(n.to_u64() * 1024)}/s" }
+}
+
+priv fn regular(mut v: ui.View<Msg>, size: f32) -> ui.StyleId { ink(mut v, PAPER, size, ui.FACE_REGULAR, false) }
+
+priv fn rule(mut v: ui.View<Msg>, key: str) {
+    v.rect(key, ui.Box { h: .Fixed { pt: 1.0 }, style: v.style(ui.Style { bg: .Some(rgb(RULE)) }) })
+}
+
+priv fn sidebar(m: Manage, mut v: ui.View<Msg>) {
+    v.col("sidebar", ui.Box.fixed(197.0, SETTINGS_H)) { mut v =>
+        v.col("brand", ui.Box { h: .Fixed { pt: 117.0 }, align: .Center, pad: ui.Insets { top: 28.0, left: 16.0, right: 16.0 } }) { mut v =>
+            logo(mut v)
+            v.text("name", "Marrow", ink(mut v, PAPER, 24.0, ui.FACE_SEMIBOLD, false))
+            v.space()
+            rule(mut v, "top")
+        }
+        v.spacer("gap", .Fill, .Fixed { pt: 11.0 })
+        for i in 0..4u64 {
+            let on = i == m.page
+            let bg = if on { 0x401212u32 } else { 0x0a0a0a }
+            let style = v.style(ui.Style { bg: .Some(rgb(bg)), hover_bg: .Some(rgb(if on { bg } else { 0x222222 })) })
+            v.row_ix(i, ui.Box { h: .Fixed { pt: 44.0 }, align: .Center, gap: 18.0, style }) { mut v =>
+                v.on_click(.Page(i))
+                v.describe_click_label(m.title(i))
+                v.rect("edge", ui.Box { w: .Fixed { pt: 4.0 }, h: .Fill, style: v.style(ui.Style { bg: .Some(rgb(if on { RED } else { bg })) }) })
+                symbol(mut v, i)
+                v.text("page", m.title(i), regular(mut v, 17.0))
+            }
+        }
+        v.space()
+        v.col("bottom", ui.Box { h: .Fixed { pt: 49.0 }, pad: ui.Insets.xy(16.0, 0.0) }) { mut v =>
+            rule(mut v, "line")
+            v.row("status", ui.Box { h: .Fill, align: .Center, gap: 12.0, pad: ui.Insets { left: 3.0 } }) { mut v =>
+                v.rect("dot", ui.Box.fixed(8.0, 8.0).with_style(v.style(ui.Style { bg: .Some(rgb(if m.recording { 0x2be958 } else { 0x888888 })), radius: 4.0 })))
+                v.text("state", if m.recording { m.tr("Recording", "Zeichnet auf") } else { m.tr("Not recording", "Zeichnet nicht auf") }, regular(mut v, 15.0))
+            }
+        }
+    }
+}
+
+priv fn toggle(mut v: ui.View<Msg>, name: str, on: bool, wish: Wish) {
+    let track = v.style(ui.Style { radius: 11.0, bg: .Some(rgb(if on { RED } else { 0x494949 })), hover_bg: .Some(rgb(if on { 0xff5555 } else { 0x686868 })) })
+    v.row("switch", ui.Box.fixed(42.0, 22.0).with_style(track).with_pad_all(3.0)) { mut v =>
+        v.on_click(.Want(wish))
+        v.describe_click_label(name)
+        v.describe_switch(on)
+        if on { v.space() }
+        v.rect("thumb", ui.Box.fixed(16.0, 16.0).with_style(v.style(ui.Style { bg: .Some(rgb(0xffffff)), radius: 8.0 })))
+    }
+}
+
+priv fn tile(m: Manage, i: u64, mut v: ui.View<Msg>) {
+    let frame = v.style(ui.Style { border: .Some(rgb(0x383838)), border_w: 1.0, radius: 3.0 })
+    v.row_ix(i, ui.Box.fixed(38.0, 38.0).with_pad_all(3.0).with_style(frame)) { mut v =>
+        if i < m.tiles.len() { v.image("icon", ui.Size.new(32.0, 32.0), m.tiles[i]) }
+    }
+}
+
+priv fn taskbar(a: App, mut v: ui.View<Msg>) {
+    let m = a.manage
+    let frame = v.style(ui.Style { border: .Some(rgb(0x787878)), border_w: 1.0 })
+    v.row("preview", ui.Box { h: .Fixed { pt: 54.0 }, align: .Center, gap: 11.0, style: frame, pad: ui.Insets.xy(14.0, 0.0) }) { mut v =>
+        v.text("label", m.tr("PREVIEW", "VORSCHAU"), ink(mut v, 0xb5b5b5, 15.0, ui.FACE_TABULAR_MONO, false))
+        v.space()
+        chevron(mut v, true)
+        v.row("icons", ui.Box { w: .Hug, gap: 10.0, pad: ui.Insets.xy(8.0, 0.0) }) { mut v =>
+            for i in 0..4u64 { if m.shows(marrow.icons.KINDS[i]) { tile(m, i, mut v) } }
+        }
+        symbol(mut v, 4)
+        v.row("sound", ui.Box.hug()) { mut v => symbol(mut v, 5) }
+        v.text("clock", a.clock(a.now_ms, "%H:%M"), regular(mut v, 18.0))
+    }
+    v.row("section", ui.Box { h: .Fixed { pt: 57.0 }, align: .Center, pad: ui.Insets { top: 11.0 } }) { mut v =>
+        v.text("title", m.tr("Icons", "Symbole"), ink(mut v, PAPER, 23.0, ui.FACE_SEMIBOLD, false))
+    }
+    rule(mut v, "first")
+    for i in 0..4u64 {
+        let k = marrow.icons.KINDS[i]
+        v.row_ix(i, ui.Box { h: .Fixed { pt: 50.0 }, align: .Center, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+            tile(m, i, mut v)
+            v.spacer("gap", .Fixed { pt: 28.0 }, .Fill)
+            v.text("label", m.resource(k), regular(mut v, 19.0))
+            v.space()
+            v.text("value", figure(a, k), ink(mut v, marrow.icons.color(k), 19.0, ui.FACE_TABULAR_MONO, true))
+            v.spacer("space", .Fixed { pt: 64.0 }, .Fill)
+            toggle(mut v, m.resource(k), m.shows(k), .Icon(k))
+        }
+        rule(mut v, "line$i")
+    }
+    v.row("refresh", ui.Box { h: .Fixed { pt: 56.0 }, align: .Center, pad: ui.Insets { left: 6.0 } }) { mut v =>
+        let name = m.tr("Refresh", "Aktualisierung")
+        v.text("name", name, regular(mut v, 19.0))
+        v.space()
+        let style = v.style(ui.Style { radius: 4.0, border: .Some(rgb(0x888888)), border_w: 1.0, hover_bg: .Some(rgb(0x242424)) })
+        v.row("dropdown", ui.Box.fixed(204.0, 34.0).with_align(.Center).with_pad_xy(12.0, 0.0).with_style(style)) { mut v =>
+            v.on_click(.Menu(!m.menu))
+            v.describe_click_label("$name ${m.seconds(m.prefs.every_s)}")
+            v.text("value", m.seconds(m.prefs.every_s), ink(mut v, PAPER, 16.0, ui.FACE_TABULAR_MONO, false))
+            v.space()
+            chevron(mut v, m.menu)
+        }
+    }
+    rule(mut v, "last")
+}
+
+priv fn option(mut v: ui.View<Msg>, key: str, label: str, selected: bool, wish: Wish) {
+    let style = v.style(ui.Style { radius: 4.0, bg: .Some(rgb(if selected { 0x401212 } else { 0x151515 })), hover_bg: .Some(rgb(0x392020)), border: .Some(rgb(if selected { RED } else { RULE })), border_w: 1.0 })
+    v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: 36.0 }, align: .Center, pad: ui.Insets.xy(14.0, 0.0), style }) { mut v =>
+        v.on_click(.Want(wish))
+        v.describe_click_label(label)
+        if !(wish is .OtherWindow) { v.describe_radio(selected) }
+        v.text("text", label, regular(mut v, 16.0))
+    }
+}
+
+priv fn setting(mut v: ui.View<Msg>, key: str, label: str, body: |mut ui.View<Msg>| -> ()) {
+    v.row(key, ui.Box { h: .Fixed { pt: 66.0 }, align: .Center, gap: 8.0, pad: ui.Insets.xy(6.0, 0.0) }) { mut v =>
+        v.text("label", label, regular(mut v, 19.0))
+        v.space()
+        body(mut v)
+    }
+    rule(mut v, "line$key")
+}
+
+priv fn general(m: Manage, mut v: ui.View<Msg>) {
+    setting(mut v, "history", m.tr("History", "Verlauf")) { mut v =>
+        option(mut v, "open", m.tr("Open history", "Verlauf öffnen"), false, .OtherWindow)
+    }
+    setting(mut v, "path", m.tr("Location", "Speicherort")) { mut v =>
+        v.text_box("dir", m.dir, .Fixed { pt: 600.0 }, .Hug, ink(mut v, PAPER, 16.0, ui.FACE_REGULAR, true))
+    }
+    setting(mut v, "used", m.tr("Space used", "Belegter Speicher")) { mut v =>
+        v.text("bytes", if m.used is .Some(n) { m.volume(n) } else { "—" }, regular(mut v, 18.0))
+    }
+    setting(mut v, "day", m.tr("Estimated per day", "Etwa pro Tag")) { mut v =>
+        v.text("bytes", if m.per_day is .Some(n) { m.volume(n) } else { "—" }, regular(mut v, 18.0))
+    }
+    setting(mut v, "version", "Version") { mut v => v.text("version", VERSION, regular(mut v, 18.0)) }
+}
+
+priv fn recording(m: Manage, mut v: ui.View<Msg>) {
+    let name = m.tr("Record in the background", "Im Hintergrund aufzeichnen")
+    setting(mut v, "background", name) { mut v => toggle(mut v, name, m.background, .Record(!m.background)) }
+    setting(mut v, "space", m.tr("Space for history", "Speicher für den Verlauf")) { mut v =>
+        for n in LIMITS { option(mut v, "$n", m.volume(n), m.limit == n, .Limit(n)) }
+    }
+    setting(mut v, "interval", m.tr("Recording interval", "Aufzeichnungsintervall")) { mut v =>
+        for n in INTERVALS { option(mut v, "$n", "$n s", m.interval_s == n, .Interval(n)) }
+    }
+}
+
+priv fn header(m: Manage, mut v: ui.View<Msg>) {
+    v.stack("header", ui.Box.fixed(796.0, 206.0)) { mut v =>
+        v.row("art", ui.Box { h: .Fill, justify: .End }) { mut v =>
+            if m.art is .Some(id) { v.image("bone", ui.Size.new(640.0, 192.0), id) }
+        }
+        v.col("title", ui.Box { pad: ui.Insets { top: 42.0, left: 6.0 }, gap: 3.0 }) { mut v =>
+            v.text("heading", m.title(m.page), ink(mut v, PAPER, 38.0, ui.FACE_SEMIBOLD, false))
+            v.text("caption", m.subtitle(), ink(mut v, 0x929292, 18.5, ui.FACE_REGULAR, false))
+        }
+    }
+}
+
+priv fn choices(m: Manage, mut v: ui.View<Msg>) {
+    v.key(ui.KeyIn.Escape, ui.Mods {}, .Menu(false))
+    v.col("overlay", ui.Box.fill().with_pad(ui.Insets { left: 592.0, top: 383.0 })) { mut v =>
+        v.on_click(.Menu(false))
+        let frame = v.style(ui.Style { border: .Some(rgb(RULE)), border_w: 1.0, radius: 4.0, bg: .Some(rgb(0x171717)) })
+        v.col("menu", ui.Box { style: frame, pad: ui.Insets.all(2.0) }) { mut v =>
+            for n in marrow.look.EVERY {
+                let style = v.style(ui.Style { bg: .Some(rgb(if n == m.prefs.every_s { 0x401212 } else { 0x171717 })), hover_bg: .Some(rgb(0x433030)) })
+                v.row_ix(n, ui.Box { h: .Fixed { pt: 36.0 }, align: .Center, pad: ui.Insets.xy(10.0, 0.0), style }) { mut v =>
+                    v.on_click(.Want(.Refresh(n)))
+                    v.describe_click_label(m.seconds(n))
+                    v.text("time", m.seconds(n), regular(mut v, 16.0))
+                }
+            }
+        }
+    }
+}
+
+fn settings_padding(w: f32, h: f32) -> ui.Insets {
+    ui.Insets.xy(std.num.max(0.0, (w - SETTINGS_W) / 2.0), std.num.max(0.0, (h - SETTINGS_H) / 2.0))
+}
+
+fn draw_settings(a: App, mut v: ui.View<Msg>) {
+    let m = a.manage
+    let bg = v.style(ui.Style { bg: .Some(rgb(0x0a0a0a)) })
+    v.key(ui.KeyIn.Char { ch: 0x71 }, ui.Mods { cmd: true }, .Quit)
+    v.col("root", ui.Box.fill().with_style(bg).with_pad(settings_padding(v.width(), v.height()))) { mut v =>
+        v.row("settings", ui.Box.fixed(SETTINGS_W, SETTINGS_H)) { mut v =>
+            sidebar(m, mut v)
+            v.rect("divider", ui.Box.fixed(1.0, SETTINGS_H).with_style(v.style(ui.Style { bg: .Some(rgb(RULE)) })))
+            v.stack("content", ui.Box.fill().with_pad(ui.Insets { left: 26.0, right: 20.0 })) { mut v =>
+                v.col("page", ui.Box.fill()) { mut v =>
+                    header(m, mut v)
+                    if m.page != 2 { rule(mut v, "start") }
+                    match m.page {
+                        0 => general(m, mut v),
+                        1 => recording(m, mut v),
+                        2 => taskbar(a, mut v),
+                        _ => setting(mut v, "language", m.tr("Language", "Sprache")) { mut v =>
+                            option(mut v, "en", "English", m.prefs.language == .English, .Language(.English))
+                            option(mut v, "de", "Deutsch", m.prefs.language == .German, .Language(.German))
+                        },
+                    }
+                    if m.wish is .Some(_) { v.text("busy", m.tr("One moment …", "Einen Moment …"), regular(mut v, 15.0)) }
+                    if m.problem != "" { v.text("problem", m.problem, ink(mut v, GLOW, 14.0, ui.FACE_REGULAR, false)) }
+                }
+                if m.menu { choices(m, mut v) }
+            }
+        }
+    }
+}

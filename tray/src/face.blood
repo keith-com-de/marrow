@@ -1,79 +1,91 @@
 /// What the taskbar shows. Nothing here reads files or clocks.
 namespace marrow.tray
 
-/// One program, all its processes together.
-pub struct Busy { pub name: str, pub cpu: i64, pub memory: i64 }
-
-pub struct Face {
-    pub point: Option<marrow.model.Point> = .None
-    /// Highest first.
-    pub busy: Vec<Busy> = []
-    /// The name of the icon on Linux.
-    pub icon: str = "utilities-system-monitor"
-    pub recording: bool = false
-    /// The last load spike and what caused it, one line each.
-    pub spike: Vec<str> = []
-    /// Whether there is a window to open.
-    pub has_window: bool = false
-    /// Whether it also starts at every login.
-    pub stays: bool = false
-    /// What went wrong after a click.
-    pub problem: str = ""
+struct Face {
+    point: Option<marrow.model.Point> = .None
+    totals: marrow.timeline.Totals = marrow.timeline.Totals {}
+    recording: bool = false
+    spike: str = ""
+    reason: str = ""
+    cause: str = ""
+    figure: str = ""
+    has_window: bool = false
+    stays: bool = false
+    problem: str = ""
 }
 
-@derive(Copy, std.Eq)
-pub enum Wish { Nothing, Open, Remove }
-
-/// The programs that use the processor most.
-pub fn busiest(f: marrow.model.Frame, names: marrow.model.Names, most: u64) -> Vec<Busy> {
-    let sum = marrow.timeline.Summer.new()
-    sum.add(f)
-    let all = sum.finish()
-    let out: Vec<Busy> = []
-    for t in all.list {
-        if t.is_group || t.cpu < 10 { continue }
-        let name = marrow.text.clean(names.list[t.name.to_u64()])
-        out.push(Busy { name: if t.count > 1 { "$name ×${t.count}" } else { name }, cpu: t.cpu, memory: t.memory })
-    }
-    out.sort_by { a, b => b.cpu.cmp(a.cpu) }
-    out.truncate(most)
-    out
-}
-
-/// Draws the icon and its menu, and says what was clicked.
-pub fn draw(mut bar: menubar.Bar, f: Face, on: std.os.Os) -> Wish {
-    let wish = Wish.Nothing
-    // Windows draws the start of the title if there is no icon, so the number itself is the icon there.
-    let icon = match on { .Linux => f.icon.clone(), .MacOs => "waveform.path.ecg", _ => "" }
-    if f.point is .Some(p) {
-        // Linux would replace the icon with a red square.
-        bar.icon(icon, color: if p.cpu > marrow.timeline.CPU_HIGH && !(on is .Linux) { .Red } else { .Auto })
-        bar.title(marrow.text.whole_percent(p.cpu))
-        // Notes are in the tooltip too.
-        bar.note("cpu ${marrow.text.whole_percent(p.cpu)}   memory ${marrow.text.whole_percent(p.memory)}")
-        bar.note("disk ${rate(p.disk)}   network ${rate(p.net)}")
-    } else {
-        bar.icon(icon)
-        bar.title("…")
-        bar.note("measuring")
-    }
-    if f.busy.len() > 0 {
-        bar.separator()
-        for i in 0..f.busy.len() {
-            let b = f.busy[i]
-            let _ = bar.item("${b.name}   ${marrow.text.percent(b.cpu)}%   ${marrow.text.size(b.memory)}", id: "busy$i", enabled: false)
-        }
-    }
-    bar.separator()
-    for i in 0..f.spike.len() { let _ = bar.item(f.spike[i], id: "spike$i", enabled: false) }
-    let _ = bar.item(if f.recording { "History is being recorded" } else { "History is not being recorded" }, id: "recording", enabled: false)
-    bar.separator()
-    if f.problem != "" { let _ = bar.item(f.problem, id: "problem", enabled: false) }
-    if f.has_window && bar.item("Open Marrow", id: "open") { wish = .Open }
-    // Quitting lasts until the next login, removing for good.
-    if f.stays && bar.item("Remove from the taskbar", id: "remove") { wish = .Remove }
-    bar.quit("Quit")
-    wish
-}
+fn decimal(s: str, de: bool) -> str { if de { s.replace(".", ",") } else { s.clone() } }
 
 priv fn rate(kib: i64) -> str { if kib < 0 { "·" } else { "${marrow.text.size(kib)}/s" } }
+
+priv fn amount(t: marrow.timeline.Total, kind: marrow.icons.Kind) -> i64 {
+    match kind { .Cpu => t.cpu, .Memory => t.memory, .Disk => t.read + t.write, .Network => 0 }
+}
+
+priv fn busiest(mut bar: marrow.bar.Bar, totals: marrow.timeline.Totals, names: marrow.model.Names, de: bool) {
+    let kind = bar.kind
+    if kind == .Network { return }
+    let top: Vec<marrow.timeline.Total> = []
+    for t in totals.list {
+        if t.is_group || amount(t, kind) <= 0 { continue }
+        top.insert_top_k(t, 3) { a, b => amount(a, kind) > amount(b, kind) }
+    }
+    if !top.is_empty() { bar.add() }
+    for t in top {
+        let name = marrow.text.clean(names.list[t.name.to_u64()])
+        if t.count > 1 { name.push(" ×${t.count}") }
+        let figure = match kind {
+            .Cpu => "${marrow.text.percent(t.cpu)}%",
+            .Memory => marrow.text.size(t.memory),
+            .Disk => rate(t.read + t.write),
+            .Network => "",
+        }
+        bar.add("$name   ${decimal(figure, de)}")
+    }
+}
+
+fn draw(kind: marrow.icons.Kind, f: Face, names: marrow.model.Names, language: marrow.look.Language) -> marrow.bar.Bar {
+    let de = language == .German
+    let name = match kind {
+        .Cpu => if de { "Prozessor" } else { "Processor" },
+        .Memory => if de { "Arbeitsspeicher" } else { "Memory" },
+        .Disk => if de { "Datenträger" } else { "Disk" },
+        .Network => if de { "Netzwerk" } else { "Network" },
+    }
+    let bar = marrow.bar.Bar { kind }
+    let figure = if de { "Wird gemessen…" } else { "Measuring…" }
+    if f.point is .Some(p) {
+        bar.level = marrow.icons.level(kind, p)
+        figure = match kind {
+            .Cpu => marrow.text.whole_percent(p.cpu),
+            .Memory => marrow.text.whole_percent(p.memory),
+            .Disk => rate(p.disk),
+            .Network => rate(p.net),
+        }
+    }
+    bar.title = "$name   ${decimal(figure, de)}"
+    bar.add(bar.title)
+    busiest(mut bar, f.totals, names, de)
+    bar.add()
+    if f.spike != "" {
+        bar.add(if de { "Letzte Lastspitze: ${f.spike}" } else { "Last load spike: ${f.spike}" })
+        if f.reason != "" {
+            bar.add(if de { f.reason.replace("waiting for memory", "Warten auf Speicher").replace("waiting for disks", "Warten auf Datenträger").replace("cpu", "CPU") } else { f.reason.clone() })
+        }
+        if f.cause != "" {
+            let figure = if de { decimal(f.figure, true).replace("cpu", "CPU").replace("memory", "Speicher").replace("disk", "Datenträger") } else { f.figure.clone() }
+            bar.add("${f.cause}   $figure")
+        }
+    }
+    if de { bar.add(if f.recording { "Verlauf wird aufgezeichnet" } else { "Verlauf wird nicht aufgezeichnet" }) }
+    else { bar.add(if f.recording { "History is being recorded" } else { "History is not being recorded" }) }
+    bar.add()
+    if f.problem != "" { bar.add(f.problem) }
+    if f.has_window {
+        bar.add(if de { "Marrow öffnen" } else { "Open Marrow" }, .Open)
+        bar.add(if de { "Einstellungen" } else { "Settings" }, .Settings)
+    }
+    if f.stays { bar.add(if de { "Aus der Taskleiste entfernen" } else { "Remove from the taskbar" }, .Remove) }
+    bar.add(if de { "Beenden" } else { "Quit" }, .Quit)
+    bar
+}

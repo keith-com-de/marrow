@@ -1,35 +1,33 @@
 namespace marrow.tray
 
-fn some() -> Face {
-    Face {
+test "a manual start without a window can still quit" {
+    let b = draw(.Cpu, Face {}, marrow.model.Names.new(), .English)
+    assert b.rows[b.rows.len() - 1].action == .Quit
+    assert b.title == "Processor   Measuring…"
+}
+
+test "the same sample gives four different menus, with names left intact in German" {
+    let names = marrow.model.Names.new()
+    let f = Face {
         point: .Some(marrow.model.Point { wall_ms: 1, span_ms: 2000, cpu: 423, memory: 610, cpu_wait: 0, memory_wait: 0, disk_wait: 0, disk: 1200, net: 300 })
-        busy: [Busy { name: "rustc ×15", cpu: 5940, memory: 8_600_000 }], recording: true, spike: ["Last load spike: 14:32:10, cpu 99%"], has_window: true
+        totals: marrow.timeline.Totals { list: [
+            marrow.timeline.Total { name: names.id("cc"), group: 0, is_group: false, cpu: 5940, count: 15 },
+            marrow.timeline.Total { name: names.id("vm.exe"), group: 0, is_group: false, memory: 8_600_000 },
+            marrow.timeline.Total { name: names.id("copy"), group: 0, is_group: false, read: 1000, write: 200 },
+        ] }
+        recording: true, spike: "14:32:10", has_window: true, stays: true
     }
-}
-
-test "the number is in the bar and in the tooltip" {
-    let bar = menubar.look { mut b => let _ = draw(mut b, some(), .Linux) }
-    assert bar.title == "42%"
-    assert bar.show().contains("cpu 42%   memory 61%")
-    assert bar.show().contains("rustc ×15   594%   8.2G (off)")
-}
-
-test "Windows shows the number instead of an icon, and in red under load" {
-    let f = some()
-    if f.point is .Some(p) { f.point = .Some(marrow.model.Point { cpu: 950, ..p }) }
-    let bar = menubar.look { mut b => let _ = draw(mut b, f, .Windows) }
-    assert bar.icon == "" && bar.title == "95%" && bar.color == .Red
-    assert menubar.look({ mut b => let _ = draw(mut b, f, .Linux) }).color == .Auto
-}
-
-test "only a click opens the window" {
-    let wish = Wish.Nothing
-    let _ = menubar.press("open") { mut b => let w = draw(mut b, some(), .Linux); if w == .Open { wish = w } }
-    assert wish == .Open
-    let _ = menubar.look { mut b => assert draw(mut b, some(), .Linux) == .Nothing }
-}
-
-test "without a window and before the first measurement there is no row for it and no number" {
-    let bar = menubar.look { mut b => let _ = draw(mut b, Face {}, .MacOs) }
-    assert !bar.show().contains("Open Marrow") && !bar.show().contains("%")
+    let cpu = draw(.Cpu, f, names, .English)
+    assert cpu.title == "Processor   42%" && cpu.rows[0].text == cpu.title
+    assert cpu.rows[2].text == "cc ×15   594%"
+    assert cpu.rows[4].text == "Last load spike: 14:32:10"
+    assert cpu.rows[5].text == "History is being recorded"
+    assert cpu.rows[7].action == .Open && cpu.rows[8].action == .Settings
+    let memory = draw(.Memory, f, names, .German)
+    assert memory.title == "Arbeitsspeicher   61%" && memory.rows[2].text == "vm.exe   8,2G"
+    assert memory.rows[8].text == "Einstellungen" && memory.rows[9].action == .Remove
+    let disk = draw(.Disk, f, names, .German)
+    assert disk.title == "Datenträger   1,2M/s" && disk.rows[2].text == "copy   1,2M/s"
+    let net = draw(.Network, f, names, .German)
+    assert net.title == "Netzwerk   300K/s" && net.rows[2].text == "Letzte Lastspitze: 14:32:10"
 }

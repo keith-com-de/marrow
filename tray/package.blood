@@ -4,16 +4,27 @@ Package {
     toolchain: "0.0.28"
     src: "src"
     entry: "marrow.tray.main"
-    deps: [
-        // Pinned to the commit that was read before use, 0.7.0.
-        Dep { name: "menubar", source: .Git { url: "https://github.com/lucilu1320/blood-menubar", rev: "987706848d827ad9b9c4fcca89ed65311897e0d0" }, allow_ffi: true }
-    ]
     ffi: Ffi {
-        // The same as for the command line program, see its package.blood.
-        symbols: ["sysctl", "sysctlbyname", "mach_host_self", "host_statistics64", "proc_pid_rusage", "proc_pidinfo", "proc_pidpath", "mach_timebase_info", "mach_absolute_time", "mach_continuous_time", "IOServiceMatching", "IOServiceGetMatchingServices", "IOIteratorNext", "IOObjectRelease", "IORegistryEntrySearchCFProperty", "CFStringCreateWithCString", "CFStringGetCString", "CFDictionaryGetValue", "CFNumberGetValue", "CFGetTypeID", "CFDictionaryGetTypeID", "CFStringGetTypeID", "CFNumberGetTypeID", "CFRelease", "NtQuerySystemInformation", "GetProcessHeap", "HeapAlloc", "HeapFree", "RtlMoveMemory", "GetSystemTimes", "GetActiveProcessorCount", "GlobalMemoryStatusEx", "GetTickCount64", "QueryUnbiasedInterruptTime", "CreateFileA", "CloseHandle", "DeviceIoControl", "GetIfTable2", "FreeMibTable", "GetConsoleWindow", "GetClassNameA"]
-        macos: Link { frameworks: ["CoreFoundation", "IOKit"] }
+        // The collector uses the same calls as the command line program. The rest are for the tray.
+        symbols: ["sysctl", "sysctlbyname", "mach_host_self", "host_statistics64", "proc_pid_rusage", "proc_pidinfo", "proc_pidpath", "mach_timebase_info", "mach_absolute_time", "mach_continuous_time", "IOServiceMatching", "IOServiceGetMatchingServices", "IOIteratorNext", "IOObjectRelease", "IORegistryEntrySearchCFProperty", "CFStringCreateWithCString", "CFStringGetCString", "CFDictionaryGetValue", "CFNumberGetValue", "CFGetTypeID", "CFDictionaryGetTypeID", "CFStringGetTypeID", "CFNumberGetTypeID", "CFRelease", "NtQuerySystemInformation", "GetProcessHeap", "HeapAlloc", "HeapFree", "RtlMoveMemory", "GetSystemTimes", "GetActiveProcessorCount", "GlobalMemoryStatusEx", "GetTickCount64", "QueryUnbiasedInterruptTime", "CreateFileA", "CloseHandle", "DeviceIoControl", "GetIfTable2", "FreeMibTable", "GetConsoleWindow", "GetClassNameA",
+            "objc_autoreleasePoolPush", "objc_autoreleasePoolPop", "objc_retain", "objc_release", "sel_registerName", "NSApplication",
+            "sharedApplication", "setActivationPolicy:", "finishLaunching", "sendEvent:", "nextEventMatchingMask:untilDate:inMode:dequeue:", "NSDate",
+            "dateWithTimeIntervalSinceNow:", "NSStatusBar", "systemStatusBar", "statusItemWithLength:", "button", "setMenu:",
+            "removeStatusItem:", "NSString", "stringWithUTF8String:", "NSImage", "setTemplate:", "setImage:",
+            "NSMenu", "NSMenuItem", "NSMutableArray", "new", "setAutoenablesItems:", "addItem:",
+            "removeAllItems", "separatorItem", "setTitle:", "setTag:", "tag", "setEnabled:",
+            "setTarget:", "setAction:", "count", "objectAtIndex:", "removeAllObjects", "NSData",
+            "dataWithBytes:length:", "alloc", "initWithData:", "setSize:", "setToolTip:", "SetProcessDpiAwarenessContext",
+            "GetModuleHandleW", "InitCommonControlsEx", "CreateWindowExW", "DestroyWindow", "SendMessageW", "PostMessageW",
+            "MsgWaitForMultipleObjectsEx", "PeekMessageW", "DispatchMessageW", "SetForegroundWindow", "GetCursorPos", "GetSystemMetrics",
+            "Shell_NotifyIconW", "CreatePopupMenu", "AppendMenuW", "TrackPopupMenuEx", "DestroyMenu", "CreateIcon",
+            "DestroyIcon", "socket", "connect", "send", "recv", "poll",
+            "GetUserDefaultUILanguage", "NSLocale", "preferredLanguages", "firstObject", "length", "characterAtIndex:",
+            "close", "getuid", "getpid", "getenv", "write"
+        ]
+        macos: Link { frameworks: ["CoreFoundation", "IOKit", "AppKit"] }
         // Without the last flag Windows opens a console next to the icon.
-        windows: Link { libs: ["ntdll", "iphlpapi", "user32", "libvcruntime"], ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"] }
+        windows: Link { libs: ["ntdll", "iphlpapi", "user32", "shell32", "comctl32", "kernel32", "libvcruntime"], ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"] }
     }
     caps: [.Clock, .Env, .Fs, .Process, .Stdio]
 }

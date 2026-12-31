@@ -1,0 +1,167 @@
+namespace marrow.bar
+
+/// A pointer to an AppKit object, a class, a selector or an autorelease pool.
+@derive(Copy)
+@repr(transparent) pub struct Obj { priv raw: u64 }
+
+@derive(Copy)
+@repr(C) pub struct Size { priv w: f64, priv h: f64 }
+/// The macOS calls behind a menu bar item.
+pub extern service Mac {
+    priv fn pool_push() -> Obj = "objc_autoreleasePoolPush"
+    priv fn pool_pop(pool: Obj) = "objc_autoreleasePoolPop"
+    priv fn retain(o: Obj) -> Obj = "objc_retain"
+    priv fn release(o: Obj) = "objc_release"
+    priv fn sel(name: std.ffi.CStr) -> Obj = "sel_registerName"
+
+    @objc_class("NSApplication") priv fn app_class() -> Obj
+    @objc("sharedApplication") priv fn shared_app(c: Obj) -> Obj
+    @objc("setActivationPolicy:") priv fn set_policy(app: Obj, policy: i64) -> bool
+    @objc("finishLaunching") priv fn launched(app: Obj)
+    @objc("sendEvent:") priv fn send(app: Obj, event: Obj)
+    @objc("nextEventMatchingMask:untilDate:inMode:dequeue:")
+    priv fn next_event(app: Obj, mask: u64, until: Obj, mode: Obj, dequeue: bool) -> Option<Obj>
+    @objc_class("NSDate") priv fn date_class() -> Obj
+    @objc("dateWithTimeIntervalSinceNow:") priv fn after(c: Obj, seconds: f64) -> Obj
+
+    @objc_class("NSStatusBar") priv fn bar_class() -> Obj
+    @objc("systemStatusBar") priv fn system_bar(c: Obj) -> Obj
+    @objc("statusItemWithLength:") priv fn status_item(bar: Obj, length: f64) -> Obj
+    @objc("button") priv fn button(item: Obj) -> Obj
+    @objc("setMenu:") priv fn set_menu(item: Obj, menu: Option<Obj>)
+    @objc("removeStatusItem:") priv fn remove_item(bar: Obj, item: Obj)
+    @objc_class("NSString") priv fn string_class() -> Obj
+    @objc("stringWithUTF8String:") priv fn string(c: Obj, s: std.ffi.CStr) -> Obj
+    @objc_class("NSImage") priv fn image_class() -> Obj
+    @objc("setTemplate:") priv fn set_template(image: Obj, on: bool)
+    @objc("setImage:") priv fn set_image(on: Obj, image: Option<Obj>)
+
+    @objc_class("NSMenu") priv fn menu_class() -> Obj
+    @objc_class("NSMenuItem") priv fn item_class() -> Obj
+    @objc_class("NSMutableArray") priv fn array_class() -> Obj
+    @objc("new") priv fn new(c: Obj) -> Obj
+    @objc("setAutoenablesItems:") priv fn set_autoenables(menu: Obj, on: bool)
+    @objc("addItem:") priv fn add_item(menu: Obj, item: Obj)
+    @objc("removeAllItems") priv fn clear_menu(menu: Obj)
+    @objc("separatorItem") priv fn separator(c: Obj) -> Obj
+    @objc("setTitle:") priv fn set_title(on: Obj, title: Obj)
+    @objc("setTag:") priv fn set_tag(item: Obj, tag: i64)
+    @objc("tag") priv fn tag(item: Obj) -> i64
+    @objc("setEnabled:") priv fn set_enabled(item: Obj, on: bool)
+    @objc("setTarget:") priv fn set_target(item: Obj, target: Obj)
+    @objc("setAction:") priv fn set_action(item: Obj, action: Obj)
+    @objc("count") priv fn count(array: Obj) -> u64
+    @objc("objectAtIndex:") priv fn at(array: Obj, i: u64) -> Obj
+    @objc("removeAllObjects") priv fn clear_array(array: Obj)
+
+    @objc_class("NSLocale") priv fn locale() -> Obj
+    @objc("preferredLanguages") priv fn languages(c: Obj) -> Obj
+    @objc("firstObject") priv fn first(l: Obj) -> Option<Obj>
+    @objc("length") priv fn length(s: Obj) -> u64
+    @objc("characterAtIndex:") priv fn letter(s: Obj, i: u64) -> u16
+    @objc_class("NSData") priv fn data_class() -> Obj
+    @objc("dataWithBytes:length:") priv fn data(c: Obj, @ptr bytes: [u8], length: u64) -> Obj
+    @objc("alloc") priv fn alloc(c: Obj) -> Obj
+    @objc("initWithData:") priv fn image(c: Obj, data: Obj) -> Option<Obj>
+    @objc("setSize:") priv fn set_size(image: Obj, move size: Size)
+    @objc("setToolTip:") priv fn set_tip(button: Obj, tip: Obj)
+}
+
+priv fn text(s: str) -> Obj needs { Mac } {
+    provide { std.mem.Arena } {
+        Mac.string(Mac.string_class(), std.ffi.CStr.from_str(s.replace("\0", "")) catch { std.Malformed { .. } => c"" })
+    }
+}
+
+@derive(Copy)
+priv struct MacTray {
+    item: Obj = Obj { raw: 0 }
+    menu: Obj = Obj { raw: 0 }
+    rows: Obj = Obj { raw: 0 }
+}
+
+// A 24-bit BMP, bottom row first. At 36 pixels each row already ends on a word boundary.
+fn bitmap(bar: Bar) -> Vec<u8> {
+    let b: Vec<u8> = ['B', 'M']
+    for n in [3942u32, 0, 54, 40, 36, 36, 0x00180001, 0, 3888, 0, 0, 0, 0] { for i in 0..4u32 { b.push((n >> i * 8).to_u8()) } }
+    let pixels = marrow.icons.picture(bar.kind, bar.level, 36)
+    for y in 0..36u64 {
+        for x in 0..36u64 {
+            let i = ((35 - y) * 36 + x) * 4
+            b.push(pixels[i + 2]); b.push(pixels[i + 1]); b.push(pixels[i])
+        }
+    }
+    b
+}
+
+priv fn show_mac(t: MacTray, bar: Bar, picture: bool, title: bool, menu: bool) needs { Mac } {
+    let pool = Mac.pool_push()
+    defer Mac.pool_pop(pool)
+    let button = Mac.button(t.item)
+    if picture {
+        let bytes = bitmap(bar)
+        let data = Mac.data(Mac.data_class(), bytes.view_of(), bytes.len())
+        if Mac.image(Mac.alloc(Mac.image_class()), data) is .Some(image) {
+            Mac.set_size(image, Size { w: 18.0, h: 18.0 })
+            Mac.set_template(image, false)
+            Mac.set_image(button, .Some(image))
+            Mac.release(image)
+        }
+    }
+    if title { Mac.set_tip(button, text(bar.title)) }
+    if !menu { return }
+    Mac.clear_menu(t.menu)
+    for i in 0..bar.rows.len() {
+        let row = bar.rows[i]
+        if row.text.is_empty() { Mac.add_item(t.menu, Mac.separator(Mac.item_class())); continue }
+        let item = Mac.new(Mac.item_class())
+        defer Mac.release(item)
+        Mac.set_title(item, text(row.text))
+        Mac.set_tag(item, i.to_i64())
+        Mac.set_enabled(item, row.action != .None)
+        Mac.set_target(item, t.rows)
+        Mac.set_action(item, Mac.sel(c"addObject:"))
+        Mac.add_item(t.menu, item)
+    }
+}
+
+pub fn start() needs { Mac } {
+    if !(std.os.target() is .MacOs) { return }
+    let pool = Mac.pool_push()
+    defer Mac.pool_pop(pool)
+    let app = Mac.shared_app(Mac.app_class())
+    let _ = Mac.set_policy(app, 1)
+    Mac.launched(app)
+}
+
+priv fn open_mac() -> MacTray needs { Mac } {
+    let pool = Mac.pool_push()
+    defer Mac.pool_pop(pool)
+    let item = Mac.retain(Mac.status_item(Mac.system_bar(Mac.bar_class()), -1.0))
+    let menu = Mac.new(Mac.menu_class())
+    Mac.set_autoenables(menu, false)
+    Mac.set_menu(item, .Some(menu))
+    MacTray { item, menu, rows: Mac.new(Mac.array_class()) }
+}
+
+priv fn close_mac(t: MacTray) needs { Mac } {
+    let pool = Mac.pool_push()
+    defer Mac.pool_pop(pool)
+    Mac.remove_item(Mac.system_bar(Mac.bar_class()), t.item)
+    for o in [t.item, t.menu, t.rows] { Mac.release(o) }
+}
+
+priv fn clicks_mac(t: MacTray, bar: Bar) -> Action needs { Mac } {
+    if Mac.count(t.rows) == 0 { return .None }
+    let i = Mac.tag(Mac.at(t.rows, 0)).to_u64()
+    Mac.clear_array(t.rows)
+    if i < bar.rows.len() { bar.rows[i].action } else { .None }
+}
+
+priv fn sleep_mac(ns: u64) needs { Mac } {
+    let pool = Mac.pool_push()
+    defer Mac.pool_pop(pool)
+    let until = Mac.after(Mac.date_class(), ns.to_f64() / 1e9)
+    let app = Mac.shared_app(Mac.app_class())
+    if Mac.next_event(app, std.u64.MAX, until, text("kCFRunLoopDefaultMode"), true) is .Some(e) { Mac.send(app, e) }
+}

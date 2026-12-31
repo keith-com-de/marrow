@@ -1,0 +1,113 @@
+namespace marrow.bar
+
+pub bundle Host = { Mac, Win, Linux }
+
+@derive(Copy, std.Eq)
+pub enum Action { None, Open, Settings, Remove, Quit }
+
+@derive(std.Eq)
+pub struct Row {
+    pub text: str = ""
+    pub action: Action = .None
+}
+
+pub struct Bar {
+    pub kind: marrow.icons.Kind
+    pub level: i64 = 0
+    pub title: str = ""
+    pub rows: Vec<Row> = []
+}
+
+pub fn Bar.add(mut b: Bar, label: str = "", action: Action = .None) {
+    b.rows.push(Row { text: label.clone(), action })
+}
+
+pub struct Tray {
+    priv bar: Bar = Bar { kind: .Cpu }
+    priv linux: Desktop = Desktop {}
+    priv win: WinTray = WinTray {}
+    priv mac: MacTray = MacTray {}
+}
+
+pub fn empty() -> Tray { Tray {} }
+
+pub fn open(number: u32) -> Tray needs { Host } {
+    let t = Tray {}
+    match std.os.target() {
+        .Linux => t.linux = open_linux(number),
+        .Windows => t.win = open_win(number),
+        .MacOs => t.mac = open_mac(),
+        _ => {},
+    }
+    t
+}
+
+pub fn Tray.close(mut t: Tray) needs { Host } {
+    match std.os.target() {
+        .Linux => close_linux(mut t.linux),
+        .Windows => close_win(mut t.win),
+        .MacOs => close_mac(t.mac),
+        _ => {},
+    }
+}
+
+// The only moving part is the end of the line, rounded up to a whole pixel.
+fn width(level: i64, side: u64) -> u64 { std.num.max((level.to_u64() * side + 999) / 1000, 1) }
+
+pub fn Tray.show(mut t: Tray, move bar: Bar) needs { Host } {
+    let first = t.bar.rows.is_empty()
+    let side = match std.os.target() { .Windows => Win.metric(49).to_u64(), .MacOs => 36u64, _ => 44u64 }
+    let picture = first || width(bar.level, side) != width(t.bar.level, side)
+    let title = bar.title != t.bar.title
+    let menu = bar.rows != t.bar.rows
+    if !picture && !title && !menu { return }
+    match std.os.target() {
+        .Linux => {
+            if picture { t.linux.pixels = pictures(bar) }
+            if first { announce(mut t.linux) } else { tell_changes(mut t.linux, picture, title, menu) }
+        },
+        .Windows => { if picture || title { show_win(mut t.win, bar, picture) } },
+        .MacOs => show_mac(t.mac, bar, picture, title, menu),
+        _ => {},
+    }
+    t.bar = move bar
+}
+
+pub fn Tray.click(mut t: Tray) -> Action needs { Host } {
+    match std.os.target() {
+        .Linux => clicks_linux(mut t.linux, t.bar),
+        .Windows => clicks_win(t.win, t.bar),
+        .MacOs => clicks_mac(t.mac, t.bar),
+        _ => .None,
+    }
+}
+
+pub fn Tray.connected(t: Tray) -> bool { !(std.os.target() is .Linux) || t.linux.fd >= 0 }
+
+pub fn wait(trays: Vec<Tray>, ns: u64) needs { Host } {
+    let ms = (ns / 1_000_000 + 1).to_i32()
+    match std.os.target() {
+        .Linux => {
+            let fds: Vec<Watch> = []
+            for t in trays { fds.push(Watch { fd: t.linux.fd }) }
+            let count = fds.len()
+            let _ = Linux.poll(mut fds, count, ms)
+        },
+        .Windows => sleep_win(ms.to_u32()),
+        .MacOs => sleep_mac(ns),
+        _ => {},
+    }
+}
+
+pub fn language() -> marrow.look.Language needs { Mac, Win, std.sys.Env } {
+    let pool: Option<Obj> = if std.os.target() is .MacOs { .Some(Mac.pool_push()) } else { .None }
+    defer { if pool is .Some(p) { Mac.pool_pop(p) } }
+    let german = match std.os.target() {
+        .Windows => (Win.language() & 1023) == 7,
+        .MacOs => if Mac.first(Mac.languages(Mac.locale())) is .Some(s) {
+            Mac.length(s) >= 2 && Mac.letter(s, 0) == 100 && Mac.letter(s, 1) == 101
+        } else { false },
+        _ => (std.sys.Env.var_non_empty("LC_ALL") ?? std.sys.Env.var("LANG") ?? "").starts_with("de"),
+    }
+    if german { .German } else { .English }
+}

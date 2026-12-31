@@ -1,6 +1,6 @@
 # Marrow in a window
 
-A prototype, written in Blood with its `ui` package. It reads the same history as the command line program and shares its data modules. The desktop version is planned as 0.2. The button Settings leads to the switches for the recording and for the [icon in the taskbar](../tray/README.md).
+A prototype, written in Blood with its `ui` package. It reads the same history as the command line program and shares its data modules. The desktop version is planned as 0.2. Settings opens a separate process for recording, [taskbar icons](../tray/README.md) and language. Open history from General. The language choice applies to settings.
 
 ![Nine hours in the window, looking back at a load spike, with invented data](../docs/images/window.png)
 
@@ -21,6 +21,7 @@ You need what [`ui` needs on Linux](https://github.com/anomalyco/blood/tree/v0.0
 
 ```sh
 ./build.sh
+./marrow-window --settings          # opens on Taskbar
 ./marrow-window                     # your history, live
 ./marrow-window --dir /tmp/demo --back 600
 ```
@@ -37,7 +38,11 @@ Only this second way has been tried so far.
 
 A picture without a window: `./marrow-window --headless-render out.png --frames 3`.
 
+Settings requests 1040 × 610 points. On Windows and macOS it removes resizing and zoom from the native window. On X11 it asks the window manager for equal minimum and maximum sizes. Wayland has only a minimum through Blood. When a larger window is imposed, the panel stays centered. History remains resizable.
+
 ## What was tested
+
+- 2026-12-31, settings on Xvfb with software rendering. Checked both X11 size hints, centering after forced enlargement, opening each window from the other, keyboard control of an icon, refresh and language. The new native sizing code on Windows and macOS and the Wayland fallback still need a trial.
 
 - 2026-12-30, Ubuntu on x86-64, in a virtual X11 screen (Xvfb) with a software Vulkan driver: opens, click, wheel, `[` and Space work, the live view runs.
 - In that setup it used 4 % of one core while idle and 165 MB of memory. Every picture was drawn by the processor, so this says little about a real graphics card. The terminal view needs 0.2 to 0.6 % and 5 to 22 MB.

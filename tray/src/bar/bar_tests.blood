@@ -1,0 +1,27 @@
+namespace marrow.bar
+
+test "ARGB starts with opacity and keeps the order of the colours" {
+    assert argb([1, 2, 3, 4, 5, 6, 7, 8]) == [4, 1, 2, 3, 8, 5, 6, 7]
+}
+
+test "the same process can register four different icons" {
+    assert bus_name(123, 1) == "org.kde.StatusNotifierItem-123-1"
+    for i in 1..5u32 { for j in 1..i { assert bus_name(123, i) != bus_name(123, j) } }
+}
+
+test "the menu action keeps its number when a program disappears" {
+    let quit = Row { text: "Quit", action: .Quit }
+    assert number(quit, 8) == number(quit, 7)
+    assert number(quit, 8) != number(Row { text: "Open", action: .Open }, 8)
+}
+
+test "the Retina bitmap starts with the blue line at the bottom, in BGR order" {
+    let bytes = bitmap(Bar { kind: .Network })
+    assert bytes.len() == 3942 && bytes[0] == 'B' && bytes[1] == 'M'
+    assert bytes[54] == 0xf0 && bytes[55] == 0xa8 && bytes[56] == 0x4a
+}
+
+test "a small load change can leave both pixmaps alone" {
+    assert width(0, 44) == width(20, 44)
+    assert width(21, 44) != width(23, 44)
+}

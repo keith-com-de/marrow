@@ -47,14 +47,16 @@ priv fn rows(k: Kind) -> [str; 13] {
 pub fn picture(k: Kind, level: i64, side: u64) -> Vec<u8> {
     let out: Vec<u8> = Vec.with_capacity(side * side * 4)
     let art = rows(k)
+    // Free on both sides, or four pictures in a row look like one.
+    let edge = std.num.max(side / 16, 1)
     // At least one point, so that the line always shows whose picture it is.
-    let full = std.num.max((clamp(level).to_u64() * side + 999) / 1000, 1)
+    let full = edge + std.num.max((clamp(level).to_u64() * (side - edge * 2) + 999) / 1000, 1)
     for y in 0..side {
         let row = y * 16 / side
         for x in 0..side {
             let c = if row >= 14 { if x < full { color(k) } else { TRACK } } else if row < 13 && art[row].byte(x * 16 / side) == '#' { INK } else { TILE }
             for shift in [16u32, 8, 0] { out.push((c >> shift & 255).to_u8()) }
-            out.push(255)
+            out.push(if x < edge || x >= side - edge { 0 } else { 255 })
         }
     }
     out

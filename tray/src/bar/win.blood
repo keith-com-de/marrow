@@ -1,0 +1,164 @@
+/// The Windows half: an icon in the notification area, drawn from the same `Bar`.
+namespace marrow.bar
+
+@repr(C) pub struct Note {
+    priv size: u32 = 976
+    priv window: u64 = 0
+    priv id: u32 = 1
+    priv flags: u32 = 0
+    priv message: u32 = 0
+    priv icon: u64 = 0
+    priv tip: [u16; 128] = [0u16; 128]
+    priv state: u32 = 0
+    priv state_mask: u32 = 0
+    priv info: [u16; 256] = [0u16; 256]
+    priv timeout: u32 = 0
+    priv info_title: [u16; 64] = [0u16; 64]
+    priv info_flags: u32 = 0
+    priv guid: [u32; 4] = [0u32; 4]
+    priv balloon: u64 = 0
+}
+@derive(Copy)
+@repr(C) pub struct Controls { priv size: u32 = 8, priv classes: u32 = 4 }
+@derive(Copy)
+@repr(C) pub struct Point { priv x: i32 = 0, priv y: i32 = 0 }
+@derive(Copy)
+@repr(C) pub struct Event { priv window: u64 = 0, priv message: u32 = 0, priv w: u64 = 0, priv l: i64 = 0, priv time: u32 = 0, priv at: Point = Point {}, priv extra: u32 = 0 }
+/// The Windows calls behind a notification area icon.
+@target(os: "windows")
+pub extern service Win {
+    priv fn language() -> u16 = "GetUserDefaultUILanguage"
+    priv fn dpi_aware(context: i64) -> i32 = "SetProcessDpiAwarenessContext"
+    priv fn module(name: u64) -> u64 = "GetModuleHandleW"
+    priv fn controls(c: Controls) -> i32 = "InitCommonControlsEx"
+    priv fn window(ex: u32, @ptr class: [u16], @ptr title: [u16], style: u32, x: i32, y: i32, w: i32, h: i32, parent: u64, menu: u64, instance: u64, param: u64) -> u64 = "CreateWindowExW"
+    priv fn close(window: u64) -> i32 = "DestroyWindow"
+    priv fn send(window: u64, message: u32, w: u64, l: i64) -> i64 = "SendMessageW"
+    priv fn post(window: u64, message: u32, w: u64, l: i64) -> i32 = "PostMessageW"
+    priv fn wait(count: u32, handles: u64, ms: u32, mask: u32, flags: u32) -> u32 = "MsgWaitForMultipleObjectsEx"
+    priv fn peek(mut e: Event, window: u64, first: u32, last: u32, remove: u32) -> i32 = "PeekMessageW"
+    priv fn dispatch(e: Event) -> i64 = "DispatchMessageW"
+    priv fn to_front(window: u64) -> i32 = "SetForegroundWindow"
+    priv fn cursor(mut p: Point) -> i32 = "GetCursorPos"
+    priv fn metric(which: i32) -> i32 = "GetSystemMetrics"
+    priv fn notify(op: u32, note: Note) -> i32 = "Shell_NotifyIconW"
+    priv fn new_menu() -> u64 = "CreatePopupMenu"
+    priv fn add_row(menu: u64, flags: u32, id: u64, @ptr text: [u16]) -> i32 = "AppendMenuW"
+    priv fn ask(menu: u64, flags: u32, x: i32, y: i32, window: u64, area: u64) -> i32 = "TrackPopupMenuEx"
+    priv fn drop_menu(menu: u64) -> i32 = "DestroyMenu"
+    priv fn new_icon(instance: u64, w: i32, h: i32, planes: u8, bits: u8, @ptr mask: [u8], @ptr pixels: [u8]) -> u64 = "CreateIcon"
+    priv fn drop_icon(icon: u64) -> i32 = "DestroyIcon"
+}
+
+// A slider control keeps a list of tick marks. Windows is told to report clicks as "add a tick at
+// this position", so they queue up there and nothing calls back into Blood.
+priv const ADD_TICK: u32 = 0x404
+priv const TICK: u32 = 0x403
+priv const CLEAR_TICKS: u32 = 0x409
+priv const COUNT_TICKS: u32 = 0x410
+priv const LEFT_CLICK: i64 = 0x202
+priv const RIGHT_CLICK: i64 = 0x205
+priv fn wide(s: str) -> Vec<u16> { std.sys.utf8_to_utf16_nul(s.replace("\0", "")) }
+
+priv fn icon_of(bar: Bar) -> u64 needs { Win } {
+    let side = Win.metric(49).to_u64()
+    let pixels = marrow.icons.picture(bar.kind, bar.level, side)
+    // CreateIcon takes BGRA, with each scan line in the same order as our picture.
+    for i in 0..side * side {
+        let r = pixels[i * 4]
+        pixels[i * 4] = pixels[i * 4 + 2]
+        pixels[i * 4 + 2] = r
+    }
+    let mask: Vec<u8> = Vec.filled((side + 15) / 16 * 2 * side, 0)
+    Win.new_icon(Win.module(0), side.to_i32(), side.to_i32(), 1, 32, mask.view_of(), pixels.view_of())
+}
+
+/// Shows the menu at the mouse and answers the row that was picked.
+priv fn choose(bar: Bar, window: u64) -> Option<u64> needs { Win } {
+    if bar.rows.is_empty() { return .None }
+    let menu = Win.new_menu()
+    defer { let _ = Win.drop_menu(menu) }
+
+    for i in 0..bar.rows.len() {
+        let row = bar.rows[i]
+        let words = wide(row.text.replace("&", "&&"))
+        let flags: u32 = if row.text.is_empty() { 0x800 } else if row.action == .None { 1 } else { 0 }
+        let _ = Win.add_row(menu, flags, i + 1, words.view_of())
+    }
+    let at = Point {}
+    let _ = Win.cursor(mut at)
+    // Without these two, the menu stays open when you click somewhere else.
+    let _ = Win.to_front(window)
+    let id = Win.ask(menu, 0x182, at.x, at.y, window, 0)
+    let _ = Win.post(window, 0, 0, 0)
+    if id > 0 { .Some(id.to_u64() - 1) } else { .None }
+}
+
+priv fn tip_of(bar: Bar) -> [u16; 128] needs { Win } {
+    let out = [0u16; 128]
+    let units = wide(bar.title)
+    for i in 0..std.num.min(units.len(), 127) { out[i] = units[i] }
+    out
+}
+
+priv struct WinTray {
+    window: u64 = 0
+    rest: i64 = 0
+    note: Note = Note {}
+}
+
+priv fn open_win(number: u32) -> WinTray needs { Win } {
+    let _ = Win.dpi_aware(-4)
+    let _ = Win.controls(Controls {})
+    let class = wide("msctls_trackbar32")
+    let name = wide("blood-menubar")
+    let window = Win.window(0x80, class.view_of(), name.view_of(), 0x8000_0000, 0, 0, 1, 1, 0, 0, Win.module(0), 0)
+    let _ = Win.send(window, 0x408, 0, 0x7FFF_FFFF)
+    let _ = Win.send(window, CLEAR_TICKS, 0, 0)
+    WinTray { window, rest: Win.send(window, COUNT_TICKS, 0, 0), note: Note { window, id: number, flags: 0x7, message: ADD_TICK } }
+}
+
+priv fn close_win(mut t: WinTray) needs { Win } {
+    let _ = Win.notify(2, t.note)
+    if t.note.icon != 0 { let _ = Win.drop_icon(t.note.icon) }
+    let _ = Win.close(t.window)
+}
+
+priv fn show_win(mut t: WinTray, bar: Bar, picture: bool) needs { Win } {
+    let old = t.note.icon
+    if picture { t.note.icon = icon_of(bar) }
+    t.note.tip = tip_of(bar)
+    t.note.flags = if picture { 0x7 } else { 0x4 }
+    if Win.notify(1, t.note) == 0 {
+        t.note.flags = 0x7
+        let _ = Win.notify(0, t.note)
+    }
+    if picture && old != 0 { let _ = Win.drop_icon(old) }
+}
+
+/// The last click on the icon since the last look.
+priv fn last_click(t: WinTray) -> i64 needs { Win } {
+    let e = Event {}
+    while Win.peek(mut e, t.window, 0, 0, 1) != 0 { let _ = Win.dispatch(e) }
+    let last: i64 = 0
+    for i in 0..Win.send(t.window, COUNT_TICKS, 0, 0) - t.rest {
+        let what = Win.send(t.window, TICK, i.to_u64(), 0)
+        if what == LEFT_CLICK || what == RIGHT_CLICK { last = what }
+    }
+    let _ = Win.send(t.window, CLEAR_TICKS, 0, 0)
+    last
+}
+
+priv fn clicks_win(t: WinTray, bar: Bar) -> Action needs { Win } {
+    if last_click(t) == 0 { return .None }
+    let picked = choose(bar, t.window)
+    let _ = last_click(t)
+    if picked is .Some(i) && i < bar.rows.len() { return bar.rows[i].action }
+    .None
+}
+
+priv fn sleep_win(ms: u32) needs { Win } {
+    let _ = Win.wait(0, 0, ms, 0x4FF, 4)
+    let e = Event {}
+    while Win.peek(mut e, 0, 0, 0, 1) != 0 { let _ = Win.dispatch(e) }
+}

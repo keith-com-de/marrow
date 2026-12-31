@@ -1,87 +1,111 @@
-/// The second page: what runs, what is kept, and the switches for it.
+/// Settings are applied by the window loop, one change at a time.
 namespace marrow.desktop
 
-/// Sizes to choose from. Any other one can be set with `marrow setup`.
-pub const LIMITS: [u64; 4] = [100_000_000, 256_000_000, 512_000_000, 1_000_000_000]
+const LIMITS: [u64; 4] = [100_000_000, 256_000_000, 512_000_000, 1_000_000_000]
+const INTERVALS: [u64; 6] = [1, 2, 5, 10, 30, 60]
+const SETTINGS_W: f32 = 1040.0
+const SETTINGS_H: f32 = 610.0
 
 @derive(Copy, std.Eq)
-pub enum Wish { Record(bool), Limit(u64), Taskbar(bool) }
-
-pub struct Manage {
-    pub open: bool = false
-    pub recording: bool = false
-    /// Whether the recorder starts by itself.
-    pub background: bool = false
-    pub limit: u64 = 0
-    pub interval_s: u64 = 0
-    pub dir: str = ""
-    pub used: u64 = 0
-    pub per_day: Option<u64> = .None
-    pub first_ms: i64 = 0
-    pub taskbar: bool = false
-    /// Whether the programs these switches start are there.
-    pub has_marrow: bool = false
-    pub has_tray: bool = false
-    /// Carried out by the main loop. The switches rest until it is done.
-    pub wish: Option<Wish> = .None
-    pub problem: str = ""
+pub enum Wish {
+    OtherWindow, Record(bool), Limit(u64), Interval(u64),
+    Icon(marrow.icons.Kind), Refresh(u64), Language(marrow.look.Language),
 }
 
-/// What to call `marrow` with. It does the work, so that there is one way to set Marrow up.
+pub struct Manage {
+    pub settings: bool = false
+    pub page: u64 = 2
+    pub menu: bool = false
+    pub recording: bool = false
+    pub background: bool = false
+    pub limit: u64 = 0
+    pub interval_s: u64 = marrow.setup.INTERVAL_S
+    pub dir: str = ""
+    pub used: Option<u64> = .None
+    pub per_day: Option<u64> = .None
+    pub wanted: bool = false
+    pub prefs: marrow.look.Look = marrow.look.Look {}
+    pub wish: Option<Wish> = .None
+    pub problem: str = ""
+    pub art: Option<ui.ImageId> = .None
+    pub tiles: Vec<ui.ImageId> = []
+}
+
+fn Manage.tr(m: Manage, en: str, de: str) -> str {
+    if m.prefs.language == .German { de.clone() } else { en.clone() }
+}
+
+fn Manage.shows(m: Manage, k: marrow.icons.Kind) -> bool { m.wanted && m.prefs.has(k) }
+
+fn Manage.toggled(m: Manage, k: marrow.icons.Kind) -> marrow.look.Look {
+    let next = m.prefs
+    if !m.wanted { for kind in marrow.icons.KINDS { next.set(kind, false) } }
+    next.set(k, !m.shows(k))
+    next
+}
+
 pub fn setup_words(program: str, m: Manage, w: Wish) -> Vec<str> {
     let mode = if w is .Record(on) { on } else { m.background }
     let limit = if w is .Limit(n) { n } else { m.limit }
-    [program.clone(), "setup", "--mode", if mode { "login" } else { "manual" }, "--limit", marrow.setup.size(limit), "--yes", "--json"]
+    let interval = if w is .Interval(n) { n } else { m.interval_s }
+    [program.clone(), "setup", "--mode", if mode { "login" } else { "manual" }, "--limit", marrow.setup.size(limit), "--interval", "$interval", "--yes", "--json"]
 }
 
-priv fn line(s: Styles, mut v: ui.View<Msg>, key: str, name: str, about: str, control: |mut ui.View<Msg>| -> ()) {
-    v.row(key, ui.Box { align: .Center, gap: 16.0, min_h: 44.0, pad: ui.Insets.xy(16.0, 0.0) }) { mut v =>
-        v.col("t", ui.Box { gap: 3.0 }) { mut v =>
-            v.text("n", name, s.strong)
-            v.text("a", about, s.faint)
-        }
-        v.row("c", ui.Box { w: .Hug, align: .Center, gap: 6.0 }) { mut v => control(mut v) }
-    }
+fn look(mut m: Manage, dir: str) needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    let set = marrow.setup.settings(.Some(dir.clone()), .None, .None) catch { e => { m.problem = e.why; return } }
+    m.limit = set.limit
+    m.interval_s = set.interval_s
+    m.dir = dir.clone()
+    m.recording = marrow.record.is_recording(marrow.record.raw_dir(dir))
+    m.background = marrow.service.look() is .On { .. }
+    m.wanted = marrow.startup.is_wanted()
+    m.prefs = marrow.look.load(m.prefs.language)
+    m.used = .None
+    m.per_day = .None
+    let kept = marrow.doctor.kept(dir) catch { std.sys.IoError { path, kind } => { m.problem = "$path: $kind"; return } }
+    if kept is .Some(k) { m.used = .Some(k.bytes); m.per_day = k.bytes_per_day }
+    else { m.used = .Some(0) }
 }
 
-/// A line whose name is the switch itself. Without `works` it only says how things are.
-priv fn switch_line(s: Styles, mut v: ui.View<Msg>, key: str, name: str, about: str, on: bool, works: bool, wish: Wish) {
-    if !works { line(s, mut v, key, name, about) { mut v => v.text("s", if on { "on" } else { "off" }, s.muted) }; return }
-    v.col(key, ui.Box {}) { mut v =>
-        ui.kit.switch(mut v, "s", name, on, .Want(wish), .Dark)
-        v.row("a", ui.Box { pad: ui.Insets.xy(16.0, 0.0) }) { mut v => v.text("t", about, s.faint) }
-    }
+priv fn other_window(settings: bool, dir: str) needs { std.sys.Process } fails { std.sys.IoError } {
+    let args: Vec<str> = []
+    if !settings { args.push("--settings") }
+    args.push("--dir")
+    args.push(dir.clone())
+    marrow.startup.launch(std.sys.Process.self_path()?, args.view_of())?
 }
 
-priv fn draw_manage(a: App, s: Styles, mut v: ui.View<Msg>) {
-    let m = a.manage
-    let busy = m.wish is .Some(_)
-    let card = v.style(ui.Style { bg: .Some(rgb(PANEL)), radius: 8.0, pad: ui.Insets.xy(2.0, 14.0) })
-    v.col("manage", ui.Box { w: .Fixed { pt: 640.0 }, gap: 14.0 }) { mut v =>
-        v.col("record", ui.Box { gap: 14.0, style: card }) { mut v =>
-            let now = if m.recording { "Recording now" } else { "Not recording now" }
-            switch_line(s, mut v, "on", "Record in the background", if m.has_marrow { "$now. On means now and after every login" } else { "$now. The program marrow is not next to this one" }, m.background, !busy && m.has_marrow, .Record(!m.background))
-            line(s, mut v, "limit", "Space for the history", "The oldest part is deleted above this") { mut v =>
-                for i in 0..LIMITS.len {
-                    let n = LIMITS[i]
-                    let on = n == m.limit
-                    let pick = v.style(ui.Style { pad: ui.Insets.xy(10.0, 6.0), radius: 6.0, bg: .Some(rgb(if on { 0x4a2a2b } else { LINE })), hover_bg: .Some(rgb(if on { 0x4a2a2b } else { 0x3d3435 })) })
-                    v.row_ix(i, ui.Box { w: .Hug, style: pick }) { mut v =>
-                        if !on && !busy && m.has_marrow { v.on_click(.Want(.Limit(n))) }
-                        v.text("t", marrow.setup.size(n), if on { s.strong } else { s.muted })
-                    }
+fn carry_out(m: Manage, w: Wish) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    try {
+        if w is .OtherWindow { other_window(m.settings, m.dir)?; return "" }
+        if w is .Icon(_) || w is .Refresh(_) || w is .Language(_) {
+            if marrow.look.path() is .None { return m.tr("No settings directory", "Kein Verzeichnis für Einstellungen") }
+            let next = marrow.look.load(m.prefs.language)
+            if w is .Icon(k) {
+                let current = Manage { prefs: next, wanted: marrow.startup.is_wanted() }
+                next = current.toggled(k)
+                if next.any() && (!current.wanted || !current.prefs.any()) {
+                    let path = marrow.startup.beside("marrow-tray") ?? return m.tr("Cannot find marrow-tray", "marrow-tray fehlt")
+                    marrow.look.save(next)?
+                    marrow.startup.switch_on(path)?
+                    return ""
                 }
+                if !next.any() { marrow.startup.switch_off()? }
             }
-            let day = if m.per_day is .Some(n) { ", about ${marrow.text.size((n / 1024).to_i64())} a day" } else { "" }
-            let since = if m.first_ms > 0 { "Since ${a.when(m.first_ms, "%H:%M")}" } else { "Empty" }
-            line(s, mut v, "used", "Used now", "$since$day, every ${m.interval_s} seconds, in ${m.dir}") { mut v =>
-                v.text("n", marrow.text.size((m.used / 1024).to_i64()), s.strong)
-            }
+            if w is .Refresh(n) { next.every_s = n }
+            if w is .Language(l) { next.language = l }
+            marrow.look.save(next)?
+            return ""
         }
-        v.col("taskbar", ui.Box { gap: 14.0, style: card }) { mut v =>
-            switch_line(s, mut v, "on", "System monitor in the taskbar", if m.has_tray { "Shows the load all the time, also after a restart" } else { "The program marrow-tray is not next to this one" }, m.taskbar, !busy && m.has_tray, .Taskbar(!m.taskbar))
-        }
-        if busy { v.text("busy", "One moment …", s.muted) }
-        if m.problem != "" { v.text("problem", m.problem, s.hot) }
+        let program = marrow.startup.beside("marrow") ?? return m.tr("Cannot find marrow", "marrow fehlt")
+        let cmd = std.sys.argv_command(setup_words(program, m, w))
+        cmd.timeout_ns = 60_000_000_000
+        let out = std.sys.Process.run_status(cmd)?
+        if out.status is .Code(0) { return "" }
+        let why = marrow.text.clean(out.stderr.trim().replace("\n", " "))
+        return "${m.tr("Setup failed", "Einrichtung fehlgeschlagen")} $why"
+    } catch {
+        marrow.setup.Refused { why, .. } => return why,
+        std.sys.IoError { kind, path } => return "$path: $kind",
     }
 }

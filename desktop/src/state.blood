@@ -16,8 +16,8 @@ pub enum Msg {
     Open(i64),
     Live,
     Sort(marrow.show.Sort),
-    /// Shows the page with the switches, or the history.
-    Manage(bool),
+    Page(u64),
+    Menu(bool),
     Want(Wish),
     Quit,
 }
@@ -138,8 +138,9 @@ pub fn App.apply(mut a: App, m: Msg) -> bool {
         .Open(t) => a.go(t),
         .Live => { a.cursor = .None },
         .Sort(by) => { a.sort = by; a.arrange() },
-        .Manage(on) => { a.manage.open = on; a.manage.problem = "" },
-        .Want(w) => if a.manage.wish is .None { a.manage.wish = .Some(w); a.manage.problem = "" },
+        .Page(i) => { a.manage.page = i; a.manage.menu = false },
+        .Menu(on) => a.manage.menu = on,
+        .Want(w) => if a.manage.wish is .None { a.manage.menu = false; a.manage.wish = .Some(w); a.manage.problem = "" },
         .Quit => return false,
     }
     true

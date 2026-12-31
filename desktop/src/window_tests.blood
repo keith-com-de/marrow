@@ -78,23 +78,59 @@ test "columns keep the highest value and leave gaps open" {
 
 test "a switch asks once, and rests until it is done" {
     let a = sample()
-    let _ = a.apply(.Manage(true))
     let _ = a.apply(.Want(.Record(true)))
-    let _ = a.apply(.Want(.Taskbar(true)))
+    let _ = a.apply(.Want(.Icon(.Cpu)))
     assert a.manage.wish == .Some(Wish.Record(true))
 }
 
 test "marrow setup gets the new value and keeps the other one" {
     let m = Manage { background: true, limit: 256_000_000 }
-    assert std.text.join(setup_words("/m", m, .Limit(1_000_000_000)), " ") == "/m setup --mode login --limit 1GB --yes --json"
-    assert std.text.join(setup_words("/m", m, .Record(false)), " ") == "/m setup --mode manual --limit 256MB --yes --json"
+    assert std.text.join(setup_words("/m", m, .Limit(1_000_000_000)), " ") == "/m setup --mode login --limit 1GB --interval 10 --yes --json"
+    assert std.text.join(setup_words("/m", m, .Record(false)), " ") == "/m setup --mode manual --limit 256MB --interval 10 --yes --json"
 }
 
-test "the switch for the taskbar works only if there is a program for it" {
-    for there in [true, false] {
-        let a = sample()
-        a.manage = Manage { open: true, has_marrow: there, has_tray: there, limit: 256_000_000 }
-        send(mut a, .Activate { id: ui.key("root").child("manage").child("taskbar").child("on").child("s").child("action") })
-        assert a.manage.wish == if there { .Some(Wish.Taskbar(true)) } else { .None }
+test "the first tray icon replaces stale choices and the last leaves none" {
+    let m = Manage {}
+    m.prefs = m.toggled(.Disk)
+    assert m.prefs.disk && !m.prefs.network && !m.prefs.cpu && !m.prefs.memory
+    assert !m.shows(.Disk)
+    m.wanted = true
+    assert m.shows(.Disk)
+    assert !m.toggled(.Disk).any()
+    assert m.toggled(.Network).disk && m.toggled(.Network).network
+}
+
+test "activating the processor switch asks for just that icon" {
+    let a = App.new()
+    a.manage.settings = true
+    let page = ui.key("root").child("settings").child("content").child("page")
+    send(mut a, .Activate { id: page.index(0).child("switch") })
+    assert a.manage.wish == .Some(Wish.Icon(.Cpu))
+}
+
+test "recording interval keeps the mode and limit" {
+    let m = Manage { limit: 512_000_000, background: true }
+    assert std.text.join(setup_words("m", m, .Interval(30)), " ") == "m setup --mode login --limit 512MB --interval 30 --yes --json"
+}
+
+test "both languages fit the fixed controls in a larger centered window" {
+    let a = App.new()
+    a.manage.settings = true
+    let root = ui.key("root").child("settings")
+    let page = root.child("content").child("page")
+    for language in [marrow.look.Language.German, .English] {
+        a.manage.prefs.language = language
+        let w = ui.Scene.open<Msg>(1024, W, H)
+        let sh = ui.FakeShell {}
+        let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
+        let box = w.rect_of(root) ?? ui.Rect.new(0.0, 0.0, 0.0, 0.0)
+        assert box.x == 120.0 && box.y == 105.0 && box.w == SETTINGS_W && box.h == SETTINGS_H
+        for i in 0..4u64 {
+            let name = w.rect_of(root.child("sidebar").index(i).child("page")) ?? ui.Rect.new(0.0, 0.0, 0.0, 0.0)
+            assert name.w > 0.0 && name.x + name.w < box.x + 197.0
+            let label = w.rect_of(page.index(i).child("label")) ?? ui.Rect.new(0.0, 0.0, 0.0, 0.0)
+            assert label.w > 0.0 && label.x + label.w < box.x + 700.0
+        }
+        assert a.manage.volume(4_200_000) == if language == .German { "4,2 MB" } else { "4.2 MB" }
     }
 }

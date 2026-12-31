@@ -17,6 +17,13 @@ priv fn wall() -> i64 needs { std.sys.Clock } { std.sys.Clock.wall().ns / 1_000_
 
 priv fn Source.sample(mut s: Source, mut a: App) needs { std.sys.Fs, std.sys.Clock, marrow.collect.Kernel } {
     let now = s.live.snapshot() catch { std.sys.IoError { .. } => return }
+    if a.manage.settings {
+        let p = marrow.model.point_between(s.last, now, s.live.names)
+        s.last = now
+        a.points = [p]
+        a.now_ms = p.wall_ms
+        return
+    }
     let f = marrow.model.frame_between(s.last, now, s.live.names)
     s.last = now
     a.now_ms = f.point.wall_ms
@@ -80,69 +87,45 @@ priv fn Source.cause_of(s: Source, k: marrow.timeline.Spike) -> str needs { std.
     "no program stands out"
 }
 
-/// Reads what the page with the switches shows.
-priv fn look(mut m: Manage, dir: str) needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
-    let set = marrow.setup.settings(.Some(dir.clone()), .None, .None) catch { e => { m.problem = e.why; return } }
-    m.limit = set.limit
-    m.interval_s = set.interval_s
-    m.dir = dir.clone()
-    m.recording = marrow.record.is_recording(marrow.record.raw_dir(dir))
-    m.background = marrow.service.look() is .On { .. }
-    m.taskbar = marrow.startup.is_wanted()
-    m.has_marrow = marrow.startup.beside("marrow") is .Some(_)
-    m.has_tray = marrow.startup.beside("marrow-tray") is .Some(_)
-    if (marrow.doctor.kept(dir) ?? .None) is .Some(k) { m.used = k.bytes; m.per_day = k.bytes_per_day; m.first_ms = k.all.first_ms }
-}
-
-/// Does what a switch asked for, and says why if it cannot.
-priv fn carry_out(m: Manage, w: Wish) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
-    if w is .Taskbar(on) {
-        try {
-            if on { marrow.startup.switch_on(marrow.startup.beside("marrow-tray") ?? "")? } else { marrow.startup.switch_off()? }
-        } catch {
-            marrow.setup.Refused { why, .. } => return why,
-            std.sys.IoError { kind, path } => return "$path: $kind",
-        }
-        return ""
-    }
-    let cmd = std.sys.argv_command(setup_words(marrow.startup.beside("marrow") ?? "marrow", m, w))
-    cmd.timeout_ns = 60_000_000_000
-    let out = std.sys.Process.run_status(cmd) catch { std.sys.IoError { kind, .. } => return "marrow could not be started: $kind" }
-    if out.status is .Code(0) { "" } else { marrow.text.clean(out.stderr.trim().replace("\n", " ")) }
-}
-
-priv fn window(dir: str, back_ms: Option<i64>, manage: bool) -> u8 needs { ui.WindowHost, marrow.collect.Kernel, std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Stdio } {
+priv fn window(dir: str, back_ms: Option<i64>, manage: bool) -> u8 needs { Native, ui.WindowHost, marrow.collect.Kernel, std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Stdio } {
     let a = App.new()
     a.now_ms = wall()
     a.zone_ms = (std.sys.Clock.zone_offset(std.sys.Clock.wall()) ?? 0) * 1000
     a.host = std.sys.Env.var("MARROW_HOST") ?? marrow.collect.host_name()
     let s = Source { raw: "$dir/raw", live: marrow.collect.Collector.new(), last: marrow.model.Snapshot {}, shown: .None, noted: .None }
-    a.points = marrow.timeline.points(s.raw, 0, std.i64.MAX) ?? []
-    a.spikes = marrow.timeline.spikes(a.points)
+    a.manage.settings = manage
+    a.manage.dir = dir.clone()
+    a.manage.prefs = marrow.look.load(system_language())
+    if manage { look(mut a.manage, dir) } else {
+        a.points = marrow.timeline.points(s.raw, 0, std.i64.MAX) ?? []
+        a.spikes = marrow.timeline.spikes(a.points)
+    }
     s.sample(mut a)
-    if back_ms is .Some(ms) { a.span_ms = 32_400_000; a.go(a.now_ms - ms) }
-
-    a.manage.open = manage
-    let looked = false
-
-    let sh = ui.Window.open(WIDTH, HEIGHT, "Marrow", ui.tokens.Theme.Dark, ui.SurfaceMode.Standard {})
+    if !manage && back_ms is .Some(ms) { a.span_ms = 32_400_000; a.go(a.now_ms - ms) }
+    let width = if manage { SETTINGS_W } else { WIDTH }
+    let height = if manage { SETTINGS_H } else { HEIGHT }
+    let sh = ui.Window.open(width, height, "Marrow", ui.tokens.Theme.Dark, ui.SurfaceMode.Standard {})
     if !sh.is_open() {
         std.sys.Stdio.eprintln("marrow: no window could be opened, is there a display and a Vulkan driver?")
         return 2
     }
     // Before the first picture everything is read, so that it is complete.
-    while s.fill(mut a) {}
-    let w = ui.Scene.open<Msg>(1024, WIDTH, HEIGHT)
+    if manage {
+        let pixels = bone()
+        a.manage.art = .Some(sh.upload_image(pixels.view_of(), 1280, 384))
+        tiles(mut a, mut sh)
+    } else { while s.fill(mut a) {} }
+    let w = ui.Scene.open<Msg>(1024, width, height)
     let ev: buf<ui.engine.HostEvent> = std.buf.filled<ui.engine.HostEvent>(16, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
     // Only used for finding the place of a click in a text field, of which there is none.
     let text = ui.OutlineText {}
     let next = std.perf.now_ns() + LIVE_NS / 4
     let open = true
+    let first = true
     while open {
-        if a.manage.open && !looked { look(mut a.manage, dir); looked = true }
-        if !a.manage.open { looked = false }
         let kind = w.step_host_with(a, mut sh, draw)
         if !(kind is ui.engine.FrameKind.Idle) { let _ = sh.present(mut w, kind, w.wants_frame()) }
+        if manage && first { fix_size(mut sh); first = false }
         open = {
             let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut ev, 0, 16)
             sh.poll_inputs_with(50, mut into, mut w, mut a, text, draw) { mut a, move m, move c =>
@@ -150,21 +133,25 @@ priv fn window(dir: str, back_ms: Option<i64>, manage: bool) -> u8 needs { ui.Wi
                 move c
             }
         }
-        if s.fill(mut a) { w.invalidate() }
+        if !manage && s.fill(mut a) { w.invalidate() }
         if a.manage.wish is .Some(wish) {
             // Shows that something happens before it does. The window rests meanwhile.
             let said = w.step_host_with(a, mut sh, draw)
             if !(said is ui.engine.FrameKind.Idle) { let _ = sh.present(mut w, said, w.wants_frame()) }
             let problem = carry_out(a.manage, wish)
             a.manage.wish = .None
-            look(mut a.manage, dir)
+            if manage { look(mut a.manage, dir) }
             if problem != "" { a.manage.problem = problem }
             w.invalidate()
         }
         if std.perf.now_ns() >= next {
             s.sample(mut a)
             w.invalidate()
-            next = std.perf.now_ns() + LIVE_NS
+            if manage {
+                tiles(mut a, mut sh)
+                a.manage.recording = marrow.record.is_recording(s.raw)
+            }
+            next = std.perf.now_ns() + if manage { a.manage.prefs.every_s * 1_000_000_000 } else { LIVE_NS }
         }
     }
     sh.close()
@@ -172,7 +159,7 @@ priv fn window(dir: str, back_ms: Option<i64>, manage: bool) -> u8 needs { ui.Wi
 }
 
 pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Stdio } {
-    provide { ui.WindowHost, marrow.collect.DarwinSys, marrow.collect.WindowsSys, marrow.collect.OwnKernel, std.os.Libc } {
+    provide { Native, ui.WindowHost, marrow.collect.DarwinSys, marrow.collect.WindowsSys, marrow.collect.OwnKernel, std.os.Libc } {
         let args = std.os.args()
         let dir: Option<str> = .None
         let manage = false

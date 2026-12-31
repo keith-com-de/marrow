@@ -1,0 +1,122 @@
+/// The bone dissolves into dots towards the left. Draw the three glyphs at twice display size.
+namespace marrow.desktop
+
+priv fn distance(x: i64, y: i64) -> i64 { std.f32.sqrt((x * x + y * y).to_f32()).to_i64() }
+
+fn bone() -> Vec<u8> {
+    let pixels: Vec<u8> = Vec.filled(1280 * 384 * 4, 0)
+    for row in 0..28i64 {
+        for col in 0..97i64 {
+            let seed = (col * 337 + row * 1831 + col * row * 79 + row * row * 47) % 997
+            let x = col * 13 + 13 + seed % 6
+            let y = row * 13 + 12 + seed / 7 % 6
+            let axis = 395 - x / 5
+            let dy = (y - axis).abs()
+            let head = std.num.min(distance(x - 1114, y - 105) - 88, distance(x - 1170, y - 249) - 87)
+            let shaft = std.num.max(dy - 54 - std.num.max(x - 925, 0) / 4, x - 1120)
+            let edge = std.num.min(head, shaft)
+            let red = x > 585 && x < 1060 && dy < 19 + seed % 10 && head > 0
+            if edge > 5 && (edge > 85 || seed < 670 + edge * 4) { continue }
+            if x < 530 && seed > 240 + x * 2 { continue }
+            let hash = !red && (edge.abs() < 9 || (head > 0 && (dy - 39).abs() < 6 && x < 1030))
+            let plus = red || (edge < 0 && seed < 330)
+            let size = if x < 370 || (!hash && !plus) { 1 } else if x < 530 { 3 } else { 5 }
+            for j in -5..=5i64 {
+                for i in -5..=5i64 {
+                    if i.abs() > size || j.abs() > size { continue }
+                    if size == 1 {
+                        if i < 0 || j < 0 { continue }
+                    } else if hash {
+                        if (i + j / 4).abs() != 2 && j.abs() != 2 && j.abs() != 3 { continue }
+                    } else if (i < 0 || i > 1) && (j < 0 || j > 1) { continue }
+                    let at = ((y + j) * 1280 + x + i).to_u64() * 4
+                    pixels[at] = 255
+                    pixels[at + 1] = if red { 47 } else { 251 }
+                    pixels[at + 2] = if red { 47 } else { 245 }
+                    pixels[at + 3] = 255
+                }
+            }
+        }
+    }
+    pixels
+}
+
+fn tiles(mut a: App, mut sh: ui.Window) needs { ui.WindowHost } {
+    for i in 0..4u64 {
+        let k = marrow.icons.KINDS[i]
+        let n = if a.points.len() == 0 { 0 } else { marrow.icons.level(k, a.points[0]) }
+        let pixels = marrow.icons.picture(k, n, 32)
+        if i >= a.manage.tiles.len() { a.manage.tiles.push(sh.upload_image(pixels.view_of(), 32, 32)) }
+        else { a.manage.tiles[i] = sh.replace_image(a.manage.tiles[i], pixels.view_of(), 32, 32) }
+    }
+}
+
+priv fn stroke(mut c: ui.canvas.Ctx, x: f32, y: f32, u: f32, v: f32, width: f32, color: u32) {
+    c.line(ui.canvas.Pt.new(x, y), ui.canvas.Pt.new(u, v), ui.canvas.StrokeStyle { width, ink: rgb(color) })
+}
+
+priv fn arc(mut c: ui.canvas.Ctx, x: f32, y: f32, radius: f32, start: f32, end: f32) {
+    c.arc(ui.canvas.Pt.new(x, y), radius, start, end, ui.canvas.StrokeStyle { width: 1.7, ink: rgb(PAPER) })
+}
+
+fn logo(mut v: ui.View<Msg>) {
+    v.canvas("logo", ui.Size.new(48.0, 40.0)) { mut c, _ =>
+        for i in 0..12i64 {
+            let x = 7.0 + i.to_f32() * 3.0
+            let y = 31.0 - i.to_f32() * 2.0
+            stroke(mut c, x, y - 5.0, x, y + 5.0, 4.0, PAPER)
+        }
+        for i in [0.0f32, 31.0] {
+            let y = if i == 0.0 { 29.0 } else { 8.0 }
+            stroke(mut c, i + 2.0, y, i + 10.0, y, 9.0, PAPER)
+            stroke(mut c, i + 8.0, y + 5.0, i + 15.0, y + 5.0, 9.0, PAPER)
+        }
+        for i in 0..10i64 {
+            let x = 10.0 + i.to_f32() * 3.0
+            let y = 29.0 - i.to_f32() * 2.0
+            stroke(mut c, x, y - 2.0, x, y + 2.0, 3.0, RED)
+        }
+    }
+}
+
+fn symbol(mut v: ui.View<Msg>, index: u64) {
+    v.canvas("symbol", ui.Size.new(24.0, 24.0)) { mut c, _ =>
+        match index {
+            0 => for i in 0..3i64 {
+                let x = if i == 1 { 16.0 } else { 10.0 }
+                let y = 5.0 + i.to_f32() * 7.0
+                stroke(mut c, 2.0, y, x - 2.0, y, 1.6, PAPER)
+                stroke(mut c, x + 2.0, y, 22.0, y, 1.6, PAPER)
+                arc(mut c, x, y, 2.0, 0.0, 6.28)
+            },
+            1 => {
+                arc(mut c, 12.0, 12.0, 9.5, 0.0, 6.28)
+                arc(mut c, 12.0, 12.0, 2.8, 0.0, 6.28)
+                arc(mut c, 12.0, 12.0, 1.2, 0.0, 6.28)
+            },
+            2 => {
+                for y in [5.0f32, 16.0, 19.0] { stroke(mut c, 1.0, y, 23.0, y, 1.6, PAPER) }
+                for x in [2.0f32, 22.0] { stroke(mut c, x, 5.0, x, 19.0, 1.6, PAPER) }
+            },
+            3 => {
+                arc(mut c, 12.0, 12.0, 9.5, 1.5, 6.5)
+                arc(mut c, 15.5, 18.0, 3.5, 1.5, 4.7)
+                stroke(mut c, 15.0, 14.5, 21.5, 14.5, 1.6, PAPER)
+                for x in [6.0f32, 11.0, 16.0] { arc(mut c, x, if x == 11.0 { 6.0 } else { 10.0 }, 0.8, 0.0, 6.28) }
+            },
+            4 => for r in [1.0f32, 6.0, 10.5, 15.0] { arc(mut c, 12.0, 20.0, r, 3.92, 5.51) },
+            _ => {
+                stroke(mut c, 2.0, 12.0, 7.0, 12.0, 7.0, PAPER)
+                for y in [4.0f32, 20.0] { stroke(mut c, 6.0, 12.0, 12.0, y, 2.0, PAPER) }
+                stroke(mut c, 12.0, 4.0, 12.0, 20.0, 1.7, PAPER)
+                for r in [5.0f32, 10.0] { arc(mut c, 12.0, 12.0, r, -0.85, 0.85) }
+            },
+        }
+    }
+}
+
+fn chevron(mut v: ui.View<Msg>, up: bool) {
+    v.canvas("arrow", ui.Size.new(16.0, 12.0)) { mut c, _ =>
+        for x in [1.0f32, 15.0] { stroke(mut c, x, if up { 10.0 } else { 3.0 }, 8.0, if up { 3.0 } else { 10.0 }, 2.0, PAPER) }
+    }
+}

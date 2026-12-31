@@ -1,0 +1,84 @@
+/// The desktop host has a minimum size but no maximum.
+namespace marrow.desktop
+
+@derive(Copy)
+@repr(transparent) pub struct Object { priv raw: u64 }
+
+extern service Native {
+    @target(os: "linux")
+    fn fix_x11() = "marrow_fix_x11"
+    @target(os: "windows")
+    fn find(parent: u64, after: u64, class_name: u64, title: u64) -> u64 = "FindWindowExW"
+    @target(os: "windows")
+    fn owner(w: u64, mut pid: u32) -> u32 = "GetWindowThreadProcessId"
+    @target(os: "windows")
+    fn visible(w: u64) -> i32 = "IsWindowVisible"
+    @target(os: "windows")
+    fn style(w: u64, index: i32) -> u32 = "GetWindowLongW"
+    @target(os: "windows")
+    fn set_style(w: u64, index: i32, style: u32) -> u32 = "SetWindowLongW"
+    @target(os: "windows")
+    fn update(w: u64, after: u64, x: i32, y: i32, width: i32, height: i32, flags: u32) -> i32 = "SetWindowPos"
+    @target(os: "windows")
+    fn language() -> u16 = "GetUserDefaultUILanguage"
+    @target(os: "macos")
+    @objc_class("NSApplication") fn app_class() -> Object
+    @target(os: "macos")
+    @objc("sharedApplication") fn app(c: Object) -> Object
+    @target(os: "macos")
+    @objc("mainWindow") fn main_window(a: Object) -> Option<Object>
+    @target(os: "macos")
+    @objc("styleMask") fn mask(w: Object) -> u64
+    @target(os: "macos")
+    @objc("setStyleMask:") fn set_mask(w: Object, mask: u64)
+    @target(os: "macos")
+    @objc("standardWindowButton:") fn button(w: Object, which: u64) -> Object
+    @target(os: "macos")
+    @objc("setEnabled:") fn enable(b: Object, enabled: bool)
+    @target(os: "macos")
+    @objc_class("NSLocale") fn locale() -> Object
+    @target(os: "macos")
+    @objc("preferredLanguages") fn languages(c: Object) -> Object
+    @target(os: "macos")
+    @objc("firstObject") fn first(l: Object) -> Option<Object>
+    @target(os: "macos")
+    @objc("length") fn length(s: Object) -> u64
+    @target(os: "macos")
+    @objc("characterAtIndex:") fn letter(s: Object, i: u64) -> u16
+}
+
+fn system_language() -> marrow.look.Language needs { Native, std.sys.Env } {
+    let german = match std.os.target() {
+        .Windows => (Native.language() & 1023) == 7,
+        .MacOs => if Native.first(Native.languages(Native.locale())) is .Some(s) {
+            Native.length(s) >= 2 && Native.letter(s, 0) == 100 && Native.letter(s, 1) == 101
+        } else { false },
+        _ => (std.sys.Env.var_non_empty("LC_ALL") ?? std.sys.Env.var("LANG") ?? "").starts_with("de"),
+    }
+    if german { .German } else { .English }
+}
+
+fn fix_size(mut sh: ui.Window) needs { Native, ui.WindowHost, std.sys.Env, std.sys.Process } {
+    let _ = sh.set_min_size(SETTINGS_W, SETTINGS_H)
+    match std.os.target() {
+        .Windows => {
+            // The window can open without focus. Only change our own visible top-level window.
+            let w: u64 = 0
+            let pid: u32 = 0
+            while true {
+                w = Native.find(0, w, 0, 0)
+                if w == 0 { return }
+                if Native.owner(w, mut pid) != 0 && pid == std.sys.Process.pid() && Native.visible(w) != 0 { break }
+            }
+            // Clear WS_THICKFRAME and WS_MAXIMIZEBOX, then recalculate the frame.
+            let _ = Native.set_style(w, -16, Native.style(w, -16) & 0xfffaffff)
+            let _ = Native.update(w, 0, 0, 0, 0, 0, 0x37)
+        },
+        .MacOs => if Native.main_window(Native.app(Native.app_class())) is .Some(w) {
+            Native.set_mask(w, Native.mask(w) & 0xfffffffffffffff7)
+            Native.enable(Native.button(w, 2), false)
+        },
+        .Linux => if std.sys.Env.var_non_empty("DISPLAY") is .Some(_) { Native.fix_x11() },
+        _ => {},
+    }
+}

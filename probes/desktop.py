@@ -5,7 +5,7 @@ DIR holds marrow, marrow-tray and marrow-window. It switches the icon in the tas
 recording on and off again for the user who runs this and clicks on the screen, so do not run it where
 that matters. Needs psutil, on Linux xdotool too. On macOS it does not click, that needs a permission.
 """
-import json, pathlib, subprocess, sys, time
+import json, os, pathlib, subprocess, sys, time
 import psutil
 
 programs, out = pathlib.Path(sys.argv[1]).resolve(), pathlib.Path(sys.argv[2])
@@ -69,6 +69,17 @@ def click(x, y):
     time.sleep(6)
 
 
+def style():
+    import ctypes
+    return ctypes.windll.user32.GetWindowLongW(ctypes.windll.user32.FindWindowW(None, "Marrow"), -16)
+
+
+def shown():
+    """The icons that are switched on, from the file both programs share."""
+    config = pathlib.Path(os.environ["APPDATA"]) if sys.platform == "win32" else pathlib.Path.home() / ".config"
+    return next(x.split("=")[1].strip() for x in (config / "marrow" / "desktop").read_text().splitlines() if x.startswith("show"))
+
+
 def recorder():
     r = subprocess.run([programs / f"marrow{end}", "doctor", "--json"], capture_output=True, text=True, timeout=60)
     d = json.loads(r.stdout)
@@ -97,22 +108,34 @@ alive = w.poll() is None
 check("the window stays open", alive, "" if alive else f"exit {w.returncode}: {w.stdout.read().decode(errors='replace')[-600:]}")
 if alive:
     print("     cost of the window:", cost(psutil.Process(w.pid), 10))
+    if sys.platform == "win32": check("the window cannot be made bigger", not style() & 0x50000, hex(style()))
+    if sys.platform == "linux":
+        said = subprocess.run("xprop -id $(xdotool search --name '^Marrow$' | tail -1) WM_NORMAL_HINTS", shell=True, capture_output=True, text=True).stdout
+        check("the window cannot be made bigger", "maximum size: 1040 by 610" in said, said.strip())
     if sys.platform != "darwin":
-        # Places of the switches, seen in the pictures.
+        # Places of the page names and the switches, seen in the pictures.
+        click(989, 394)
+        click(989, 496)
+        check("two icons go, two stay", shown() == "cpu disk" and len(running()) == 1, shown())
+        picture("two-icons")
+        click(989, 394)
+        click(989, 496)
+        click(120, 194)
         before = recorder()
-        click(624, 93)
+        click(993, 240)
         now = recorder()
         check("a click records", now[0] in ("login", "boot") and now[1], f"{before} -> {now}")
-        click(577, 165)
+        click(895, 307)
         said = subprocess.run([programs / f"marrow{end}", "setup", "--json", "--mode", "login"], capture_output=True, text=True, timeout=60).stdout
-        check("a click changes the size", "512" in said, said.strip()[:300])
+        check("a click changes the size", '"limit_bytes":512000000' in said, said.strip()[:300])
         picture("recording")
-        click(624, 93)
+        click(993, 240)
         check("a click stops recording", recorder()[1] is False, str(recorder()))
-        click(624, 308)
-        check("a click removes the icon", not running())
-        click(624, 308)
-        check("a click brings it back", len(running()) == 1)
+        click(105, 238)
+        for y in (343, 394, 445, 496): click(989, y)
+        check("without icons the program ends", not running())
+        click(989, 343)
+        check("one click brings one icon back", shown() == "cpu" and len(running()) == 1, shown())
     w.kill()
     w.wait()
 
