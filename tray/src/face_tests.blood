@@ -1,0 +1,35 @@
+namespace marrow.tray
+
+fn some() -> Face {
+    Face {
+        point: .Some(marrow.model.Point { wall_ms: 1, span_ms: 2000, cpu: 423, memory: 610, cpu_wait: 0, memory_wait: 0, disk_wait: 0, disk: 1200, net: 300 })
+        busy: [Busy { name: "rustc ×15", cpu: 5940, memory: 8_600_000 }], recording: true, spike: ["Last load spike: 14:32:10, cpu 99%"], has_window: true
+    }
+}
+
+test "the number is in the bar and in the tooltip" {
+    let bar = menubar.look { mut b => let _ = draw(mut b, some(), .Linux) }
+    assert bar.title == "42%"
+    assert bar.show().contains("cpu 42%   memory 61%")
+    assert bar.show().contains("rustc ×15   594%   8.2G (off)")
+}
+
+test "Windows shows the number instead of an icon, and in red under load" {
+    let f = some()
+    if f.point is .Some(p) { f.point = .Some(marrow.model.Point { cpu: 950, ..p }) }
+    let bar = menubar.look { mut b => let _ = draw(mut b, f, .Windows) }
+    assert bar.icon == "" && bar.title == "95%" && bar.color == .Red
+    assert menubar.look({ mut b => let _ = draw(mut b, f, .Linux) }).color == .Auto
+}
+
+test "only a click opens the window" {
+    let wish = Wish.Nothing
+    let _ = menubar.press("open") { mut b => let w = draw(mut b, some(), .Linux); if w == .Open { wish = w } }
+    assert wish == .Open
+    let _ = menubar.look { mut b => assert draw(mut b, some(), .Linux) == .Nothing }
+}
+
+test "without a window and before the first measurement there is no row for it and no number" {
+    let bar = menubar.look { mut b => let _ = draw(mut b, Face {}, .MacOs) }
+    assert !bar.show().contains("Open Marrow") && !bar.show().contains("%")
+}

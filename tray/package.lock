@@ -1,0 +1,12 @@
+Lock {
+  deps: [
+    LockedDep {
+      name: "menubar"
+      url: "https://github.com/lucilu1320/blood-menubar"
+      version: "0.7.0"
+      commit: "987706848d827ad9b9c4fcca89ed65311897e0d0"
+      hash: "blake3:7990b979d4eb89aa2bddb6f8228e0fe9d0165dae5750317cd4d4d1adffdf50c6"
+      allow_ffi: true
+    }
+  ]
+}

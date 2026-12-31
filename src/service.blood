@@ -177,7 +177,7 @@ pub fn plain_path(on: std.os.Os, path: str) -> bool {
 
 /// `s` as text in XML. Everything outside ASCII becomes a number, so that it does not matter which
 /// encoding the reader expects.
-priv fn xml(s: str) -> str {
+pub fn xml(s: str) -> str {
     let out = ""
     for c in s.chars() {
         let n: u32 = c

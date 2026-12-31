@@ -1,0 +1,8 @@
+namespace marrow.startup
+
+test "a login entry names the program and who wrote it" {
+    let l = entry(.Linux, "/home/me/.local/bin/marrow-tray")
+    assert l.contains("\nExec=/home/me/.local/bin/marrow-tray\n") && l.contains(MARK) && l.starts_with("[Desktop Entry]\n")
+    let m = entry(.MacOs, "/Users/me/.local/bin/marrow-tray")
+    assert m.contains("<array><string>/Users/me/.local/bin/marrow-tray</string></array>") && m.contains(MARK)
+}

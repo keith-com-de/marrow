@@ -1,0 +1,111 @@
+/// Whether Marrow is in the taskbar: `marrow-tray` runs now and after every login, or neither.
+/// A small file next to the settings says so. The program in the taskbar ends when it is gone, so
+/// nobody has to stop another program.
+namespace marrow.startup
+
+const MARK: str = "Written by Marrow"
+const LABEL: str = "io.github.keith-com-de.marrow-tray"
+const RUN_KEY: str = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+
+pub fn wanted_path() -> Option<str> needs { std.sys.Env } {
+    let config = std.sys.config_dir() ?? return .None
+    .Some("$config/marrow/taskbar")
+}
+
+pub fn is_wanted() -> bool needs { std.sys.Fs, std.sys.Env } {
+    let path = wanted_path() ?? return false
+    std.sys.Fs.exists(path) ?? false
+}
+
+/// The file that starts a program at login. Windows has a list instead.
+priv fn entry_path(on: std.os.Os) -> Option<str> needs { std.sys.Env } {
+    match on {
+        .Linux => { let config = std.sys.config_dir() ?? return .None; .Some("$config/autostart/marrow-tray.desktop") },
+        .MacOs => { let home = std.sys.Env.var_non_empty("HOME") ?? return .None; .Some("$home/Library/LaunchAgents/$LABEL.plist") },
+        _ => .None,
+    }
+}
+
+/// What that file says. The path must be plain, see [[marrow.service.plain_path]].
+pub fn entry(on: std.os.Os, program: str) -> str {
+    if on is .Linux { return "[Desktop Entry]\n# $MARK\nType=Application\nName=Marrow\nComment=System monitor in the taskbar\nExec=$program\nX-GNOME-Autostart-enabled=true\n" }
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>
+<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">
+<!-- $MARK -->
+<plist version=\"1.0\">
+<dict>
+	<key>Label</key>
+	<string>$LABEL</string>
+	<key>ProgramArguments</key>
+	<array><string>${marrow.service.xml(program)}</string></array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>LimitLoadToSessionType</key>
+	<string>Aqua</string>
+</dict>
+</plist>
+"
+}
+
+priv fn reg(words: [str]) -> bool needs { std.sys.Env, std.sys.Process } {
+    let argv: Vec<str> = ["${std.sys.Env.var_non_empty("SystemRoot") ?? "C:\\Windows"}\\System32\\reg.exe"]
+    for w in words { argv.push(w.clone()) }
+    let cmd = std.sys.argv_command(argv)
+    cmd.timeout_ns = 10_000_000_000
+    let out = std.sys.Process.run_status(cmd) catch { std.sys.IoError { .. } => return false }
+    out.status is .Code(0)
+}
+
+/// Puts `program` into the taskbar, now and after every login.
+pub fn switch_on(program: str) needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { marrow.setup.Refused, std.sys.IoError } {
+    let on = std.os.target()
+    if !marrow.service.plain_path(on, program) { fail marrow.setup.Refused { why: "a program in $program cannot start by itself, move it to a path without special characters", code: 3 } }
+    let wanted = wanted_path() ?? fail marrow.setup.Refused { why: "there is no place for settings", code: 1 }
+    if on is .Windows {
+        if !reg(["add", RUN_KEY, "/v", "Marrow", "/t", "REG_SZ", "/d", "\"$program\"", "/f"]) { fail marrow.setup.Refused { why: "Windows did not accept the entry for the login", code: 1 } }
+    } else {
+        let path = entry_path(on) ?? fail marrow.setup.Refused { why: "there is no place for programs that start at login", code: 1 }
+        let old = std.sys.Fs.read(path) ?? []
+        if old.len() > 0 && !std.text.from_utf8_lossy(old.view_of()).contains(MARK) { fail marrow.setup.Refused { why: "$path is not from Marrow and stays as it is", code: 4 } }
+        marrow.record.make_parent(path)?
+        std.sys.Fs.write(path, std.bytes.of_str(entry(on, program)))?
+    }
+    marrow.record.make_parent(wanted)?
+    std.sys.Fs.write(wanted, std.bytes.of_str("$MARK. `marrow-tray` ends when this file is gone.\n"))?
+    launch(program)?
+}
+
+pub fn switch_off() needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
+    if wanted_path() is .Some(p) { remove(p)? }
+    if std.os.target() is .Windows { let _ = reg(["delete", RUN_KEY, "/v", "Marrow", "/f"]) }
+    if entry_path(std.os.target()) is .Some(p) {
+        let old = std.sys.Fs.read(p) ?? []
+        if std.text.from_utf8_lossy(old.view_of()).contains(MARK) { remove(p)? }
+    }
+}
+
+priv fn remove(path: str) needs { std.sys.Fs } fails { std.sys.IoError } { if std.sys.Fs.exists(path)? { std.sys.Fs.remove(path)? } }
+
+/// Starts a program that goes on when this one ends.
+pub fn launch(program: str) needs { std.sys.Process } fails { std.sys.IoError } {
+    if !(std.os.target() is .Windows) {
+        // The shell ends at once, so nobody has to wait for the program here.
+        let _ = std.sys.Process.run_status(std.sys.argv_command(["/bin/sh", "-c", "\"$$0\" > /dev/null 2>&1 &", program.clone()]))?
+        return
+    }
+    let how = std.sys.SpawnOptions { stdin: .Null, stdout: .Null, stderr: .Null, own_group: true, reset_sigpipe: false, detached: true }
+    let child = std.sys.spawn_io(std.sys.argv_command([program.clone()]), how)?
+    match std.sys.IoChild.detach(move child) {
+        .Ok(_) => {},
+        .Err(e) => { let std.sys.IoDetachError { child, error } = move e; std.sys.IoChild.abort(move child); fail error },
+    }
+}
+
+/// Another program of Marrow in the same directory as this one, `None` if it is not there.
+pub fn beside(name: str) -> Option<str> needs { std.sys.Fs, std.sys.Process } {
+    let me = std.sys.Process.self_path() catch { std.sys.IoError { .. } => return .None }
+    let cut = me.len()
+    while cut > 0 && me.byte(cut - 1) != '/' && me.byte(cut - 1) != '\\' { cut -= 1 }
+    let path = "${me[0..cut]}$name${if std.os.target() is .Windows { ".exe" } else { "" }}"
+    if std.sys.Fs.exists(path) ?? false { .Some(path) } else { .None }
+}

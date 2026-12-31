@@ -1,0 +1,19 @@
+/// Marrow in the taskbar. See README.md.
+Package {
+    name: "marrow"
+    toolchain: "0.0.28"
+    src: "src"
+    entry: "marrow.tray.main"
+    deps: [
+        // Pinned to the commit that was read before use, 0.7.0.
+        Dep { name: "menubar", source: .Git { url: "https://github.com/lucilu1320/blood-menubar", rev: "987706848d827ad9b9c4fcca89ed65311897e0d0" }, allow_ffi: true }
+    ]
+    ffi: Ffi {
+        // The same as for the command line program, see its package.blood.
+        symbols: ["sysctl", "sysctlbyname", "mach_host_self", "host_statistics64", "proc_pid_rusage", "proc_pidinfo", "proc_pidpath", "mach_timebase_info", "mach_absolute_time", "mach_continuous_time", "IOServiceMatching", "IOServiceGetMatchingServices", "IOIteratorNext", "IOObjectRelease", "IORegistryEntrySearchCFProperty", "CFStringCreateWithCString", "CFStringGetCString", "CFDictionaryGetValue", "CFNumberGetValue", "CFGetTypeID", "CFDictionaryGetTypeID", "CFStringGetTypeID", "CFNumberGetTypeID", "CFRelease", "NtQuerySystemInformation", "GetProcessHeap", "HeapAlloc", "HeapFree", "RtlMoveMemory", "GetSystemTimes", "GetActiveProcessorCount", "GlobalMemoryStatusEx", "GetTickCount64", "QueryUnbiasedInterruptTime", "CreateFileA", "CloseHandle", "DeviceIoControl", "GetIfTable2", "FreeMibTable", "GetConsoleWindow", "GetClassNameA"]
+        macos: Link { frameworks: ["CoreFoundation", "IOKit"] }
+        // Without the last flag Windows opens a console next to the icon.
+        windows: Link { libs: ["ntdll", "iphlpapi", "user32", "libvcruntime"], ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"] }
+    }
+    caps: [.Clock, .Env, .Fs, .Process, .Stdio]
+}

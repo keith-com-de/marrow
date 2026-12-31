@@ -5,3 +5,6 @@
 /desktop/src/shared/
 /desktop/marrow-window
 __pycache__/
+/tray/src/shared/
+/tray/marrow-tray
+/tray/marrow-tray.exe

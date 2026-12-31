@@ -1,0 +1,90 @@
+/// Follows the machine and keeps the icon up to date.
+namespace marrow.tray
+
+const EVERY_S: u64 = 2
+/// How often to look for load spikes in the history, which means reading a day of it.
+const LOOK_MS: i64 = 300_000
+const DAY_MS: i64 = 86_400_000
+
+priv struct Source {
+    priv dir: str
+    priv live: marrow.collect.Collector
+    priv last: marrow.model.Snapshot
+    priv looked_ms: i64 = 0
+    priv face: Face = Face {}
+}
+
+priv fn Source.sample(mut s: Source) needs { std.sys.Fs, std.sys.Clock, marrow.collect.Kernel } {
+    let now = s.live.snapshot() catch { std.sys.IoError { .. } => return }
+    // A click draws as well. So short a time says little about the load.
+    if now.wall_ms - s.last.wall_ms < EVERY_S.to_i64() * 900 && now.wall_ms >= s.last.wall_ms { return }
+    let f = marrow.model.frame_between(s.last, now, s.live.names)
+    s.last = now
+    if f.point.span_ms > 0 {
+        s.face.busy = busiest(f, s.live.names, 3)
+        s.face.point = .Some(f.point)
+    }
+    // Programs come and go, and this one runs for weeks.
+    if s.live.names.list.len() > 4096 { s.live.reset_names(); s.last = marrow.model.Snapshot {} }
+    let at = f.point.wall_ms
+    if at - s.looked_ms < LOOK_MS && at >= s.looked_ms { return }
+    s.looked_ms = at
+    let raw = marrow.record.raw_dir(s.dir)
+    s.face.recording = marrow.record.is_recording(raw)
+    s.face.spike = last_spike(raw, at) catch { std.sys.IoError { .. } => [] }
+}
+
+priv fn last_spike(raw: str, now_ms: i64) -> Vec<str> needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    let all = marrow.timeline.spikes(marrow.timeline.points(raw, now_ms - DAY_MS, now_ms)?)
+    if all.len() == 0 { return [] }
+    let k = all[all.len() - 1]
+    let out: Vec<str> = ["Last load spike: ${marrow.text.moment(k.from_ms, now_ms)}, ${marrow.show.reason(k)}"]
+    let c = marrow.timeline.cause(raw, k.from_ms, k.to_ms)?
+    for x in marrow.timeline.culprits(c, k.kind, 1) { out.push("${marrow.show.title(x, c.names)}   ${marrow.show.main_figure(x, k.kind)}") }
+    out
+}
+
+/// Shows the icon until somebody ends it.
+priv fn follow(dir: str, stays: bool) needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, marrow.collect.Kernel, menubar.Host } {
+    let window = marrow.startup.beside("marrow-window") ?? ""
+    let s = Source { dir: dir.clone(), live: marrow.collect.Collector.new(), last: marrow.model.Snapshot {}, face: Face { has_window: window != "", stays } }
+    menubar.run(every: EVERY_S) { mut bar =>
+        // The window switched it off.
+        if stays && !marrow.startup.is_wanted() { bar.stop(); return }
+        s.sample()
+        match draw(mut bar, s.face, std.os.target()) {
+            .Open => { marrow.startup.launch(window) catch { std.sys.IoError { kind, .. } => { s.face.problem = "The window did not start: $kind" } } },
+            .Remove => {
+                marrow.startup.switch_off() catch { std.sys.IoError { kind, path } => { s.face.problem = "$path: $kind"; return } }
+                bar.stop()
+            },
+            .Nothing => {},
+        }
+    }
+}
+
+priv fn switch(on: bool) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } {
+    try { if on { marrow.startup.switch_on(std.sys.Process.self_path()?)? } else { marrow.startup.switch_off()? }; 0 } catch {
+        marrow.setup.Refused { why, code } => { std.sys.Stdio.eprintln("marrow-tray: $why"); code },
+        std.sys.IoError { kind, path } => { std.sys.Stdio.eprintln("marrow-tray: $path: $kind"); 1 },
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Stdio } {
+    provide { marrow.collect.DarwinSys, marrow.collect.WindowsSys, marrow.collect.OwnKernel, std.os.Libc, menubar.Host } {
+        let dir: Option<str> = .None
+        let args = std.os.args()
+        for i in 0..args.len() { if args[i] == "--dir" && i + 1 < args.len() { dir = .Some(args[i + 1].clone()) } }
+        // For installers: the same as the switch in the window.
+        if args.contains("--on") || args.contains("--off") { return switch(args.contains("--on")) }
+        let set = marrow.setup.settings(dir, .None, .None) catch { e => { std.sys.Stdio.eprintln("marrow-tray: ${e.why}"); return e.code } }
+        if !marrow.startup.is_wanted() { follow(set.dir, false); return 0 }
+        // Started twice, by a login and by hand, there would be two icons.
+        let only = std.sys.Fs.try_lock_path(marrow.startup.wanted_path() ?? "", .Exclusive) catch { std.sys.IoError { .. } => .None }
+        match move only {
+            .Some(held) => { follow(set.dir, true); std.sys.Fs.Lock.release(move held) },
+            .None => {},
+        }
+        0
+    }
+}
