@@ -9,7 +9,7 @@
   Written in Blood.
 </p>
 
-> **Status: early.** Recording, looking back in the terminal, `history` and `inspect` work on Linux, and in tests on macOS and Windows. Whether they name the right culprit has not been tested systematically yet, see [where we are](docs/ROADMAP.md#where-we-are). There is a first test version, [0.1.0-alpha.4](https://github.com/keith-com-de/marrow/releases/tag/v0.1.0-alpha.4), and recordings made now may become unreadable.
+> **Status: early alpha.** Recording, looking back in the terminal, `history` and `inspect` work on Linux, and in tests on macOS and Windows. In [ten test runs](docs/BENCHMARKS.md#five-incidents), five loads we wrote ourselves and ran twice on one Linux server, `history` named the right culprit first every time. Real slowdowns are messier: up to 0.1.0-alpha.4 it can blame the wrong program if a disk is slow for a moment while the processor is busy. That is fixed here and will be in the next version, see [where we are](docs/ROADMAP.md#where-we-are). There is an early alpha to try, [0.1.0-alpha.4](https://github.com/keith-com-de/marrow/releases/tag/v0.1.0-alpha.4), and recordings made now may become unreadable.
 
 ## Try it
 
