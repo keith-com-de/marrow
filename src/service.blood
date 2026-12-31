@@ -308,10 +308,13 @@ pub fn install(text: str, was: str) -> bool needs { std.sys.Fs, std.sys.Env, std
     if std.os.target() is .Linux { return systemctl(["daemon-reload"]) && systemctl(["enable", "marrow.service"]) && systemctl(["restart", "marrow.service"]) }
     if !end(was) { return false }
     if std.os.target() is .Windows {
-        if schtasks("/Create", ["/XML", path, "/F"]) is .Some(_) { return true }
-        // Better the old one than none.
-        let _ = schtasks("/Run", [])
-        return false
+        // Overwriting a task keeps who may change it, so an old one has to go first.
+        if schtasks("/Query", []) is .Some(_) && schtasks("/Delete", ["/F"]) is .None {
+            // Better the old one than none.
+            let _ = schtasks("/Run", [])
+            return false
+        }
+        return schtasks("/Create", ["/XML", path]) is .Some(_)
     }
     let at = domain()
     // Somebody may have switched it off by name, which outlives the file.

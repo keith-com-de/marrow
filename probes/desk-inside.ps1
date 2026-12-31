@@ -33,6 +33,8 @@ $m = "$env:LOCALAPPDATA\Programs\Marrow\marrow.exe"
             Start-Sleep 5
             marrow doctor
         }
+        'over' { & $m setup --mode login --limit 96MB --yes; "over ended with $LASTEXITCODE"; & $m doctor }
+        'change' { & $m setup --limit 80MB --yes; "change ended with $LASTEXITCODE"; & $m doctor }
         'free' { & $m setup --mode manual --yes; & $m doctor }
         'low' { & "$lab\venv\Scripts\python.exe" "$lab\desk-type.py" $line }
         'other' {

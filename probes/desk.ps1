@@ -18,7 +18,7 @@ function check($what, $ok) {
 # Runs a part of desk-inside.ps1 in the session of the person and returns what it said.
 function inside($part, $level) {
     $a = New-ScheduledTaskAction -Execute powershell.exe -Argument "-NoProfile -ExecutionPolicy Bypass -File $lab\desk-inside.ps1 $part"
-    $p = New-ScheduledTaskPrincipal -UserId "$env:COMPUTERNAME\daniel" -LogonType Interactive -RunLevel $level
+    $p = New-ScheduledTaskPrincipal -UserId "$env:COMPUTERNAME\tester" -LogonType Interactive -RunLevel $level
     Register-ScheduledTask "desk $part" -Action $a -Principal $p | Out-Null
     Start-ScheduledTask "desk $part"
     said $part
@@ -30,7 +30,7 @@ function said($part) {
 function show($part, $text) { "`n######## $part"; ($text -split "`r?`n" | Where-Object { $_.Trim() } | ForEach-Object { "   | $_" }) }
 function sign_in {
     Start-Process mstsc '/v:127.0.0.2 /w:1024 /h:700'
-    for ($i = 0; $i -lt 60 -and -not (Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" | Where-Object { (Invoke-CimMethod $_ -MethodName GetOwner).User -eq 'daniel' }); $i++) { Start-Sleep 1 }
+    for ($i = 0; $i -lt 60 -and -not (Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" | Where-Object { (Invoke-CimMethod $_ -MethodName GetOwner).User -eq 'tester' }); $i++) { Start-Sleep 1 }
     Start-Sleep 5
 }
 
@@ -46,7 +46,7 @@ $server = Start-Process $python "-m http.server 8123 --bind 127.0.0.1 --director
 try { Set-MpPreference -DisableRealtimeMonitoring $false } catch { }
 $word = 'Pr0be-' + [guid]::NewGuid().ToString().Substring(0, 12)
 $secret = ConvertTo-SecureString $word -AsPlainText -Force
-foreach ($n in 'daniel', 'chef') {
+foreach ($n in 'tester', 'somebody') {
     New-LocalUser $n -Password $secret | Out-Null
     Add-LocalGroupMember -SID S-1-5-32-544 -Member $n
 }
@@ -54,7 +54,7 @@ Set-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server' fDenyT
 $client = 'HKCU:\Software\Microsoft\Terminal Server Client'
 New-Item $client -Force | Out-Null
 Set-ItemProperty $client AuthenticationLevelOverride 0
-cmdkey /generic:TERMSRV/127.0.0.2 /user:daniel /pass:$word | Out-Null
+cmdkey /generic:TERMSRV/127.0.0.2 /user:tester /pass:$word | Out-Null
 sign_in
 "virus scanner: $((Get-MpComputerStatus).RealTimeProtectionEnabled)"
 
@@ -74,7 +74,7 @@ $t = inside again Limited
 show 'a new window' $t
 check 'the command is found and the recorder runs' ($t -match 'Recorder +running')
 
-$session = (Get-Process explorer -IncludeUserName | Where-Object { $_.UserName -like '*\daniel' }).SessionId
+$session = (Get-Process explorer -IncludeUserName | Where-Object { $_.UserName -like '*\tester' }).SessionId
 logoff $session
 Start-Sleep 8
 check 'the recorder ends at sign-out' (-not (Get-Process marrow -ErrorAction SilentlyContinue))
@@ -88,11 +88,17 @@ $null = inside old Highest
 $t = inside stuck Limited
 show 'over a task that only an administrator may change' $t
 check 'it says how to go on and the old recorder still runs' ($t -match 'undo that first' -and $t -match 'Recorder +running')
+$t = inside over Highest
+show 'set up again as administrator' $t
+check 'the administrator replaces the old task' ($t -match 'over ended with 0' -and $t -match 'Recorder +running')
+$t = inside change Limited
+show 'changed in an ordinary window after that' $t
+check 'the ordinary window may change it now' ($t -match 'change ended with 0' -and $t -match 'Recorder +running')
 $t = inside free Highest
 show 'undone as administrator' $t
 check 'then it is gone' ($t -match 'Done\.' -and $t -match 'Recorder +not running')
 
-$who = New-Object System.Management.Automation.PSCredential('.\chef', $secret)
+$who = New-Object System.Management.Automation.PSCredential('.\somebody', $secret)
 Start-Process powershell.exe "-NoProfile -ExecutionPolicy Bypass -File $lab\desk-inside.ps1 other" -Credential $who -LoadUserProfile -WorkingDirectory $lab
 $t = said other
 show 'the account of somebody else' $t
