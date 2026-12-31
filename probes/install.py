@@ -118,7 +118,8 @@ if desktop:
     more = "-s -- --no-setup --desktop"
 
     def icons():
-        return [p.pid for p in psutil.process_iter(["exe", "cmdline"]) if (p.info["exe"] or "").removesuffix(" (deleted)") == str(tray.resolve()) and "--on" not in p.info["cmdline"]]
+        # Windows has short names for directories, too. A replaced program is called deleted on Linux.
+        return [p.pid for p in psutil.process_iter(["exe", "cmdline"]) if p.info["exe"] and str(pathlib.Path(p.info["exe"].removesuffix(" (deleted)")).resolve()) == str(tray.resolve()) and "--on" not in (p.info["cmdline"] or [])]
 
     def switch(word):
         return subprocess.run([tray, word], env=env, timeout=60).returncode == 0

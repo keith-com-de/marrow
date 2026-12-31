@@ -76,9 +76,9 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           case "$RUNNER_OS" in
-            Linux) for p in app/*; do echo "$p"; objdump -p "$p" | grep NEEDED; done ;;
-            macOS) otool -L app/* ;;
-            Windows) for p in app/*; do echo "$p"; objdump -p "$p" | grep 'DLL Name'; done ;;
+            Linux) for p in app/marrow app/marrow-tray app/marrow-window; do echo "$p"; objdump -p "$p" | grep NEEDED; done ;;
+            macOS) otool -L app/marrow app/marrow-tray app/marrow-window ;;
+            Windows) for p in app/*.exe; do echo "$p"; objdump -p "$p" | grep 'DLL Name'; done ;;
           esac
       - name: Try them
         if: ${{ !cancelled() }}
