@@ -52,13 +52,10 @@ pub fn Tray.close(mut t: Tray) needs { Host } {
     }
 }
 
-// The only moving part is the end of the line, rounded up to a whole pixel.
-fn width(level: i64, side: u64) -> u64 { std.num.max((level.to_u64() * side + 999) / 1000, 1) }
-
 pub fn Tray.show(mut t: Tray, move bar: Bar) needs { Host } {
     let first = t.bar.rows.is_empty()
-    let side = match std.os.target() { .Windows => Win.metric(49).to_u64(), .MacOs => 36u64, _ => 44u64 }
-    let picture = first || bar.light != t.bar.light || width(bar.level, side) != width(t.bar.level, side)
+    let side = match std.os.target() { .Windows => Win.metric(49).to_u64(), _ => 36u64 }
+    let picture = first || bar.light != t.bar.light || marrow.icons.lit(bar.level, side) != marrow.icons.lit(t.bar.level, side)
     let title = bar.title != t.bar.title
     let menu = bar.rows != t.bar.rows
     if !picture && !title && !menu { return }

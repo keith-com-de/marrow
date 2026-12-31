@@ -9,11 +9,11 @@ pub const KINDS: [Kind; 4] = [.Cpu, .Memory, .Disk, .Network]
 /// Red, green and blue in one number.
 pub fn color(k: Kind) -> u32 { match k { .Cpu => 0xff2f2f, .Memory => 0x6fe3a5, .Disk => 0xfbb724, .Network => 0x4aa8f0 } }
 
-/// Ground, rest of the line and symbol, for a dark bar and turned around for a light one.
-const DARK: [u32; 3] = [0x0d0d0d, 0x3a3a3a, 0xf5f1ec]
-const LIGHT: [u32; 3] = [0xffffff, 0xcfcfcf, 0x0d0d0d]
+/// Bone and ground, for a dark bar and turned around for a light one.
+const DARK: [u32; 2] = [0xfff3e0, 0x100c0c]
+const LIGHT: [u32; 2] = [0x1a1210, 0xffffff]
 
-/// How full the line under a picture is, in thousandths. Disks and networks have no 100 %, so each
+/// How full of marrow a slice is, in thousandths. Disks and networks have no 100 %, so each
 /// doubling between 16 KiB and 256 MiB per second counts the same.
 pub fn level(k: Kind, p: marrow.model.Point) -> i64 {
     match k {
@@ -33,31 +33,80 @@ priv fn of_rate(kib: i64) -> i64 {
     n * 1000 / 14
 }
 
-/// 16 rows of 16 points. The last two are the line.
-priv fn rows(k: Kind) -> [str; 13] {
+/// A slice of bone, seen from above. `m` is the space for the marrow.
+const SLICE: [str; 16] = [
+    "....########....",
+    "..############..",
+    ".####mmmmmm####.",
+    ".##mmmmmmmmmm##.",
+    "###mmmmmmmmmm###",
+    "##mmmmmmmmmmmm##",
+    "##mmmmmmmmmmmm##",
+    "##mmmmmmmmmmmm##",
+    "##mmmmmmmmmmmm##",
+    "##mmmmmmmmmmmm##",
+    "##mmmmmmmmmmmm##",
+    "###mmmmmmmmmm###",
+    ".##mmmmmmmmmm##.",
+    ".####mmmmmm####.",
+    "..############..",
+    "....########....",
+]
+
+/// The sign in the middle of a slice: a chip, a memory module, a drive, two directions.
+priv fn sign(k: Kind) -> [str; 8] {
     match k {
-        .Cpu => ["....#..##..#....", "....#..##..#....", "...##########...", ".###........###.", "...#..####..#...", "...#..#..#..#...", ".###..#..#..###.", "...#..#..#..#...", "...#..####..#...", ".###........###.", "...##########...", "....#..##..#....", "....#..##..#...."],
-        .Memory => ["................", "................", "................", ".##############.", ".#.##.#..#.##.#.", ".#.##.#..#.##.#.", ".#.##.#..#.##.#.", ".#............#.", ".##############.", "..#.#.#..#.#.#..", "..#.#.#..#.#.#..", "................", "................"],
-        .Disk => ["................", "..############..", "..#..........#..", "..#...####...#..", "..#..#....#..#..", "..#..#.##.#..#..", "..#..#....#..#..", "..#...####...#..", "..#..........#..", "..############..", "..#........#.#..", "..############..", "................"],
-        .Network => ["................", "...........#....", "............#...", ".#############..", "............#...", "...........#....", "................", "....#...........", "...#............", "..#############.", "...#............", "....#...........", "................"],
+        .Cpu => ["..#..#..", ".######.", "##....##", ".#.##.#.", ".#.##.#.", "##....##", ".######.", "..#..#.."],
+        .Memory => ["........", "########", "#.#..#.#", "#.#..#.#", "########", "#.#..#.#", "........", "........"],
+        .Disk => ["........", ".######.", ".#....#.", "########", "#....#.#", "########", "........", "........"],
+        .Network => [".....#..", "......#.", "########", "........", "........", "########", ".#......", "..#....."],
     }
 }
 
+priv fn signed(art: [str; 8], x: u64, y: u64) -> bool {
+    x >= 4 && x < 12 && y >= 4 && y < 12 && art[y - 4].byte(x - 4) == '#'
+}
+
+priv fn mix(ground: u32, c: u32, percent: u32) -> u32 {
+    let out: u32 = 0
+    for shift in [16u32, 8, 0] { out = out << 8 | ((ground >> shift & 255) * (100 - percent) + (c >> shift & 255) * percent) / 100 }
+    out
+}
+
+/// The free edge that lets each point of the drawing have the same whole number of pixels, where it is narrow.
+priv fn edge(side: u64) -> u64 { if side % 16 <= side / 8 { side % 16 / 2 } else { 0 } }
+
+/// How many pixels of the marrow are lit. At least one point of the drawing, to show its color.
+pub fn lit(level: i64, side: u64) -> u64 {
+    let drawn = side - edge(side) * 2
+    std.num.max((clamp(level).to_u64() * (drawn * 12 / 16) + 999) / 1000, std.num.max(drawn / 16, 1))
+}
+
 /// `side` times `side` points, red, green, blue and opacity in one byte each, from the top left.
+/// The marrow rises from below. For the network it follows the two arrows.
 pub fn picture(k: Kind, level: i64, side: u64, light: bool) -> Vec<u8> {
     let look = if light { LIGHT } else { DARK }
     let out: Vec<u8> = Vec.with_capacity(side * side * 4)
-    let art = rows(k)
-    // Free on both sides, or four pictures in a row look like one.
-    let edge = std.num.max(side / 16, 1)
-    // At least one point, so that the line always shows whose picture it is.
-    let full = edge + std.num.max((clamp(level).to_u64() * (side - edge * 2) + 999) / 1000, 1)
-    for y in 0..side {
-        let row = y * 16 / side
-        for x in 0..side {
-            let c = if row >= 14 { if x < full { color(k) } else { look[1] } } else if row < 13 && art[row].byte(x * 16 / side) == '#' { look[2] } else { look[0] }
+    let art = sign(k)
+    let free = edge(side)
+    let drawn = side - free * 2
+    let full = lit(level, side)
+    let empty = mix(look[1], color(k), if light { 24 } else { 20 })
+    // Where the space for the marrow starts and ends, in pixels.
+    let (start, end) = (drawn * 2 / 16, drawn * 14 / 16)
+    for j in 0..side {
+        for i in 0..side {
+            if i < free || j < free || i >= side - free || j >= side - free { for _ in 0..4 { out.push(0) }; continue }
+            let (px, py) = (i - free, j - free)
+            let (x, y) = (px * 16 / drawn, py * 16 / drawn)
+            let kind = SLICE[y].byte(x)
+            let from = if k != .Network { py + full >= end } else if y < 8 { px < start + full } else { px + full >= end }
+            let c = if kind != 'm' || signed(art, x, y) { look[0] }
+                // Bright signs on bright marrow need an outline.
+                else if !light && (signed(art, x - 1, y) || signed(art, x + 1, y) || signed(art, x, y - 1) || signed(art, x, y + 1)) { look[1] }
+                else if from { color(k) } else { empty }
             for shift in [16u32, 8, 0] { out.push((c >> shift & 255).to_u8()) }
-            out.push(if x < edge || x >= side - edge { 0 } else { 255 })
+            out.push(if kind == '.' { 0 } else { 255 })
         }
     }
     out

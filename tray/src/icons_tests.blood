@@ -1,30 +1,46 @@
 namespace marrow.icons
 
-test "every picture is 16 points wide and has its color in the line" {
+/// The color of one point of the drawing.
+priv fn at(k: Kind, level: i64, light: bool, x: u64, y: u64) -> u32 {
+    let p = picture(k, level, 16, light)
+    let i = (y * 16 + x) * 4
+    p[i].to_u32() << 16 | p[i + 1].to_u32() << 8 | p[i + 2].to_u32()
+}
+
+test "every drawing has 16 points a side, round corners and its color" {
+    for r in SLICE { assert r.len() == 16 }
     for k in KINDS {
-        for r in rows(k) { assert r.len() == 16 }
-        let p = picture(k, 1000, 16, false)
-        assert p.len() == 1024
-        assert p[1016].to_u32() == color(k) >> 16 && p[1019] == 255 && p[1023] == 0
+        for r in sign(k) { assert r.len() == 8 }
+        for side in [16u64, 20, 24, 32, 36, 48] {
+            let p = picture(k, 1000, side, false)
+            assert p.len() == side * side * 4 && p[3] == 0 && p[p.len() - 1] == 0
+        }
+        assert at(k, 1000, false, 7, 13) == color(k)
     }
 }
 
-priv fn at(level: i64, x: u64) -> u32 { picture(.Memory, level, 16, false)[(15 * 16 + x) * 4].to_u32() }
-
-test "the line follows the load and never vanishes" {
-    assert at(0, 1) == 0x6f && at(0, 2) == 0x3a
-    assert at(500, 7) == 0x6f && at(500, 8) == 0x3a
+test "the marrow rises with the load and never vanishes" {
+    assert at(.Memory, 0, false, 7, 13) == color(.Memory) && at(.Memory, 0, false, 7, 12) != color(.Memory)
+    assert at(.Memory, 500, false, 2, 8) == color(.Memory) && at(.Memory, 500, false, 2, 7) != color(.Memory)
 }
 
-test "rates fill the line by doubling" {
+test "network marrow follows both arrows" {
+    assert at(.Network, 100, false, 2, 6) == color(.Network) && at(.Network, 100, false, 13, 6) != color(.Network)
+    assert at(.Network, 100, false, 13, 9) == color(.Network) && at(.Network, 100, false, 2, 9) != color(.Network)
+}
+
+test "rates fill a slice by doubling" {
     assert of_rate(0) == 0 && of_rate(15) == 0 && of_rate(1024) == 500 && of_rate(1_000_000) == 1000
 }
 
-test "on a light bar the symbol is dark on white and the line keeps its color" {
-    let dark = picture(.Disk, 1000, 16, false)
-    let light = picture(.Disk, 1000, 16, true)
-    // A corner of the ground, a point of the symbol, a point of the line.
-    assert dark[4] == 0x0d && light[4] == 0xff
-    assert dark[(16 + 2) * 4] == 0xf5 && light[(16 + 2) * 4] == 0x0d
-    assert dark[1016] == light[1016] && dark[1017] == light[1017] && dark[1018] == light[1018]
+test "on a light bar the bone is dark and the marrow keeps its color" {
+    for k in KINDS {
+        assert at(k, 1000, false, 7, 0) == 0xfff3e0 && at(k, 1000, true, 7, 0) == 0x1a1210
+        assert at(k, 1000, false, 7, 13) == at(k, 1000, true, 7, 13)
+    }
+}
+
+test "at 36 pixels each point has two pixels and a free edge" {
+    assert edge(36) == 2 && edge(32) == 0 && edge(16) == 0 && edge(20) == 0
+    assert lit(1000, 36) == 24 && lit(0, 36) == 2
 }

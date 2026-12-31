@@ -15,15 +15,17 @@ test "the menu action keeps its number when a program disappears" {
     assert number(quit, 8) != number(Row { text: "Open", action: .Open }, 8)
 }
 
-test "the Retina bitmap starts with the blue line at the bottom, in BGR order" {
-    let bytes = bitmap(Bar { kind: .Network })
+test "the Retina bitmap is upside down and in BGR order" {
+    let bytes = bitmap(Bar { kind: .Network, level: 1000 })
     assert bytes.len() == 3942 && bytes[0] == 'B' && bytes[1] == 'M'
-    assert bytes[54] == 0xf0 && bytes[55] == 0xa8 && bytes[56] == 0x4a
+    // The lowest row of marrow, in the middle.
+    let i: u64 = 54 + (6 * 36 + 17) * 3
+    assert bytes[i] == 0xf0 && bytes[i + 1] == 0xa8 && bytes[i + 2] == 0x4a
 }
 
 test "a small load change can leave both pixmaps alone" {
-    assert width(0, 44) == width(20, 44)
-    assert width(21, 44) != width(23, 44)
+    assert marrow.icons.lit(0, 36) == marrow.icons.lit(20, 36)
+    assert marrow.icons.lit(501, 36) != marrow.icons.lit(550, 36)
 }
 
 test "light is what the desktop calls 2, in one box or in two" {

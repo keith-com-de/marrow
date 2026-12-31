@@ -1,7 +1,8 @@
 # Marrow in the taskbar
 
-One program shows up to four icons next to the clock. The coloured line under
-each symbol follows processor load, memory use, disk traffic or network traffic.
+One program shows up to four icons next to the clock. Each is a slice of bone,
+and its marrow rises with processor load, memory use, disk traffic or network
+traffic. For the network it follows the two arrows.
 Point at an icon for its value. Open its menu to see the busiest programs for
 that measure, the last load spike and whether history is being recorded.
 Network traffic is available only for the whole machine.
@@ -39,7 +40,7 @@ all icons together and refreshes only the parts that changed.
 
 ## Light and dark
 
-On a light bar the symbol is black on white, on a dark one white on black. The line keeps its colour. The window can fix one of them, otherwise the icons follow the system: the taskbar setting on Windows, the look of the menu bar on macOS, and on Linux the preference the desktop reports through its portal. A desktop that reports nothing gets dark icons, and so does GNOME, whose bar is dark whatever the programs look like.
+On a light bar the bone is dark, on a dark one it is light. The marrow keeps its colour. The window can fix one of them, otherwise the icons follow the system: the taskbar setting on Windows, the look of the menu bar on macOS, and on Linux the preference the desktop reports through its portal. A desktop that reports nothing gets dark icons, and so does GNOME, whose bar is dark whatever the programs look like.
 
 ## Four icons on Linux
 

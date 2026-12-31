@@ -61,7 +61,7 @@ fn argb(move rgba: Vec<u8>) -> Vec<u8> {
 // pixmaps packed, starting at an eight-byte boundary inside the array.
 priv fn pictures(bar: Bar) -> Vec<u8> {
     let b: Vec<u8> = []
-    for side in [22u64, 44] {
+    for side in [18u64, 36] {
         pad(mut b, 8)
         put_u32(mut b, side.to_u32())
         put_u32(mut b, side.to_u32())
