@@ -65,7 +65,9 @@ pub fn draw(a: App, mut v: ui.View<Msg>) {
     let w = v.width()
     let h = v.height()
     let s = styles(mut v)
-    let root = v.style(ui.Style { bg: .Some(rgb(GROUND)), pad: ui.Insets.xy(PAD, 18.0) })
+    // On macOS the buttons of the window are drawn over its upper edge.
+    let top: f32 = if std.os.target() is .MacOs { 36.0 } else { 18.0 }
+    let root = v.style(ui.Style { bg: .Some(rgb(GROUND)), pad: ui.Insets { left: PAD, right: PAD, top, bottom: 18.0 } })
     v.key(ui.KeyIn.Left, ui.Mods {}, .Step(-1))
     v.key(ui.KeyIn.Right, ui.Mods {}, .Step(1))
     v.key(ui.KeyIn.Left, ui.Mods { shift: true }, .Step(-10))

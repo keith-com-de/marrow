@@ -40,3 +40,12 @@ test "light is what the desktop calls 2, in one box or in two" {
         assert prefers_light(two, mut at)? == light
     }
 }
+
+test "an answer about menus is never broken, whatever was asked" {
+    assert about_to_show([4, 0, 0, 0, 7, 0, 0, 0])? == [4, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0]
+    let empty: Vec<u8> = []
+    assert (try about_to_show(empty)).is_err()
+    assert (try about_to_show([4, 0, 0, 0])).is_err()
+    assert (try about_to_show([3, 0, 0, 0, 1, 2, 3])).is_err()
+    assert (try about_to_show([255, 255, 255, 255, 1, 1, 1, 1])).is_err()
+}

@@ -117,12 +117,12 @@ priv fn follow(dir: str, stays: bool) needs { std.sys.Fs, std.sys.Clock, std.sys
     }
 }
 
-priv fn switch(on: bool) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Stdio } {
+priv fn switch(on: bool, now: bool) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Stdio } {
     try {
         // An installer replaces the programs next, so the old one has to be gone.
         if !on { marrow.startup.switch_off()? }
         if !marrow.startup.stop() { std.sys.Stdio.eprintln("marrow-tray: the icons do not go away"); return 1 }
-        if on { marrow.startup.switch_on(std.sys.Process.self_path()?)? }
+        if on { marrow.startup.switch_on(std.sys.Process.self_path()?, now)? }
         0
     } catch {
         marrow.setup.Refused { why, code } => { std.sys.Stdio.eprintln("marrow-tray: $why"); code },
@@ -136,8 +136,8 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Proc
         let args = std.os.args()
         if args.contains("--version") { std.sys.Stdio.write_out("$VERSION\n") catch { std.sys.IoError { .. } => return 1 }; return 0 }
         for i in 0..args.len() { if args[i] == "--dir" && i + 1 < args.len() { dir = .Some(args[i + 1].clone()) } }
-        // For installers: the same as the switch in the window.
-        if args.contains("--on") || args.contains("--off") { return switch(args.contains("--on")) }
+        // For installers: the same as the switch in the window. With --later the icons wait for the next login.
+        if args.contains("--on") || args.contains("--off") { return switch(args.contains("--on"), !args.contains("--later")) }
         // For the window, which draws the same icons: 10 is light, 0 is dark.
         if args.contains("--shade") { return if marrow.bar.on_light() { 10 } else { 0 } }
         let set = marrow.setup.settings(dir, .None, .None) catch { e => { std.sys.Stdio.eprintln("marrow-tray: ${e.why}"); return e.code } }

@@ -22,6 +22,8 @@ The script downloads one program, compares its SHA-256 and puts it into `~/.loca
 
 From 0.2 on it also asks whether to add a [window](../desktop/README.md) with the history and small [icons in the taskbar](../tray/README.md). Both come as one more download, and icons start only if you say yes. On Linux the window needs glibc 2.38, which means Ubuntu 24.04, Fedora 39, Debian 13 or newer, a Vulkan driver, and the usual libraries of a desktop. Without them the script says so and installs the command only. GNOME shows such icons only with the extension AppIndicator, which Ubuntu brings along.
 
+On Windows, in a window that runs as administrator, the icons wait for the next sign-in, so that they do not get those rights.
+
 To answer beforehand, add `| sh -s -- --desktop` or `--no-desktop`, or set `$env:MARROW_DESKTOP` to 1 or 0.
 
 To update, run the line of the newer version. It brings along the window and the icons if they are there. `marrow setup` then offers to restart the recorder with the new version.

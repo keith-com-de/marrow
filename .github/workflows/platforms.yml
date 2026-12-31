@@ -67,6 +67,12 @@ jobs:
         run: |
           blood build && ls -l marrow* && ./marrow --version
           mkdir program && cp "marrow${{ runner.os == 'Windows' && '.exe' || '' }}" "program/${{ matrix.program }}"
+      # Before the tests, which install packages of others.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: program-${{ matrix.program }}
+          path: program
+          if-no-files-found: error
       - name: Look at what the program needs
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
@@ -143,11 +149,6 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.os == 'Windows' }}
         shell: powershell
         run: .\probes\desk.ps1 marrow.exe
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: program-${{ matrix.program }}
-          path: program
-          if-no-files-found: error
   desktop:
     if: startsWith(github.ref, 'refs/tags/v')
     uses: ./.github/workflows/desktop.yml

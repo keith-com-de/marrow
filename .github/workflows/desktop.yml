@@ -52,7 +52,8 @@ jobs:
           echo "95a4d90c071005a98d03eab348beaa6b07e16eb00d1dcdb9f8348f75eb97ec5a  wgpu.zip" | sha256sum -c
           mkdir wgpu && (cd wgpu && python3 -m zipfile -e ../wgpu.zip .)
           sudo cp -r wgpu/include/webgpu /usr/include/
-          # Only the static library, so that nobody has to install it.
+          # Only the static library, so that nobody has to install it. Its licenses are in
+          # packaging/LICENSES.txt, look through them with every new version.
           sudo cp wgpu/lib/libwgpu_native.a /usr/lib/x86_64-linux-gnu/
           rm -r wgpu wgpu.zip
           echo "BLOOD_CC=clang-19" >> "$GITHUB_ENV"
@@ -72,6 +73,12 @@ jobs:
           # From here on with the icon.
           "$py" -c "import glob,shutil; shutil.unpack_archive(glob.glob('packed/*')[0], 'app')"
           ls -l packed app
+      # Before the tests, which install packages of others.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: program-desktop-${{ matrix.os }}
+          path: packed
+          if-no-files-found: error
       - name: Look at what the programs need
         if: ${{ !cancelled() }}
         run: |
@@ -105,9 +112,3 @@ jobs:
         with:
           name: desktop-shots-${{ matrix.os }}
           path: shots
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: ${{ !cancelled() }}
-        with:
-          name: program-desktop-${{ matrix.os }}
-          path: packed
-          if-no-files-found: error

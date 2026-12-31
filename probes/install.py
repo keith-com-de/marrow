@@ -143,6 +143,15 @@ if desktop:
     time.sleep(3)
     first = icons()
     check("the icons run", len(first) == 1)
+    if windows:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run") as key:
+            line = winreg.QueryValueEx(key, "Marrow")[0]
+        check("Windows starts them at sign-in", line[0] == line[-1] == '"' and pathlib.Path(line[1:-1]).resolve() == tray.resolve())
+    switch("--off")
+    check("--later waits for the next login", subprocess.run([tray, "--on", "--later"], env=env, timeout=60).returncode == 0 and not icons())
+    switch("--on")
+    time.sleep(3)
+    first = icons()
     del env["MARROW_DESKTOP"]
     r = install()
     time.sleep(3)

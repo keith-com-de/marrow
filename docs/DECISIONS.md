@@ -87,6 +87,8 @@ Newest last. A decision can be changed by a new entry that says why.
 
 **D35. The window and the icons are one more archive, and the installer asks.** (2026-12-31) Most of the download is the window, and a server needs neither. The answer without typing anything is no. An update brings along what is there. On macOS the window is an app in `~/Applications`, signed without a certificate like the other programs, see D23. Its icon there and on Windows is put in when packing, from the same drawing the window shows. On Linux everything but wgpu-native comes from the system, so the window needs glibc 2.38, more than the command does. [INSTALL.md](INSTALL.md)
 
+**D36. Any program of the same user may talk to the icons.** (2026-12-31) On Linux they listen on the session bus and, like every tray icon, cannot tell who clicks. Another program can open the window, end the icons or remove them from the taskbar. It could do the same without them, so there is no check. What it sends must not break anything: messages are limited in length and answers are always written anew. Names of programs are cleaned before they reach a menu.
+
 ## Open
 
 | | Question | Suggestion | Needed by |

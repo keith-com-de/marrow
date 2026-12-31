@@ -28,6 +28,10 @@ function Install-Marrow {
         Move-Item $from $at
         Remove-Item $old -ErrorAction SilentlyContinue
     }
+    $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    # With "Run as administrator" the icons would get those rights, too, and pass them on to the window.
+    # The built-in administrator has no others.
+    $high = $me -notlike '*-500' -and ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
     # These have no console, so PowerShell would not wait. With -Wait it would wait for the icons, too.
     $run = { param($words) $p = Start-Process $tray $words -PassThru; $null = $p.Handle; $p.WaitForExit(); $p.ExitCode -eq 0 }
 
@@ -36,7 +40,6 @@ function Install-Marrow {
 
     # With somebody else's administrator account everything would end up there, and Windows would never
     # start the recorder. The desktop of this session tells who is at the screen.
-    $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     $session = (Get-Process -Id $PID).SessionId
     $screen = Get-CimInstance Win32_Process -Filter "Name='explorer.exe' AND SessionId=$session" -ErrorAction SilentlyContinue |
         ForEach-Object { (Invoke-CimMethod $_ -MethodName GetOwnerSid -ErrorAction SilentlyContinue).Sid } | Where-Object { $_ }
@@ -83,7 +86,10 @@ function Install-Marrow {
         $link.Save()
         Write-Host 'Installed the window, it is in the start menu as Marrow'
         if (-not $on) { Write-Host "The icons in the taskbar are off. To switch them on, run`n  & '$tray' --on" }
-        elseif (& $run '--on') { Write-Host 'The icons are in the taskbar, at first maybe behind its arrow. Their menu leads to the settings' }
+        elseif ($high) {
+            if (& $run '--on', '--later') { Write-Host 'The icons appear in the taskbar at your next sign-in, because this window runs as administrator' }
+            else { Write-Host 'The icons could not be switched on' }
+        } elseif (& $run '--on') { Write-Host 'The icons are in the taskbar, at first maybe behind its arrow. Their menu leads to the settings' }
         else { Write-Host 'The icons could not be started' }
     }
 

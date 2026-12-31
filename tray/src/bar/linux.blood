@@ -269,6 +269,19 @@ priv fn ask_light(mut t: Desktop) needs { Linux } {
     t.asked = t.serial
 }
 
+/// Every menu in the question has changed, and none is unknown. Read and written anew, because the bus
+/// ends the connection of a program that sends a broken message, and anybody can ask.
+fn about_to_show(question: Vec<u8>) -> Vec<u8> fails { std.Malformed } {
+    let at: u64 = 0
+    let size = get_u32(question, mut at)?.to_u64()
+    if size % 4 != 0 || size > 1024 { fail std.Malformed { at } }
+    let body: Vec<u8> = []
+    put_u32(mut body, size.to_u32())
+    for _ in 0..size / 4 { put_u32(mut body, get_u32(question, mut at)?) }
+    put_u32(mut body, 0)
+    body
+}
+
 /// Answers one question from the desktop, and gives the numbers of the rows that were clicked.
 priv fn answer(mut t: Desktop, m: Message, bar: Bar) -> Vec<u32> needs { Linux } fails { std.Malformed } {
     let h = m.head
@@ -351,7 +364,7 @@ priv fn answer(mut t: Desktop, m: Message, bar: Bar) -> Vec<u32> needs { Linux }
         }
         // KDE only reads a menu inside the menu again if told that it has changed.
         "AboutToShow" => { sig = "b"; put_bool(mut body, true) }
-        "AboutToShowGroup" => { sig = "aiai"; body = m.body.clone(); pad(mut body, 4); put_u32(mut body, 0) }
+        "AboutToShowGroup" => { sig = "aiai"; body = about_to_show(m.body)? }
         "Activate" | "Ping" | "SecondaryActivate" | "ContextMenu" | "Scroll" | "ProvideXdgActivationToken" => {}
         _ => known = false
     }

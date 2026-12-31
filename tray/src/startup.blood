@@ -56,8 +56,8 @@ priv fn reg(words: [str]) -> bool needs { std.sys.Env, std.sys.Process } {
     out.status is .Code(0)
 }
 
-/// Puts `program` into the taskbar, now and after every login.
-pub fn switch_on(program: str) needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { marrow.setup.Refused, std.sys.IoError } {
+/// Puts `program` into the taskbar, after every login and, with `now`, at once.
+pub fn switch_on(program: str, now: bool = true) needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { marrow.setup.Refused, std.sys.IoError } {
     let on = std.os.target()
     if !marrow.service.plain_path(on, program) { fail marrow.setup.Refused { why: "a program in $program cannot start by itself, move it to a path without special characters", code: 3 } }
     let wanted = wanted_path() ?? fail marrow.setup.Refused { why: "there is no place for settings", code: 1 }
@@ -72,7 +72,7 @@ pub fn switch_on(program: str) needs { std.sys.Fs, std.sys.Env, std.sys.Process 
     }
     marrow.record.make_parent(wanted)?
     std.sys.Fs.write(wanted, std.bytes.of_str("$MARK. `marrow-tray` ends when this file is gone.\n"))?
-    launch(program)?
+    if now { launch(program)? }
 }
 
 pub fn switch_off() needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
