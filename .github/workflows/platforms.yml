@@ -119,6 +119,9 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then py="$RUNNER_TEMP/venv/Scripts/python.exe" program=marrow.exe; fi
           "$py" -m pip -q install psutil==7.2.2
           "$py" probes/native.py "$program" history
+      - name: Look for secrets in what was recorded
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.os == 'Linux' }}
+        run: python3 probes/secrets.py marrow
       - name: Install, change and remove the background service
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |

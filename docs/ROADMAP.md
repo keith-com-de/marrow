@@ -9,7 +9,7 @@ As of 2026-12-31. **No milestone is done.** There is a test version, 0.1.0-alpha
 | Part | Works | Missing |
 |---|---|---|
 | Recorder | system, processes, control groups, pressure, disks, networks. Size limit, damaged files, `setup` with a background job on all three systems | 24 hours on a desktop |
-| Answers as text | `history`, `--at`, `inspect`, `doctor` | tests with real incidents |
+| Answers as text | `history`, `--at`, `inspect`, `doctor` | a trial with incidents nobody planned |
 | JSON | `history`, `--at`, `inspect` | `doctor` |
 | Terminal view | live and past on one screen, a far and a near timeline, details of a program in wide windows, day and month overview, one program over time, sorting, filter, mouse, narrow and ASCII layouts | process tree, trial with new users, a week of real data |
 | Window | [prototype](../desktop/README.md) with graphs, spikes and process table | everything else, on purpose |
@@ -21,17 +21,17 @@ The six tests of [MVP.md](MVP.md#it-works-when):
 
 | | Test | State |
 |---|---|---|
-| 1 | Five scripted incidents | the [scripts](../probes/README.md#incidents) are written, none has been run yet |
+| 1 | Five scripted incidents | [passed](BENCHMARKS.md#five-incidents), five of five with the right culprit first, one run each. atop ran next to it without root, below is missing |
 | 2 | 24 hours of recording | [done on a server](BENCHMARKS.md#first-24-hours): CPU and the memory of the process are within the goal, the memory systemd counts is not. A desktop has to follow |
 | 3 | Size limit | tested in memory after every write, not yet with a real process storm |
 | 4 | `kill -9`, full disk, cut-off file | full disk and cut-off file tested in memory, `kill -9` not yet |
-| 5 | Secrets | tested in memory for recorded blocks, not yet with a real process, logs and exports |
+| 5 | Secrets | passed on Linux with [real processes](../probes/README.md#secretspy), for the recording, the log and all answers. On macOS and Windows not tested |
 | 6 | Three people look for an incident | not started |
 
 **Next, in this order:**
 
-1. Run the five [incident scripts](../probes/README.md#incidents) against Marrow, atop and below, and publish the results, also if they are bad.
-2. Close the gaps in tests 3 to 5 with real processes and a real disk, and add JSON to `doctor`.
+1. Run the five incidents again with atop as root and with below, which needs a machine where both can be installed.
+2. Close the gaps in tests 3 and 4 with real processes and a real disk, and add JSON to `doctor`.
 3. Test 2 on a desktop, then test 6.
 4. Collect what testers of 0.1.0-alpha.3 report. This can be done next to steps 1 to 3.
 5. Decide with the results: release 0.1, or change course as described in [MVP.md](MVP.md#when-we-stop-or-change-course).

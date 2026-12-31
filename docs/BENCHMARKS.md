@@ -50,6 +50,34 @@ The goal did not say which memory it meant. **Counted the way systemd does, it w
 
 The process's own data grew from 0.93 to 1.03 MB after the first hour. That fits the list of names it has seen, which starts again after 4,096. It had seen at least 640. A longer run has to confirm that this stops.
 
+## Five incidents
+
+2026-12-31, the [five scripts](../probes/README.md#incidents) one after the other on the same server, Marrow 0.1.0-alpha.3 and atop 2.12.1 recording at the same time, both every 10 s and without root. One run each. Every script measured that its load was strong enough, so all five count. [Raw results](../probes/results/2026-12-31-incidents).
+
+| Load | Marrow `history` | atop, at the right time |
+|---|---|---|
+| one busy loop per core | found, `spinner` first | first in the default view |
+| shell loops starting `true` | found, `sh` first | first in the default view |
+| parallel compile | found, `make` first, then `cc1` | `cc1` first in the default view |
+| more memory than allowed | found, `hungry` first | pressure is shown. `hungry` is second when sorted by memory, and not at the top of the default view |
+| synced writes in a container | found, the container first | the busy disk is shown, but not who writes. Without root it cannot read that |
+
+**Marrow found five of five and named the right culprit first in all five.** The goal was four. Next to `spinner` it also listed two programs of an automatic system update that ran at the same moment. They did use CPU time.
+
+This is weaker than it looks. We wrote the loads ourselves, each ran once, for two minutes, on one machine that was quiet before. Real slowdowns are messier. The comparison is not even either:
+
+- atop does not look for spikes by itself. We looked up the known times, a person would have to find them first.
+- atop is made to run as root, where it also sees who writes and programs that end between two samples. That was not tried, and neither was its default interval of ten minutes.
+- below is missing. There is no ready-made program, and it could not be built on that machine.
+
+| In 73 minutes | Marrow | atop |
+|---|---:|---:|
+| CPU | 1.9 s, 0.04 % of a core | 20.4 s, 0.5 % of a core |
+| Peak memory of the service, as systemd counts | 2.4 MB | 28 MB |
+| History | 0.4 MB | 15.6 MB |
+
+atop records much more about each process, among it the command line.
+
 ## Workloads
 
 - **Quiet:** a logged-in desktop doing nothing.

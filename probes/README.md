@@ -93,6 +93,10 @@ Measured on 2026-12-30 with the two timelines. The view with a single one, run a
 
 `$env:CI = 'true'; probes\desk.ps1 MARROW.EXE` makes an ordinary account on a throwaway Windows machine, signs it in at a screen through remote desktop and installs there with and without "Run as administrator", with typed answers and the virus scanner on. Then it signs out and in again, and tries the account of somebody else, which has to fail with a reason. The machines of GitHub run everything as the built-in administrator, for whom Windows makes exceptions, so the other tests cannot see such problems. The first testers found three of them on 2026-12-30.
 
+## secrets.py
+
+`python3 secrets.py MARROW` starts one busy program per core with made-up secrets in its arguments and its environment, and records it for a good minute into a directory of its own. `history` has to name that program, and the secrets must not be in any answer, the log, or the files, also after decompressing them. Linux only. It runs in continuous integration.
+
 ## screens.py
 
 `python3 screens.py MARROW OUT [ARGS]` drives the terminal view in a real pseudo terminal on Linux, macOS and Windows and keeps what it drew.
@@ -113,7 +117,7 @@ On a Mac the memory in use differs by about ten points, because `psutil` also co
 
 ## incidents
 
-The five incidents of [test 1](../docs/MVP.md#it-works-when). **None of them has been run yet**, so whether each load is strong enough is still open.
+The five incidents of [test 1](../docs/MVP.md#it-works-when). All five were strong enough when they first ran on 2026-12-31. [What came out](../docs/BENCHMARKS.md#five-incidents), and the [raw results](results/2026-12-31-incidents).
 
 | | Load | Right answer |
 |---|---|---|
@@ -130,7 +134,7 @@ marrow record --dir ~/incidents                          # in one terminal
 python3 probes/incidents/busy.py --run --dir ~/incidents # in another, one after the other
 ```
 
-Each takes about 15 minutes: 11 minutes of quiet for the comparison, 2 minutes of load, then a pause until the recorder has written. The machine is slow during the load. `container.py` keeps writing to the disk and needs `docker pull debian:stable-slim` first.
+Each takes about 15 minutes: 11 minutes of quiet for the comparison, 2 minutes of load, then a pause until the recorder has written. The machine is slow during the load. `container.py` keeps writing to the disk and needs `docker pull debian:stable-slim` first, or another image with `--image`. The first run used `debian:trixie-slim`.
 
 They refuse to start while a recorder writes to your own history. The load runs in a control group with a limit on memory, tasks and time, and is stopped with the script. The container gets limits of its own from Docker.
 

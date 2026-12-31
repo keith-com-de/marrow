@@ -147,7 +147,7 @@ The test fills the store with a process storm and checks the total after every w
 
 - Names and control group paths can still be telling. `marrow forget` for a time range or a program is planned with the long history.
 - Arguments can be switched on per program name later, if people need it. There is no global switch planned.
-- A test records a process with a known secret in its arguments and environment, from files in memory. It searches the block and fails if the recorder opens `cmdline` or `environ`. The same with a real process, including logs and exports, is still missing.
+- A test records a process with a known secret in its arguments and environment, from files in memory. It searches the block and fails if the recorder opens `cmdline` or `environ`. [`secrets.py`](../probes/README.md#secretspy) does it with real processes on Linux and searches the files, the log and all answers.
 
 ## Export
 
