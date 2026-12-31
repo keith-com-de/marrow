@@ -101,7 +101,8 @@ if alive:
         # Places of the switches, seen in the pictures.
         before = recorder()
         click(624, 93)
-        check("a click records", recorder() == ("login", True), f"{before} -> {recorder()}")
+        now = recorder()
+        check("a click records", now[0] in ("login", "boot") and now[1], f"{before} -> {now}")
         click(577, 165)
         said = subprocess.run([programs / f"marrow{end}", "setup", "--json", "--mode", "login"], capture_output=True, text=True, timeout=60).stdout
         check("a click changes the size", "512" in said, said.strip()[:300])

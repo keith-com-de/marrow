@@ -79,6 +79,10 @@ Newest last. A decision can be changed by a new entry that says why.
 | `gui` | separate `marrow-desktop` | graphics libraries stay out |
 | `version` | `--version` | convention |
 
+**D32. The desktop version moves forward to 0.2, as two more programs.** (2026-12-31) A window to look at the history and to switch things, and an icon in the taskbar that shows the load all the time. This replaces the "after 1.0" in D8. The process tree and the trial with new users move to 0.3. They are programs of their own, because the window needs more than 100 MB on some systems and may not run all the time, and because the recorder shall not link graphics libraries. Files are all they share: the window calls `marrow setup` for the recording, and the icon goes away when its file is gone. An experiment ran on all three systems in continuous integration before this was written. [tray/README.md](../tray/README.md)
+
+**D33. The icon comes from `blood-menubar`, pinned to one commit.** (2026-12-31) Blood has no taskbar icon, and writing it for three systems ourselves would be about 2,500 lines. The package is MIT, days old and hardly used. We read all of its code except the tests at that commit and found no network access, no telemetry and no code loaded later. Every update has to be read the same way.
+
 ## Open
 
 | | Question | Suggestion | Needed by |

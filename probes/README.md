@@ -16,6 +16,14 @@ binary 264,608 bytes, build 1.6 s
 start and exit without scanning, median of 100: 0.68 ms (/bin/true: 0.56 ms)
 ```
 
+## desktop.py
+
+Starts the icon in the taskbar and the window, measures both, takes pictures and, except on macOS, clicks the switches. It changes the settings of the user who runs it, so it belongs into continuous integration or a throwaway account.
+
+```sh
+python3 probes/desktop.py DIRECTORY-WITH-THE-PROGRAMS PICTURES
+```
+
 ## sizing
 
 `python3 sizing.py` samples all processes for one minute, stores the samples in four ways and decodes the block format again to prove that nothing is lost.

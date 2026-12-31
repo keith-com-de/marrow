@@ -34,7 +34,7 @@ The six tests of [MVP.md](MVP.md#it-works-when):
 2. Collect what testers of 0.1.0-alpha.4 report. This can be done next to step 1.
 3. Decide with the results, and without test 6 for now: release 0.1, or change course as described in [MVP.md](MVP.md#when-we-stop-or-change-course).
 
-After that 0.2 needs its process tree and its trial with new users. O5 decides whether fetch comes first.
+After that comes the desktop, see D32 in [DECISIONS.md](DECISIONS.md). It is being tried on a branch. O5 decides whether fetch comes first.
 
 ## What changed from the first idea
 
@@ -53,14 +53,13 @@ Containers move forward as well. Their figures come from control groups, which a
 | Version | Contents | Done when |
 |---|---|---|
 | **0.1 Recorder** | record, history, `--at`, inspect, doctor, size limit | all tests in [MVP.md](MVP.md) pass |
-| **0.2 Time machine** | terminal interface: live view and timeline on one screen, process table, tree, filter, narrow and ASCII layouts | a week can be scrubbed without visible delay, and three new users find an incident without help |
-| **0.3 Long memory** | minute and quarter-hour data, stored incidents that keep culprits, compare two ranges, CSV export, `forget` | a spike from three weeks ago still names its cause, inside the same size limit |
+| **0.2 Desktop** | a [window](../desktop/README.md) with the history and the settings, an [icon in the taskbar](../tray/README.md) with the load, both in the installer | on an ordinary Linux, macOS and Windows computer somebody switches both on and off without help, and the icon stays below 20 MB and 0.2 % of a core on Linux |
+| **0.3 Time machine and long memory** | what the terminal view still lacks: process tree. A week can be scrubbed without visible delay, and three new users find an incident without help. Minute and quarter-hour data, stored incidents that keep culprits, compare two ranges, CSV export, `forget` | a spike from three weeks ago still names its cause, inside the same size limit |
 | **0.4 Fetch** | `marrow fetch`, logos, minimal and JSON output, 24-hour line | starts fast enough for a shell login, see [BENCHMARKS.md](BENCHMARKS.md) |
 | **0.5 Hardware and containers** | container names, temperatures, AMD, Intel and NVIDIA GPUs, arm64 | missing hardware or rights never break the rest |
 | **0.6 Full sight** | optional privileged helper for complete disk figures and short-lived programs | unexplained load in the shell loop test drops clearly |
 | **0.7 to 0.9** | themes, layout options, packages, documentation, long runs, fixes | 30 days of recording without intervention |
 | **1.0** | stable file format and command line | see below |
-| **After 1.0** | desktop application | |
 
 macOS and Windows have no milestone of their own. The first release with ready-made programs is meant to be for all three systems, see D20 in [DECISIONS.md](DECISIONS.md).
 
@@ -74,11 +73,11 @@ macOS and Windows have no milestone of their own. The first release with ready-m
 - The JSON output and the command line do not break.
 - Blood has a stability promise, or we have carried at least three compiler upgrades without trouble and decide knowingly.
 
-The desktop application comes after 1.0, because Blood's window framework needs time and because it adds nothing to the question of whether history is useful. A [prototype](../desktop/README.md) exists to test the framework.
+The desktop programs are not part of that promise. Blood's window framework is young, and Blood calls it experimental on Windows.
 
 ## First steps
 
-Each step is one reviewable change. All of them are done. The terminal view of 0.2 was built early, see D16 in [DECISIONS.md](DECISIONS.md).
+Each step is one reviewable change. All of them are done. The terminal view was built early, see D16 in [DECISIONS.md](DECISIONS.md).
 
 1. Project skeleton, pinned toolchain, continuous integration with tests, check and lint.
 2. `collect` for system and processes, tested with stored `/proc` files.
