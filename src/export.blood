@@ -165,3 +165,60 @@ pub fn program(f: marrow.inspect.Found, step_ms: i64) -> Program {
     for p in f.parts { parts.push(part(p)) }
     Program { name: f.title.clone(), is_group: f.is_group, groups: f.places.clone(), step_ms, total: part(f.all), parts }
 }
+
+@derive(std.Json)
+pub struct History {
+    from_ms: i64,
+    to_ms: i64,
+    snapshots: u64,
+    interval_ms: i64,
+    files: u64,
+    bytes: u64,
+    /// `null` for less than ten minutes.
+    bytes_per_day: Option<u64>,
+    gaps: u64,
+    missing_ms: i64,
+    damaged_blocks: u64,
+}
+
+@derive(std.Json)
+pub struct Sight {
+    processes: u64,
+    /// Processes whose disk use can be read.
+    processes_disk_known: Option<u64>,
+    processes_left_out: u64,
+    groups: u64,
+    groups_memory_known: u64,
+    groups_disk_known: u64,
+    /// Of `cpu`, `memory` and `disk`, those for which the system says how long programs wait.
+    pressure: Vec<str>,
+}
+
+@derive(std.Json)
+pub struct Doctor {
+    dir: str,
+    recording: bool,
+    /// `boot`, `login`, `by_hand`, `switched_off`, `unreachable` or `foreign`.
+    starts: str,
+    /// `null` if nothing was ever recorded.
+    history: Option<History>,
+    sees: Sight,
+}
+
+pub fn doctor(dir: str) -> Doctor needs { marrow.collect.Kernel, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+    let history: Option<History> = match marrow.doctor.kept(dir)? {
+        .None => .None,
+        .Some(k) => .Some(History {
+            from_ms: k.all.first_ms, to_ms: k.all.last_ms, snapshots: k.all.snapshots, interval_ms: k.all.interval_ms, files: k.files, bytes: k.bytes,
+            bytes_per_day: k.bytes_per_day, gaps: k.all.gaps, missing_ms: k.all.missing_ms, damaged_blocks: k.all.damaged,
+        }),
+    }
+    let from = marrow.collect.Collector.new()
+    let c = marrow.doctor.count(from.snapshot()?)
+    let pressure: Vec<str> = []
+    for p in c.pressure { pressure.push(p.lower()) }
+    Doctor {
+        dir: dir.clone(), recording: marrow.record.is_recording(marrow.record.raw_dir(dir)), starts: marrow.doctor.start_word(), history,
+        sees: Sight { processes: c.processes, processes_disk_known: c.disk_known, processes_left_out: c.left_out, groups: c.groups, groups_memory_known: c.groups_memory, groups_disk_known: c.groups_disk, pressure },
+    }
+}

@@ -51,6 +51,7 @@ priv enum Cli {
     },
     /// Show what is recorded, what Marrow can see here and what it cannot.
     Doctor {
+        @cli.Command(help: "print JSON") json: bool,
         @cli.Command(value_name: "DIR", help: "where the history is [default: ~/.local/state/marrow]") dir: Option<str>,
     },
 }
@@ -129,9 +130,9 @@ priv fn setup_steps(f: SetupFlags) -> u8 needs { std.sys.Fs, std.sys.Clock, std.
     } else { answer("\nNothing was changed. To do this, add --yes.\n") }
 }
 
-priv fn doctor(dir: Option<str>) -> u8 needs { marrow.collect.Kernel, std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Stdio } {
+priv fn doctor(json: bool, dir: Option<str>) -> u8 needs { marrow.collect.Kernel, std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Stdio } {
     let s = wanted(dir, .None, .None) catch { e => return stop(e) }
-    try { std.sys.Stdio.write_out(marrow.doctor.report(s.dir)?)?; 0 } catch { e => failed(e) }
+    try { if json { answer_json(marrow.export.doctor(s.dir)?) } else { std.sys.Stdio.write_out(marrow.doctor.report(s.dir)?)?; 0 } } catch { e => failed(e) }
 }
 
 priv fn wall_ms() -> i64 needs { std.sys.Clock } { std.sys.Clock.wall().ns / 1_000_000 }
@@ -220,6 +221,6 @@ priv fn command(move c: Cli) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.En
         .Inspect { name, last, json, dir } => inspect(name, last, json, dir),
         .Record { interval, limit, dir } => record(interval, limit, dir),
         .Setup { mode, limit, interval, dir, yes, json } => setup(SetupFlags { mode, limit, interval, dir, yes, json }),
-        .Doctor { dir } => doctor(dir),
+        .Doctor { json, dir } => doctor(json, dir),
     }
 }

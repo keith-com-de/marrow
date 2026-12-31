@@ -122,6 +122,16 @@ jobs:
       - name: Look for secrets in what was recorded
         if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.os == 'Linux' }}
         run: python3 probes/secrets.py marrow
+      - name: Kill the recorder, fill its disk and start a storm of processes
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.os == 'Linux' }}
+        run: |
+          truncate -s 8M "$RUNNER_TEMP/disk"
+          mkfs.ext4 -q -m 0 "$RUNNER_TEMP/disk"
+          mkdir "$RUNNER_TEMP/small"
+          sudo mount -o loop "$RUNNER_TEMP/disk" "$RUNNER_TEMP/small"
+          sudo chown "$USER" "$RUNNER_TEMP/small"
+          python3 probes/endure.py marrow --small "$RUNNER_TEMP/small"
+          sudo umount "$RUNNER_TEMP/small"
       - name: Install, change and remove the background service
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |

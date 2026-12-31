@@ -29,3 +29,17 @@ test "what cannot be read is said" {
     s.system[marrow.model.S_CPU_SOME] = 0
     assert sight(s, .Linux).contains("not available for memory, disk")
 }
+
+test "what the system does not tell is not counted as zero" {
+    let s = marrow.model.Snapshot {}
+    s.system[marrow.model.S_IO_DENIED] = marrow.model.UNKNOWN
+    s.system[marrow.model.S_DROPPED] = marrow.model.UNKNOWN
+    let c = count(s)
+    assert c.disk_known is .None && c.left_out == 0
+    s.system[marrow.model.S_IO_DENIED] = 0
+    assert count(s).disk_known is .Some(0)
+}
+
+test "a directory without a history says so" {
+    provide { std.sys.MemFs } { assert kept("/none")? is .None }
+}
