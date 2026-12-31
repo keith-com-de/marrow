@@ -1,7 +1,7 @@
 /// Marrow: a system monitor with memory. See README.md.
 Package {
     name: "marrow"
-    version: "0.1.0-alpha.2"
+    version: "0.1.0-alpha.3"
     toolchain: "0.0.27"
     src: "src"
     entry: "marrow.main"

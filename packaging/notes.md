@@ -2,12 +2,12 @@ A system monitor that remembers. This is an early version for people who like to
 
 It was tested by programs on Windows Server 2025, macOS 15 and Ubuntu 24.04, but not yet on many real computers. Please tell us [what goes wrong](https://github.com/keith-com-de/marrow/issues), with the output of `marrow doctor`. Look through it first, it shows the path of your home directory.
 
-**New since 0.1.0-alpha.1**
+**New since 0.1.0-alpha.2**
 
-- `marrow setup` no longer says that the recorder did not start when it did. This happened after choosing another size than the suggested one.
-- On Windows `marrow` is found in every window after installing.
-- On Windows it no longer matters whether Marrow was set up as administrator, and the installer refuses to install into the account of somebody else.
-- If the recorder really does not start on Windows, setup says why.
+- On Windows, settings can be changed in an ordinary window again after Marrow was updated as administrator. If you did that before, install this version once in a window with administrator rights too.
+- If Windows refuses a new background task, the old one is restored.
+- On Linux and macOS a directory for the history is refused if the group may write to it or if it belongs to somebody else. Marrow makes its own directory private, so this only concerns one that you made yourself. The message says how to change it.
+- `marrow setup` estimates how many days fit from a full day of recording. The [numbers of that day](https://github.com/keith-com-de/marrow/blob/main/docs/BENCHMARKS.md#first-24-hours) are published, also the one that missed its goal.
 
 **Linux** on x86-64 with glibc 2.34 or newer, **macOS** 15 or newer on Apple silicon:
 
