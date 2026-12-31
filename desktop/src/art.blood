@@ -45,7 +45,7 @@ fn tiles(mut a: App, mut sh: ui.Window) needs { ui.WindowHost } {
     for i in 0..4u64 {
         let k = marrow.icons.KINDS[i]
         let n = if a.points.len() == 0 { 0 } else { marrow.icons.level(k, a.points[0]) }
-        let pixels = marrow.icons.picture(k, n, 32)
+        let pixels = marrow.icons.picture(k, n, 32, a.manage.light)
         if i >= a.manage.tiles.len() { a.manage.tiles.push(sh.upload_image(pixels.view_of(), 32, 32)) }
         else { a.manage.tiles[i] = sh.replace_image(a.manage.tiles[i], pixels.view_of(), 32, 32) }
     }
@@ -55,8 +55,8 @@ priv fn stroke(mut c: ui.canvas.Ctx, x: f32, y: f32, u: f32, v: f32, width: f32,
     c.line(ui.canvas.Pt.new(x, y), ui.canvas.Pt.new(u, v), ui.canvas.StrokeStyle { width, ink: rgb(color) })
 }
 
-priv fn arc(mut c: ui.canvas.Ctx, x: f32, y: f32, radius: f32, start: f32, end: f32) {
-    c.arc(ui.canvas.Pt.new(x, y), radius, start, end, ui.canvas.StrokeStyle { width: 1.7, ink: rgb(PAPER) })
+priv fn arc(mut c: ui.canvas.Ctx, x: f32, y: f32, radius: f32, start: f32, end: f32, color: u32) {
+    c.arc(ui.canvas.Pt.new(x, y), radius, start, end, ui.canvas.StrokeStyle { width: 1.7, ink: rgb(color) })
 }
 
 /// A slice of the bone, seen from above. White rim, red marrow with a highlight, grey side.
@@ -101,44 +101,44 @@ fn logo() -> Vec<u8> {
     pixels
 }
 
-fn symbol(mut v: ui.View<Msg>, index: u64) {
+fn symbol(mut v: ui.View<Msg>, index: u64, color: u32 = PAPER) {
     v.canvas("symbol", ui.Size.new(24.0, 24.0)) { mut c, _ =>
         match index {
             0 => for i in 0..3i64 {
                 let x = if i == 1 { 16.0 } else { 10.0 }
                 let y = 5.0 + i.to_f32() * 7.0
-                stroke(mut c, 2.0, y, x - 2.0, y, 1.6, PAPER)
-                stroke(mut c, x + 2.0, y, 22.0, y, 1.6, PAPER)
-                arc(mut c, x, y, 2.0, 0.0, 6.28)
+                stroke(mut c, 2.0, y, x - 2.0, y, 1.6, color)
+                stroke(mut c, x + 2.0, y, 22.0, y, 1.6, color)
+                arc(mut c, x, y, 2.0, 0.0, 6.28, color)
             },
             1 => {
-                arc(mut c, 12.0, 12.0, 9.5, 0.0, 6.28)
-                arc(mut c, 12.0, 12.0, 2.8, 0.0, 6.28)
-                arc(mut c, 12.0, 12.0, 1.2, 0.0, 6.28)
+                arc(mut c, 12.0, 12.0, 9.5, 0.0, 6.28, color)
+                arc(mut c, 12.0, 12.0, 2.8, 0.0, 6.28, color)
+                arc(mut c, 12.0, 12.0, 1.2, 0.0, 6.28, color)
             },
             2 => {
-                for y in [5.0f32, 16.0, 19.0] { stroke(mut c, 1.0, y, 23.0, y, 1.6, PAPER) }
-                for x in [2.0f32, 22.0] { stroke(mut c, x, 5.0, x, 19.0, 1.6, PAPER) }
+                for y in [5.0f32, 16.0, 19.0] { stroke(mut c, 1.0, y, 23.0, y, 1.6, color) }
+                for x in [2.0f32, 22.0] { stroke(mut c, x, 5.0, x, 19.0, 1.6, color) }
             },
             3 => {
-                arc(mut c, 12.0, 12.0, 9.5, 1.5, 6.5)
-                arc(mut c, 15.5, 18.0, 3.5, 1.5, 4.7)
-                stroke(mut c, 15.0, 14.5, 21.5, 14.5, 1.6, PAPER)
-                for x in [6.0f32, 11.0, 16.0] { arc(mut c, x, if x == 11.0 { 6.0 } else { 10.0 }, 0.8, 0.0, 6.28) }
+                arc(mut c, 12.0, 12.0, 9.5, 1.5, 6.5, color)
+                arc(mut c, 15.5, 18.0, 3.5, 1.5, 4.7, color)
+                stroke(mut c, 15.0, 14.5, 21.5, 14.5, 1.6, color)
+                for x in [6.0f32, 11.0, 16.0] { arc(mut c, x, if x == 11.0 { 6.0 } else { 10.0 }, 0.8, 0.0, 6.28, color) }
             },
-            4 => for r in [1.0f32, 6.0, 10.5, 15.0] { arc(mut c, 12.0, 20.0, r, 3.92, 5.51) },
+            4 => for r in [1.0f32, 6.0, 10.5, 15.0] { arc(mut c, 12.0, 20.0, r, 3.92, 5.51, color) },
             _ => {
-                stroke(mut c, 2.0, 12.0, 7.0, 12.0, 7.0, PAPER)
-                for y in [4.0f32, 20.0] { stroke(mut c, 6.0, 12.0, 12.0, y, 2.0, PAPER) }
-                stroke(mut c, 12.0, 4.0, 12.0, 20.0, 1.7, PAPER)
-                for r in [5.0f32, 10.0] { arc(mut c, 12.0, 12.0, r, -0.85, 0.85) }
+                stroke(mut c, 2.0, 12.0, 7.0, 12.0, 7.0, color)
+                for y in [4.0f32, 20.0] { stroke(mut c, 6.0, 12.0, 12.0, y, 2.0, color) }
+                stroke(mut c, 12.0, 4.0, 12.0, 20.0, 1.7, color)
+                for r in [5.0f32, 10.0] { arc(mut c, 12.0, 12.0, r, -0.85, 0.85, color) }
             },
         }
     }
 }
 
-fn chevron(mut v: ui.View<Msg>, up: bool) {
+fn chevron(mut v: ui.View<Msg>, up: bool, color: u32 = PAPER) {
     v.canvas("arrow", ui.Size.new(16.0, 12.0)) { mut c, _ =>
-        for x in [1.0f32, 15.0] { stroke(mut c, x, if up { 10.0 } else { 3.0 }, 8.0, if up { 3.0 } else { 10.0 }, 2.0, PAPER) }
+        for x in [1.0f32, 15.0] { stroke(mut c, x, if up { 10.0 } else { 3.0 }, 8.0, if up { 3.0 } else { 10.0 }, 2.0, color) }
     }
 }

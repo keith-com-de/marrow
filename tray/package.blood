@@ -20,11 +20,11 @@ Package {
             "Shell_NotifyIconW", "CreatePopupMenu", "AppendMenuW", "TrackPopupMenuEx", "DestroyMenu", "CreateIcon",
             "DestroyIcon", "socket", "connect", "send", "recv", "poll",
             "GetUserDefaultUILanguage", "NSLocale", "preferredLanguages", "firstObject", "length", "characterAtIndex:",
-            "close", "getuid", "getpid", "getenv", "write"
+            "effectiveAppearance", "name", "RegGetValueW", "close", "getuid", "getpid", "getenv", "write"
         ]
         macos: Link { frameworks: ["CoreFoundation", "IOKit", "AppKit"] }
         // Without the last flag Windows opens a console next to the icon.
-        windows: Link { libs: ["ntdll", "iphlpapi", "user32", "shell32", "comctl32", "kernel32", "libvcruntime"], ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"] }
+        windows: Link { libs: ["ntdll", "iphlpapi", "user32", "shell32", "comctl32", "advapi32", "kernel32", "libvcruntime"], ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"] }
     }
     caps: [.Clock, .Env, .Fs, .Process, .Stdio]
 }

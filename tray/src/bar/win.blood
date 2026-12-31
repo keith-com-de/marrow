@@ -48,6 +48,7 @@ pub extern service Win {
     priv fn drop_menu(menu: u64) -> i32 = "DestroyMenu"
     priv fn new_icon(instance: u64, w: i32, h: i32, planes: u8, bits: u8, @ptr mask: [u8], @ptr pixels: [u8]) -> u64 = "CreateIcon"
     priv fn drop_icon(icon: u64) -> i32 = "DestroyIcon"
+    priv fn number(root: u64, @ptr key: [u16], @ptr name: [u16], flags: u32, kind: u64, mut value: u32, mut size: u32) -> i32 = "RegGetValueW"
 }
 
 // A slider control keeps a list of tick marks. Windows is told to report clicks as "add a tick at
@@ -62,7 +63,7 @@ priv fn wide(s: str) -> Vec<u16> { std.sys.utf8_to_utf16_nul(s.replace("\0", "")
 
 priv fn icon_of(bar: Bar) -> u64 needs { Win } {
     let side = Win.metric(49).to_u64()
-    let pixels = marrow.icons.picture(bar.kind, bar.level, side)
+    let pixels = marrow.icons.picture(bar.kind, bar.level, side, bar.light)
     // CreateIcon takes BGRA, with each scan line in the same order as our picture.
     for i in 0..side * side {
         let r = pixels[i * 4]
@@ -71,6 +72,16 @@ priv fn icon_of(bar: Bar) -> u64 needs { Win } {
     }
     let mask: Vec<u8> = Vec.filled((side + 15) / 16 * 2 * side, 0)
     Win.new_icon(Win.module(0), side.to_i32(), side.to_i32(), 1, 32, mask.view_of(), pixels.view_of())
+}
+
+/// The taskbar has a setting of its own, apart from the one for programs.
+priv fn light_win() -> bool needs { Win } {
+    let key = wide("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize")
+    let name = wide("SystemUsesLightTheme")
+    let value: u32 = 0
+    let size: u32 = 4
+    // The current user, and only a number.
+    Win.number(0xFFFF_FFFF_8000_0001, key.view_of(), name.view_of(), 0x10, 0, mut value, mut size) == 0 && value == 1
 }
 
 /// Shows the menu at the mouse and answers the row that was picked.

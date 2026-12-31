@@ -9,7 +9,7 @@ const SETTINGS_H: f32 = 610.0
 @derive(Copy, std.Eq)
 pub enum Wish {
     OtherWindow, Record(bool), Limit(u64), Interval(u64),
-    Icon(marrow.icons.Kind), Refresh(u64), Language(marrow.look.Language),
+    Icon(marrow.icons.Kind), Refresh(u64), Language(marrow.look.Language), Shade(marrow.look.Shade),
 }
 
 pub struct Manage {
@@ -25,6 +25,8 @@ pub struct Manage {
     pub per_day: Option<u64> = .None
     pub wanted: bool = false
     pub prefs: marrow.look.Look = marrow.look.Look {}
+    /// Whether the icons are drawn for a light bar.
+    pub light: bool = false
     pub wish: Option<Wish> = .None
     pub problem: str = ""
     pub art: Option<ui.ImageId> = .None
@@ -68,6 +70,16 @@ fn look(mut m: Manage, dir: str) needs { std.sys.Fs, std.sys.Env, std.sys.Proces
     else { m.used = .Some(0) }
 }
 
+/// Asks the program in the taskbar what it sees, so that both always show the same.
+fn bar_is_light(m: Manage) -> bool needs { std.sys.Fs, std.sys.Process } {
+    if m.prefs.shade != .Auto { return m.prefs.shade == .Light }
+    let path = marrow.startup.beside("marrow-tray") ?? return false
+    let cmd = std.sys.argv_command([path, "--shade"])
+    cmd.timeout_ns = 3_000_000_000
+    let out = std.sys.Process.run_status(cmd) catch { std.sys.IoError { .. } => return m.light }
+    out.status is .Code(10)
+}
+
 priv fn other_window(settings: bool, dir: str) needs { std.sys.Process } fails { std.sys.IoError } {
     let args: Vec<str> = []
     if !settings { args.push("--settings") }
@@ -79,7 +91,7 @@ priv fn other_window(settings: bool, dir: str) needs { std.sys.Process } fails {
 fn carry_out(m: Manage, w: Wish) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
     try {
         if w is .OtherWindow { other_window(m.settings, m.dir)?; return "" }
-        if w is .Icon(_) || w is .Refresh(_) || w is .Language(_) {
+        if w is .Icon(_) || w is .Refresh(_) || w is .Language(_) || w is .Shade(_) {
             if marrow.look.path() is .None { return m.tr("No settings directory", "Kein Verzeichnis für Einstellungen") }
             let next = marrow.look.load(m.prefs.language)
             if w is .Icon(k) {
@@ -95,6 +107,7 @@ fn carry_out(m: Manage, w: Wish) -> str needs { std.sys.Fs, std.sys.Env, std.sys
             }
             if w is .Refresh(n) { next.every_s = n }
             if w is .Language(l) { next.language = l }
+            if w is .Shade(s) { next.shade = s }
             marrow.look.save(next)?
             return ""
         }

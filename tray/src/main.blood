@@ -73,7 +73,9 @@ priv fn follow(dir: str, stays: bool) needs { std.sys.Fs, std.sys.Clock, std.sys
                 continue
             }
             if !active.has(kind) { trays[i] = marrow.bar.open(i.to_u32() + 1) }
-            trays[i].show(draw(kind, s.face, s.live.names, look.language))
+            let bar = draw(kind, s.face, s.live.names, look.language)
+            bar.light = match look.shade { .Auto => trays[i].on_light(), .Light => true, .Dark => false }
+            trays[i].show(move bar)
         }
         active = look
         // Reset only after drawing, while all names still refer to the current sample.
@@ -102,8 +104,11 @@ priv fn follow(dir: str, stays: bool) needs { std.sys.Fs, std.sys.Clock, std.sys
                     .None => {},
                 }
             }
+            // The answer about light or dark often comes after the first drawing.
+            let outdated = false
+            for i in 0..4u64 { if look.shade == .Auto && active.has(marrow.icons.KINDS[i]) && trays[i].outdated() { outdated = true } }
             let now = std.perf.now_ns()
-            if now >= next { break }
+            if now >= next || outdated { break }
             marrow.bar.wait(trays, next - now)
         }
     }
@@ -123,6 +128,8 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Proc
         for i in 0..args.len() { if args[i] == "--dir" && i + 1 < args.len() { dir = .Some(args[i + 1].clone()) } }
         // For installers: the same as the switch in the window.
         if args.contains("--on") || args.contains("--off") { return switch(args.contains("--on")) }
+        // For the window, which draws the same icons: 10 is light, 0 is dark.
+        if args.contains("--shade") { return if marrow.bar.on_light() { 10 } else { 0 } }
         let set = marrow.setup.settings(dir, .None, .None) catch { e => { std.sys.Stdio.eprintln("marrow-tray: ${e.why}"); return e.code } }
         if !marrow.startup.is_wanted() { follow(set.dir, false); return 0 }
         // Started twice, by a login and by hand, there would be two sets of icons.

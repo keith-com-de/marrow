@@ -37,6 +37,10 @@ The [native tray code](src/bar/README.md) is adapted from
 Each icon has its own menu and native identity. The loop waits for input on
 all icons together and refreshes only the parts that changed.
 
+## Light and dark
+
+On a light bar the symbol is black on white, on a dark one white on black. The line keeps its colour. The window can fix one of them, otherwise the icons follow the system: the taskbar setting on Windows, the look of the menu bar on macOS, and on Linux the preference the desktop reports through its portal. A desktop that reports nothing gets dark icons, and so does GNOME, whose bar is dark whatever the programs look like.
+
 ## Four icons on Linux
 
 Tested with Xfce on Xvfb and a private session bus. The four icons appeared

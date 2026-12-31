@@ -2,9 +2,9 @@ namespace marrow.look
 
 test "the window can change the visible icons, language and interval, then hide them all" {
     let before = parse("show = cpu memory disk network", .English)
-    let after = parse("show = cpu memory network\nevery = 5\nlanguage = de", .English)
+    let after = parse("show = cpu memory network\nevery = 5\nlanguage = de\nbar = light", .English)
     assert before.has(.Disk) && !after.has(.Disk)
-    assert after == Look { disk: false, every_s: 5, language: .German }
+    assert after == Look { disk: false, every_s: 5, language: .German, shade: .Light }
     assert !parse("show =\n", .German).any()
 }
 

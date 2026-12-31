@@ -33,7 +33,8 @@ def picture(name):
 
 
 def running():
-    return [p for p in psutil.process_iter(["name"]) if (p.info["name"] or "").startswith("marrow-tray")]
+    # The window asks the same program for a moment whether the bar is light.
+    return [p for p in psutil.process_iter(["name", "cmdline"]) if (p.info["name"] or "").startswith("marrow-tray") and "--shade" not in (p.info["cmdline"] or [])]
 
 
 def cost(p, seconds):
@@ -69,6 +70,17 @@ def click(x, y):
     time.sleep(6)
 
 
+def turn(light):
+    """Switches the system between light and dark."""
+    if sys.platform == "win32":
+        import winreg
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as k:
+            winreg.SetValueEx(k, "SystemUsesLightTheme", 0, winreg.REG_DWORD, light)
+    else:
+        subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", "prefer-light" if light else "prefer-dark"], check=True)
+    time.sleep(4)
+
+
 def style():
     import ctypes
     return ctypes.windll.user32.GetWindowLongW(ctypes.windll.user32.FindWindowW(None, "Marrow"), -16)
@@ -100,6 +112,14 @@ except subprocess.TimeoutExpired: second = "still there"
 check("a second one ends by itself", second == 0 and len(running()) == 1, f"{second}, {len(running())} running")
 if sys.platform == "win32": show_all_icons()
 picture("taskbar")
+if sys.platform != "darwin":
+    for light in (False, True):
+        turn(light)
+        said = tray("--shade").returncode
+        check(f"the icons know a {'light' if light else 'dark'} bar", said == (10 if light else 0), str(said))
+        picture("light" if light else "dark")
+else:
+    print("     the menu bar is", "light" if tray("--shade").returncode == 10 else "dark")
 
 w = subprocess.Popen([programs / f"marrow-window{end}", "--settings"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 time.sleep(8)

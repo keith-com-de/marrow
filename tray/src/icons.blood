@@ -9,9 +9,9 @@ pub const KINDS: [Kind; 4] = [.Cpu, .Memory, .Disk, .Network]
 /// Red, green and blue in one number.
 pub fn color(k: Kind) -> u32 { match k { .Cpu => 0xff2f2f, .Memory => 0x6fe3a5, .Disk => 0xfbb724, .Network => 0x4aa8f0 } }
 
-const TILE: u32 = 0x0d0d0d
-const TRACK: u32 = 0x3a3a3a
-const INK: u32 = 0xf5f1ec
+/// Ground, rest of the line and symbol, for a dark bar and turned around for a light one.
+const DARK: [u32; 3] = [0x0d0d0d, 0x3a3a3a, 0xf5f1ec]
+const LIGHT: [u32; 3] = [0xffffff, 0xcfcfcf, 0x0d0d0d]
 
 /// How full the line under a picture is, in thousandths. Disks and networks have no 100 %, so each
 /// doubling between 16 KiB and 256 MiB per second counts the same.
@@ -44,7 +44,8 @@ priv fn rows(k: Kind) -> [str; 13] {
 }
 
 /// `side` times `side` points, red, green, blue and opacity in one byte each, from the top left.
-pub fn picture(k: Kind, level: i64, side: u64) -> Vec<u8> {
+pub fn picture(k: Kind, level: i64, side: u64, light: bool) -> Vec<u8> {
+    let look = if light { LIGHT } else { DARK }
     let out: Vec<u8> = Vec.with_capacity(side * side * 4)
     let art = rows(k)
     // Free on both sides, or four pictures in a row look like one.
@@ -54,7 +55,7 @@ pub fn picture(k: Kind, level: i64, side: u64) -> Vec<u8> {
     for y in 0..side {
         let row = y * 16 / side
         for x in 0..side {
-            let c = if row >= 14 { if x < full { color(k) } else { TRACK } } else if row < 13 && art[row].byte(x * 16 / side) == '#' { INK } else { TILE }
+            let c = if row >= 14 { if x < full { color(k) } else { look[1] } } else if row < 13 && art[row].byte(x * 16 / side) == '#' { look[2] } else { look[0] }
             for shift in [16u32, 8, 0] { out.push((c >> shift & 255).to_u8()) }
             out.push(if x < edge || x >= side - edge { 0 } else { 255 })
         }

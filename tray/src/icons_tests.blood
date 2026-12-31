@@ -3,13 +3,13 @@ namespace marrow.icons
 test "every picture is 16 points wide and has its color in the line" {
     for k in KINDS {
         for r in rows(k) { assert r.len() == 16 }
-        let p = picture(k, 1000, 16)
+        let p = picture(k, 1000, 16, false)
         assert p.len() == 1024
         assert p[1016].to_u32() == color(k) >> 16 && p[1019] == 255 && p[1023] == 0
     }
 }
 
-priv fn at(level: i64, x: u64) -> u32 { picture(.Memory, level, 16)[(15 * 16 + x) * 4].to_u32() }
+priv fn at(level: i64, x: u64) -> u32 { picture(.Memory, level, 16, false)[(15 * 16 + x) * 4].to_u32() }
 
 test "the line follows the load and never vanishes" {
     assert at(0, 1) == 0x6f && at(0, 2) == 0x3a
@@ -18,4 +18,13 @@ test "the line follows the load and never vanishes" {
 
 test "rates fill the line by doubling" {
     assert of_rate(0) == 0 && of_rate(15) == 0 && of_rate(1024) == 500 && of_rate(1_000_000) == 1000
+}
+
+test "on a light bar the symbol is dark on white and the line keeps its color" {
+    let dark = picture(.Disk, 1000, 16, false)
+    let light = picture(.Disk, 1000, 16, true)
+    // A corner of the ground, a point of the symbol, a point of the line.
+    assert dark[4] == 0x0d && light[4] == 0xff
+    assert dark[(16 + 2) * 4] == 0xf5 && light[(16 + 2) * 4] == 0x0d
+    assert dark[1016] == light[1016] && dark[1017] == light[1017] && dark[1018] == light[1018]
 }

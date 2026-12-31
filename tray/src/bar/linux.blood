@@ -24,6 +24,8 @@ pub extern service Linux {
 priv const ITEM: str = "org.kde.StatusNotifierItem"
 priv const WATCHER: str = "org.kde.StatusNotifierWatcher"
 priv const MENU: str = "com.canonical.dbusmenu"
+priv const LOOKS: str = "org.freedesktop.portal.Settings"
+priv const LOOK: str = "org.freedesktop.appearance"
 priv const BUS: str = "org.freedesktop.DBus"
 /// The connection to the desktop, and what it has been told so far.
 priv struct Desktop {
@@ -37,6 +39,9 @@ priv struct Desktop {
     showing: u32 = 0
     drawings: u32 = 1
     pixels: Vec<u8> = []
+    /// The question about light and dark, zero once it is answered.
+    asked: u32 = 0
+    light: bool = false
 }
 
 /// D-Bus sends the most significant byte of each ARGB word first.
@@ -60,7 +65,7 @@ priv fn pictures(bar: Bar) -> Vec<u8> {
         pad(mut b, 8)
         put_u32(mut b, side.to_u32())
         put_u32(mut b, side.to_u32())
-        let px = argb(marrow.icons.picture(bar.kind, bar.level, side))
+        let px = argb(marrow.icons.picture(bar.kind, bar.level, side, bar.light))
         put_u32(mut b, px.len().to_u32())
         b.append_copy(px)
     }
@@ -242,6 +247,28 @@ priv fn skip_any(b: Vec<u8>, mut at: u64) fails { std.Malformed } {
     }
 }
 
+/// What the desktop prefers: 1 is dark, 2 is light, 0 is nothing.
+fn prefers_light(b: Vec<u8>, mut at: u64) -> bool fails { std.Malformed } {
+    // Older portals put the value into two boxes.
+    let sig = get_sig(b, mut at)?
+    if sig == "v" { sig = get_sig(b, mut at)? }
+    sig == "u" && get_u32(b, mut at)? == 2
+}
+
+/// Asks once, and hears about changes from then on.
+priv fn ask_light(mut t: Desktop) needs { Linux } {
+    // The bar of GNOME is dark whatever the programs look like.
+    if setting(c"XDG_CURRENT_DESKTOP").contains("GNOME") { return }
+    let rule: Vec<u8> = []
+    put_str(mut rule, "type='signal',interface='$LOOKS',member='SettingChanged',arg0='$LOOK'")
+    post(mut t, Head { to: BUS, path: "/org/freedesktop/DBus", of: BUS, member: "AddMatch", sig: "s" }, rule)
+    let body: Vec<u8> = []
+    put_str(mut body, LOOK)
+    put_str(mut body, "color-scheme")
+    post(mut t, Head { to: "org.freedesktop.portal.Desktop", path: "/org/freedesktop/portal/desktop", of: LOOKS, member: "Read", sig: "ss" }, body)
+    t.asked = t.serial
+}
+
 /// Answers one question from the desktop, and gives the numbers of the rows that were clicked.
 priv fn answer(mut t: Desktop, m: Message, bar: Bar) -> Vec<u32> needs { Linux } fails { std.Malformed } {
     let h = m.head
@@ -253,6 +280,14 @@ priv fn answer(mut t: Desktop, m: Message, bar: Bar) -> Vec<u32> needs { Linux }
         // The name, who had it, and who has it now, which is nobody while the desktop restarts.
         for _ in 0..2u64 { let _ = get_str(m.body, mut at)? }
         if !get_str(m.body, mut at)?.is_empty() { announce(mut t) }
+    }
+    if t.asked != 0 && h.reply == t.asked && h.kind != CALL {
+        t.asked = 0
+        if h.kind == REPLY { t.light = prefers_light(m.body, mut at)? }
+    }
+    if h.kind == SIGNAL && h.member == "SettingChanged" {
+        let _ = get_str(m.body, mut at)?
+        if get_str(m.body, mut at)? == "color-scheme" { t.light = prefers_light(m.body, mut at)? }
     }
     if h.kind != CALL { return [] }
     let body: Vec<u8> = []
@@ -340,7 +375,24 @@ priv fn open_linux(number: u32) -> Desktop needs { Linux } {
     let rule: Vec<u8> = []
     put_str(mut rule, "type='signal',sender='$BUS',member='NameOwnerChanged',arg0='$WATCHER'")
     post(mut t, Head { to: BUS, path: "/org/freedesktop/DBus", of: BUS, member: "AddMatch", sig: "s" }, rule)
+    ask_light(mut t)
     t
+}
+
+/// Without an icon, so the answer has to be waited for. Half a second is long for it.
+priv fn light_linux() -> bool needs { Linux } {
+    let .Some(fd) = open_bus() else { return false }
+    let t = Desktop { fd }
+    post(mut t, Head { to: BUS, path: "/org/freedesktop/DBus", of: BUS, member: "Hello" }, [])
+    ask_light(mut t)
+    let until = std.perf.now_ns() + 500_000_000
+    let w: Vec<Watch> = [Watch { fd }]
+    while t.asked != 0 && t.fd >= 0 && std.perf.now_ns() < until {
+        let _ = Linux.poll(mut w, 1, 100)
+        let _ = clicks_linux(mut t, Bar { kind: .Cpu })
+    }
+    close_linux(mut t)
+    t.light
 }
 
 priv fn close_linux(mut t: Desktop) needs { Linux } {

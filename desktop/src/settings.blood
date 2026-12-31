@@ -19,7 +19,7 @@ priv fn Manage.subtitle(m: Manage) -> str {
         0 => m.tr("History and version", "Verlauf und Version"),
         1 => m.tr("Keep a history of system activity", "Systemaktivität aufzeichnen"),
         2 => m.tr("Show resources in the notification area", "Ressourcen im Infobereich anzeigen"),
-        _ => m.tr("Language of the settings", "Sprache der Einstellungen"),
+        _ => m.tr("Language and icons", "Sprache und Symbole"),
     }
 }
 
@@ -102,7 +102,7 @@ priv fn toggle(mut v: ui.View<Msg>, name: str, on: bool, wish: Wish) {
 }
 
 priv fn tile(m: Manage, i: u64, mut v: ui.View<Msg>) {
-    let frame = v.style(ui.Style { border: .Some(rgb(0x383838)), border_w: 1.0, radius: 3.0 })
+    let frame = v.style(ui.Style { bg: .Some(rgb(if m.light { 0xffffff } else { 0x0d0d0d })), border: .Some(rgb(if m.light { 0xc8c8c8 } else { 0x383838 })), border_w: 1.0, radius: 3.0 })
     v.row_ix(i, ui.Box.fixed(38.0, 38.0).with_pad_all(3.0).with_style(frame)) { mut v =>
         if i < m.tiles.len() { v.image("icon", ui.Size.new(32.0, 32.0), m.tiles[i]) }
     }
@@ -110,17 +110,18 @@ priv fn tile(m: Manage, i: u64, mut v: ui.View<Msg>) {
 
 priv fn taskbar(a: App, mut v: ui.View<Msg>) {
     let m = a.manage
-    let frame = v.style(ui.Style { border: .Some(rgb(0x787878)), border_w: 1.0 })
+    let color = if m.light { 0x1a1a1au32 } else { PAPER }
+    let frame = v.style(ui.Style { bg: .Some(rgb(if m.light { 0xeeeeee } else { 0x0a0a0a })), border: .Some(rgb(0x787878)), border_w: 1.0 })
     v.row("preview", ui.Box { h: .Fixed { pt: 54.0 }, align: .Center, gap: 11.0, style: frame, pad: ui.Insets.xy(14.0, 0.0) }) { mut v =>
-        v.text("label", m.tr("PREVIEW", "VORSCHAU"), ink(mut v, 0xb5b5b5, 15.0, ui.FACE_TABULAR_MONO, false))
+        v.text("label", m.tr("PREVIEW", "VORSCHAU"), ink(mut v, if m.light { 0x555555 } else { 0xb5b5b5 }, 15.0, ui.FACE_TABULAR_MONO, false))
         v.space()
-        chevron(mut v, true)
+        chevron(mut v, true, color)
         v.row("icons", ui.Box { w: .Hug, gap: 10.0, pad: ui.Insets.xy(8.0, 0.0) }) { mut v =>
             for i in 0..4u64 { if m.shows(marrow.icons.KINDS[i]) { tile(m, i, mut v) } }
         }
-        symbol(mut v, 4)
-        v.row("sound", ui.Box.hug()) { mut v => symbol(mut v, 5) }
-        v.text("clock", a.clock(a.now_ms, "%H:%M"), regular(mut v, 18.0))
+        symbol(mut v, 4, color)
+        v.row("sound", ui.Box.hug()) { mut v => symbol(mut v, 5, color) }
+        v.text("clock", a.clock(a.now_ms, "%H:%M"), ink(mut v, color, 18.0, ui.FACE_REGULAR, false))
     }
     v.row("section", ui.Box { h: .Fixed { pt: 57.0 }, align: .Center, pad: ui.Insets { top: 11.0 } }) { mut v =>
         v.text("title", m.tr("Icons", "Symbole"), ink(mut v, PAPER, 23.0, ui.FACE_SEMIBOLD, false))
@@ -251,9 +252,16 @@ fn draw_settings(a: App, mut v: ui.View<Msg>) {
                         0 => general(m, mut v),
                         1 => recording(m, mut v),
                         2 => taskbar(a, mut v),
-                        _ => setting(mut v, "language", m.tr("Language", "Sprache")) { mut v =>
-                            option(mut v, "en", "English", m.prefs.language == .English, .Language(.English))
-                            option(mut v, "de", "Deutsch", m.prefs.language == .German, .Language(.German))
+                        _ => {
+                            setting(mut v, "language", m.tr("Language", "Sprache")) { mut v =>
+                                option(mut v, "en", "English", m.prefs.language == .English, .Language(.English))
+                                option(mut v, "de", "Deutsch", m.prefs.language == .German, .Language(.German))
+                            }
+                            setting(mut v, "shade", m.tr("Icons in the taskbar", "Symbole in der Taskleiste")) { mut v =>
+                                option(mut v, "auto", m.tr("Automatic", "Automatisch"), m.prefs.shade == .Auto, .Shade(.Auto))
+                                option(mut v, "light", m.tr("Light", "Hell"), m.prefs.shade == .Light, .Shade(.Light))
+                                option(mut v, "dark", m.tr("Dark", "Dunkel"), m.prefs.shade == .Dark, .Shade(.Dark))
+                            }
                         },
                     }
                     if m.wish is .Some(_) { v.text("busy", m.tr("One moment …", "Einen Moment …"), regular(mut v, 15.0)) }

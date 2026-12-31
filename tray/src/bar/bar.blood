@@ -15,6 +15,7 @@ pub struct Bar {
     pub kind: marrow.icons.Kind
     pub level: i64 = 0
     pub title: str = ""
+    pub light: bool = false
     pub rows: Vec<Row> = []
 }
 
@@ -57,7 +58,7 @@ fn width(level: i64, side: u64) -> u64 { std.num.max((level.to_u64() * side + 99
 pub fn Tray.show(mut t: Tray, move bar: Bar) needs { Host } {
     let first = t.bar.rows.is_empty()
     let side = match std.os.target() { .Windows => Win.metric(49).to_u64(), .MacOs => 36u64, _ => 44u64 }
-    let picture = first || width(bar.level, side) != width(t.bar.level, side)
+    let picture = first || bar.light != t.bar.light || width(bar.level, side) != width(t.bar.level, side)
     let title = bar.title != t.bar.title
     let menu = bar.rows != t.bar.rows
     if !picture && !title && !menu { return }
@@ -79,6 +80,29 @@ pub fn Tray.click(mut t: Tray) -> Action needs { Host } {
         .Windows => clicks_win(t.win, t.bar),
         .MacOs => clicks_mac(t.mac, t.bar),
         _ => .None,
+    }
+}
+
+/// Whether the bar around this icon is light.
+pub fn Tray.on_light(t: Tray) -> bool needs { Host } {
+    match std.os.target() {
+        .Linux => t.linux.light,
+        .Windows => light_win(),
+        .MacOs => light_mac(Mac.button(t.mac.item)),
+        _ => false,
+    }
+}
+
+/// The system changed since the icon was drawn.
+pub fn Tray.outdated(t: Tray) -> bool needs { Host } { t.on_light() != t.bar.light }
+
+/// The same without an icon, for the window.
+pub fn on_light() -> bool needs { Host } {
+    match std.os.target() {
+        .Linux => light_linux(),
+        .Windows => light_win(),
+        .MacOs => light_mac(Mac.shared_app(Mac.app_class())),
+        _ => false,
     }
 }
 

@@ -25,3 +25,16 @@ test "a small load change can leave both pixmaps alone" {
     assert width(0, 44) == width(20, 44)
     assert width(21, 44) != width(23, 44)
 }
+
+test "light is what the desktop calls 2, in one box or in two" {
+    for (scheme, light) in [(0u32, false), (1, false), (2, true)] {
+        let one: Vec<u8> = []
+        put_sig(mut one, "u"); put_u32(mut one, scheme)
+        let two: Vec<u8> = []
+        put_sig(mut two, "v"); put_sig(mut two, "u"); put_u32(mut two, scheme)
+        let at: u64 = 0
+        assert prefers_light(one, mut at)? == light
+        at = 0
+        assert prefers_light(two, mut at)? == light
+    }
+}

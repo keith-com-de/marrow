@@ -64,6 +64,8 @@ pub extern service Mac {
     @objc("alloc") priv fn alloc(c: Obj) -> Obj
     @objc("initWithData:") priv fn image(c: Obj, data: Obj) -> Option<Obj>
     @objc("setSize:") priv fn set_size(image: Obj, move size: Size)
+    @objc("effectiveAppearance") priv fn appearance(o: Obj) -> Obj
+    @objc("name") priv fn name(appearance: Obj) -> Obj
     @objc("setToolTip:") priv fn set_tip(button: Obj, tip: Obj)
 }
 
@@ -84,7 +86,7 @@ priv struct MacTray {
 fn bitmap(bar: Bar) -> Vec<u8> {
     let b: Vec<u8> = ['B', 'M']
     for n in [3942u32, 0, 54, 40, 36, 36, 0x00180001, 0, 3888, 0, 0, 0, 0] { for i in 0..4u32 { b.push((n >> i * 8).to_u8()) } }
-    let pixels = marrow.icons.picture(bar.kind, bar.level, 36)
+    let pixels = marrow.icons.picture(bar.kind, bar.level, 36, bar.light)
     for y in 0..36u64 {
         for x in 0..36u64 {
             let i = ((35 - y) * 36 + x) * 4
@@ -123,6 +125,16 @@ priv fn show_mac(t: MacTray, bar: Bar, picture: bool, title: bool, menu: bool) n
         Mac.set_action(item, Mac.sel(c"addObject:"))
         Mac.add_item(t.menu, item)
     }
+}
+
+/// Asks a button of the menu bar, which follows the picture behind it, or the whole program. The dark
+/// ones are the names with "Dark" in them.
+priv fn light_mac(o: Obj) -> bool needs { Mac } {
+    let pool = Mac.pool_push()
+    defer Mac.pool_pop(pool)
+    let name = Mac.name(Mac.appearance(o))
+    for i in 0..Mac.length(name) { if Mac.letter(name, i) == 68 && i + 1 < Mac.length(name) && Mac.letter(name, i + 1) == 97 { return false } }
+    true
 }
 
 pub fn start() needs { Mac } {

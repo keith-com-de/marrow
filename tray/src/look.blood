@@ -5,6 +5,10 @@ namespace marrow.look
 @derive(Copy, std.Eq)
 pub enum Language { English, German }
 
+/// Which bar the icons are drawn for. `Auto` follows the system.
+@derive(Copy, std.Eq)
+pub enum Shade { Auto, Light, Dark }
+
 @derive(Copy, std.Eq)
 pub struct Look {
     pub cpu: bool = true
@@ -13,6 +17,7 @@ pub struct Look {
     pub network: bool = true
     pub every_s: u64 = 2
     pub language: Language = .English
+    pub shade: Shade = .Auto
 }
 
 pub const EVERY: [u64; 4] = [1, 2, 5, 10]
@@ -42,6 +47,7 @@ fn parse(text: str, first: Language) -> Look {
             },
             "every" => { let n = std.num.parse_u64(value) ?? 0; if n >= 1 && n <= 60 { out.every_s = n } },
             "language" => { if value == "de" { out.language = .German } else if value == "en" { out.language = .English } },
+            "bar" => out.shade = match value { "light" => .Light, "dark" => .Dark, _ => .Auto },
             _ => {},
         }
     }
@@ -54,7 +60,7 @@ fn written(l: Look) -> str {
     if l.memory { show.push(" memory") }
     if l.disk { show.push(" disk") }
     if l.network { show.push(" network") }
-    "# Written by Marrow\nshow =$show\nevery = ${l.every_s}\nlanguage = ${if l.language == .German { "de" } else { "en" }}\n"
+    "# Written by Marrow\nshow =$show\nevery = ${l.every_s}\nlanguage = ${if l.language == .German { "de" } else { "en" }}\nbar = ${match l.shade { .Auto => "auto", .Light => "light", .Dark => "dark" }}\n"
 }
 
 /// `first` is the language as long as nobody chose one.
