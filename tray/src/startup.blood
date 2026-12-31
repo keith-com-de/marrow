@@ -27,7 +27,7 @@ priv fn entry_path(on: std.os.Os) -> Option<str> needs { std.sys.Env } {
 }
 
 /// What that file says. The path must be plain, see [[marrow.service.plain_path]].
-pub fn entry(on: std.os.Os, program: str) -> str {
+fn entry(on: std.os.Os, program: str) -> str {
     if on is .Linux { return "[Desktop Entry]\n# $MARK\nType=Application\nName=Marrow\nComment=System monitor in the taskbar\nExec=$program\nX-GNOME-Autostart-enabled=true\n" }
     "<?xml version=\"1.0\" encoding=\"UTF-8\"?>
 <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">
