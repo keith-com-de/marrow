@@ -59,24 +59,46 @@ priv fn arc(mut c: ui.canvas.Ctx, x: f32, y: f32, radius: f32, start: f32, end: 
     c.arc(ui.canvas.Pt.new(x, y), radius, start, end, ui.canvas.StrokeStyle { width: 1.7, ink: rgb(PAPER) })
 }
 
-fn logo(mut v: ui.View<Msg>) {
-    v.canvas("logo", ui.Size.new(48.0, 40.0)) { mut c, _ =>
-        for i in 0..12i64 {
-            let x = 7.0 + i.to_f32() * 3.0
-            let y = 31.0 - i.to_f32() * 2.0
-            stroke(mut c, x, y - 5.0, x, y + 5.0, 4.0, PAPER)
-        }
-        for i in [0.0f32, 31.0] {
-            let y = if i == 0.0 { 29.0 } else { 8.0 }
-            stroke(mut c, i + 2.0, y, i + 10.0, y, 9.0, PAPER)
-            stroke(mut c, i + 8.0, y + 5.0, i + 15.0, y + 5.0, 9.0, PAPER)
-        }
-        for i in 0..10i64 {
-            let x = 10.0 + i.to_f32() * 3.0
-            let y = 29.0 - i.to_f32() * 2.0
-            stroke(mut c, x, y - 2.0, x, y + 2.0, 3.0, RED)
+/// A slice of the bone, seen from above. White rim, red marrow with a highlight, grey side.
+const SLICE: [str; 25] = [
+    "............wwwwwwww........",
+    ".........wwwwwwwwwwwww......",
+    ".......wwwwwwwwwwwwwwwww....",
+    ".....wwwwwwrrrrrrrrrwwwww...",
+    "....wwwwrrrrrrrrrrrrrrwwww..",
+    "...wwrrrrrhhrrrrrrrrrrrrwww.",
+    "..wwrrrrhhrrrrrrrrrrrrrrrww.",
+    ".wwwrrhhrrrrrrrrrrrrrrrrrwww",
+    ".wwrrrrrrrrrrrrrrrrrrrrrrwww",
+    "wwwrrrrrrrrrrrrrrrrrrrrrrwww",
+    "wwrrrrrrrrrrrrrrrrrrrrrrwwwd",
+    "wwrrrrrrrrrrrrrrrrrrrrrwwwwd",
+    "wwwrrrrrrrrrrrrrrrrrrrwwwwdd",
+    "dwwwrrrrrrrrrrrrrrrrrwwwwddd",
+    "ddwwwwrrrrrrrrrrrrwwwwwwlddd",
+    "ddllwwwwwwwwrrrwwwwwwwdllddd",
+    "ddllddwwwwwwwwwwwwwwdddllddd",
+    "ddllddlllwwwwwddllldddlldd..",
+    "ddllddlllldddllddllldddlld..",
+    ".dllddlllldddllddllldddll...",
+    "..llddlllldddllddllldddl....",
+    "...lddlllldddllddlllddd.....",
+    "....ddlllldddllddllld.......",
+    ".......llldddllddll.........",
+    "..........dddll.............",
+]
+
+/// Four points for each one of the slice, which stays sharp at once and twice the display size.
+fn logo() -> Vec<u8> {
+    let pixels: Vec<u8> = Vec.with_capacity(112 * 100 * 4)
+    for y in 0..100u64 {
+        for x in 0..112u64 {
+            let c: u32 = match SLICE[y / 4].byte(x / 4) { 'w' => 0xfff3e0, 'r' => 0xe81a00, 'h' => 0xff4632, 'd' => 0x7a6d63, 'l' => 0x988a7e, _ => 0 }
+            for shift in [16u32, 8, 0] { pixels.push((c >> shift & 255).to_u8()) }
+            pixels.push(if c == 0 { 0 } else { 255 })
         }
     }
+    pixels
 }
 
 fn symbol(mut v: ui.View<Msg>, index: u64) {

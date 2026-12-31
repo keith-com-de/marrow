@@ -28,6 +28,7 @@ pub struct Manage {
     pub wish: Option<Wish> = .None
     pub problem: str = ""
     pub art: Option<ui.ImageId> = .None
+    pub logo: Option<ui.ImageId> = .None
     pub tiles: Vec<ui.ImageId> = []
 }
 

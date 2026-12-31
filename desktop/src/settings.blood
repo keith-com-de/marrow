@@ -60,8 +60,8 @@ priv fn rule(mut v: ui.View<Msg>, key: str) {
 
 priv fn sidebar(m: Manage, mut v: ui.View<Msg>) {
     v.col("sidebar", ui.Box.fixed(197.0, SETTINGS_H)) { mut v =>
-        v.col("brand", ui.Box { h: .Fixed { pt: 117.0 }, align: .Center, pad: ui.Insets { top: 28.0, left: 16.0, right: 16.0 } }) { mut v =>
-            logo(mut v)
+        v.col("brand", ui.Box { h: .Fixed { pt: 117.0 }, align: .Center, pad: ui.Insets { top: 20.0, left: 16.0, right: 16.0 } }) { mut v =>
+            if m.logo is .Some(id) { v.image("logo", ui.Size.new(56.0, 50.0), id) }
             v.text("name", "Marrow", ink(mut v, PAPER, 24.0, ui.FACE_SEMIBOLD, false))
             v.space()
             rule(mut v, "top")

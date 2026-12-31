@@ -113,6 +113,8 @@ priv fn window(dir: str, back_ms: Option<i64>, manage: bool) -> u8 needs { Nativ
     if manage {
         let pixels = bone()
         a.manage.art = .Some(sh.upload_image(pixels.view_of(), 1280, 384))
+        pixels = logo()
+        a.manage.logo = .Some(sh.upload_image(pixels.view_of(), 112, 100))
         tiles(mut a, mut sh)
     } else { while s.fill(mut a) {} }
     let w = ui.Scene.open<Msg>(1024, width, height)
