@@ -1,7 +1,7 @@
 /// The command line.
 namespace marrow
 
-const VERSION: str = "marrow 0.1.0-alpha.3"
+const VERSION: str = "marrow 0.1.0-alpha.4"
 
 /// What `marrow` does without a command: the live view on a terminal, plain text elsewhere.
 @derive(cli.Command)

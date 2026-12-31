@@ -2,20 +2,20 @@
 
 This page is for people and for coding agents.
 
-**This is an early test version, 0.1.0-alpha.3.** It has been tested by programs on all three systems, but hardly by people. The format of the history may still change, so that recordings made now become unreadable. Tell us [what goes wrong](https://github.com/keith-com-de/marrow/issues). Nothing else has to be installed, neither Blood nor a compiler.
+**This is an early test version, 0.1.0-alpha.4.** It has been tested by programs on all three systems, but hardly by people. The format of the history may still change, so that recordings made now become unreadable. Tell us [what goes wrong](https://github.com/keith-com-de/marrow/issues). Nothing else has to be installed, neither Blood nor a compiler.
 
 ## In one line
 
 Linux on x86-64 with glibc 2.34 or newer, and macOS 15 or newer on Apple silicon:
 
 ```sh
-curl -fsSL https://github.com/keith-com-de/marrow/releases/download/v0.1.0-alpha.3/install.sh | sh
+curl -fsSL https://github.com/keith-com-de/marrow/releases/download/v0.1.0-alpha.4/install.sh | sh
 ```
 
 Windows on x86-64, in an ordinary PowerShell window, **not** as administrator:
 
 ```powershell
-irm https://github.com/keith-com-de/marrow/releases/download/v0.1.0-alpha.3/install.ps1 | iex
+irm https://github.com/keith-com-de/marrow/releases/download/v0.1.0-alpha.4/install.ps1 | iex
 ```
 
 The script downloads one program, compares its SHA-256 and puts it into `~/.local/bin` or `%LOCALAPPDATA%\Programs\Marrow`. It needs no administrator rights. On Windows it adds that directory to your own `Path`. On Linux and macOS it changes no files of your shell, but says what to do if the directory is missing there. Then it runs `marrow setup`, which asks how much to keep and whether to record in the background. Nothing is recorded before you say yes.
@@ -34,11 +34,11 @@ Give it this sentence:
 2. Install without questions. If the download fails, say so and stop. Do not use `sudo` or an administrator's window.
 
    ```sh
-   curl -fsSL https://github.com/keith-com-de/marrow/releases/download/v0.1.0-alpha.3/install.sh | sh -s -- --no-setup
+   curl -fsSL https://github.com/keith-com-de/marrow/releases/download/v0.1.0-alpha.4/install.sh | sh -s -- --no-setup
    ```
 
    ```powershell
-   $env:MARROW_NO_SETUP = 1; irm https://github.com/keith-com-de/marrow/releases/download/v0.1.0-alpha.3/install.ps1 | iex
+   $env:MARROW_NO_SETUP = 1; irm https://github.com/keith-com-de/marrow/releases/download/v0.1.0-alpha.4/install.ps1 | iex
    ```
 
    From here on use the full path that the script prints.
@@ -50,7 +50,7 @@ Give it this sentence:
 
    `changes` and `notes` say what would happen, `dir` is where the history goes. `--limit` takes any size from 10MB.
 4. **Ask the person** whether to do this. Silence is not a yes. If they agree, run the same command with `--yes`. If they do not want recording in the background, there is nothing more to do, and `marrow record` records until it is stopped.
-5. Check that `applied` and `recording` are `true`. After two minutes `marrow doctor` (from the next version on also with `--json`) shows the first recorded data.
+5. Check that `applied` and `recording` are `true`. After two minutes `marrow doctor`, also with `--json`, shows the first recorded data.
 6. Tell the person how to look back (`marrow`, then the ← key) and [how to remove it](#removing-it).
 
 `marrow setup` ends with 0 if all is well, also after a preview. 1 means that something failed, 2 that an option is wrong, 3 that this is not possible here, and 4 that another recorder or a job that Marrow did not write is in the way. Do not remove such a job without asking.
@@ -62,7 +62,7 @@ Later questions such as "why was my computer slow at 3?" are answered by `marrow
 A script from the internet can do anything you can do. The checksum in it finds a damaged download, but not a script that somebody replaced. To check where the files come from, download them from the [release](https://github.com/keith-com-de/marrow/releases) and ask GitHub which workflow built them:
 
 ```sh
-gh release download v0.1.0-alpha.3 -R keith-com-de/marrow -p install.sh -p marrow-linux-x64
+gh release download v0.1.0-alpha.4 -R keith-com-de/marrow -p install.sh -p marrow-linux-x64
 gh attestation verify install.sh -R keith-com-de/marrow
 gh attestation verify marrow-linux-x64 -R keith-com-de/marrow
 ```

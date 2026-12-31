@@ -4,7 +4,7 @@ Planned order of work. There are no dates. A milestone is done when its test pas
 
 ## Where we are
 
-As of 2026-12-31. **No milestone is done.** There is a test version, 0.1.0-alpha.3, for people who want to try it. The code for 0.1 is nearly complete, its proof is not.
+As of 2026-12-31. **No milestone is done.** There is a test version, 0.1.0-alpha.4, for people who want to try it. The code for 0.1 is nearly complete, its proof is not.
 
 | Part | Works | Missing |
 |---|---|---|
@@ -31,7 +31,7 @@ The six tests of [MVP.md](MVP.md#it-works-when):
 **Next, in this order:**
 
 1. Finish test 2 on a desktop and publish its numbers.
-2. Collect what testers of 0.1.0-alpha.3 report. This can be done next to step 1.
+2. Collect what testers of 0.1.0-alpha.4 report. This can be done next to step 1.
 3. Decide with the results, and without test 6 for now: release 0.1, or change course as described in [MVP.md](MVP.md#when-we-stop-or-change-course).
 
 After that 0.2 needs its process tree and its trial with new users. O5 decides whether fetch comes first.
