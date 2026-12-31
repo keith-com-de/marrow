@@ -10,6 +10,8 @@ pub struct Spike {
     pub cpu: i64 = 0,
     pub memory_wait: i64 = 0,
     pub disk_wait: i64 = 0,
+    /// How long processor, memory and disk were above their limits, in milliseconds.
+    pub held: [i64; 3] = [0, 0, 0],
     /// Which rule it broke most clearly.
     pub kind: Kind = .Cpu,
 }
@@ -55,15 +57,20 @@ pub fn spikes(points: Vec<marrow.model.Point>) -> Vec<Spike> {
         out[i].cpu = std.num.max(out[i].cpu, p.cpu)
         out[i].memory_wait = std.num.max(out[i].memory_wait, p.memory_wait)
         out[i].disk_wait = std.num.max(out[i].disk_wait, p.disk_wait)
+        if p.cpu > CPU_HIGH { out[i].held[0] += p.span_ms }
+        if p.memory_wait > WAIT_HIGH { out[i].held[1] += p.span_ms }
+        if p.disk_wait > WAIT_HIGH { out[i].held[2] += p.span_ms }
     }
     out.retain { s => s.to_ms - s.from_ms >= SPIKE_MIN_MS }
     for i in 0..out.len() {
         let s = out[i]
+        // A moment of waiting does not explain minutes of a busy processor, or the other way round.
+        let longest = std.num.max(s.held[0], std.num.max(s.held[1], s.held[2]))
         // How far each value is above its limit. Waiting for memory or a disk hurts more than a
         // busy processor, so it wins a tie.
-        let cpu = s.cpu * 100 / CPU_HIGH
-        let memory = s.memory_wait * 100 / WAIT_HIGH
-        let disk = s.disk_wait * 100 / WAIT_HIGH
+        let cpu = if s.held[0] * 2 >= longest { s.cpu * 100 / CPU_HIGH } else { 0 }
+        let memory = if s.held[1] * 2 >= longest { s.memory_wait * 100 / WAIT_HIGH } else { 0 }
+        let disk = if s.held[2] * 2 >= longest { s.disk_wait * 100 / WAIT_HIGH } else { 0 }
         out[i].kind = if memory > 100 && memory >= disk { .Memory } else if disk > 100 && disk >= cpu { .Disk } else { .Cpu }
     }
     out

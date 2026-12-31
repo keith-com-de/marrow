@@ -21,6 +21,17 @@ test "spikes need thirty seconds and join over short pauses" {
     assert found[1].from_ms == 400_000 && found[1].kind == .Disk
 }
 
+test "a short wait does not turn a long busy processor into a disk spike" {
+    for (busy, waiting, kind) in [(12i64, 1i64, Kind.Cpu), (12, 5, .Cpu), (12, 6, .Disk), (1, 12, .Disk)] {
+        let points: Vec<marrow.model.Point> = []
+        for i in 1..=12i64 { points.push(point(i * 10, if i <= busy { 1000 } else { 100 }, if i <= waiting { 300 } else { 0 })) }
+        let found = spikes(points)
+        assert found.len() == 1 && found[0].kind == kind
+        // The answer still shows that the disk was slow.
+        assert found[0].disk_wait == 300
+    }
+}
+
 /// Writes a recording of twenty minutes in which `cc` starts to work after fifteen.
 priv fn record_compile() needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.Fs.make_dir_all("/raw")?

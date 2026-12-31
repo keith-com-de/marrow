@@ -33,6 +33,7 @@ Plain rules, no learning:
 - CPU above 80 % of all cores for at least 30 seconds
 - or memory or I/O pressure above 10 % for at least 30 seconds, meaning the kernel's `some` value: at least one task was waiting. We calculate it from the running total, not from the kernel's own averages
 - neighbouring spikes less than a minute apart are one spike
+- a spike is about the processor, memory or a disk, whichever is furthest above its limit. One that was above it for less than half as long as another does not count
 - the culprits are the programs and groups with the largest increase over the ten minutes before
 
 In this version spikes are found when you ask, from raw data. The numbers are first guesses. They get tuned with recorded data, and the output always shows which rule matched.

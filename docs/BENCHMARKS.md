@@ -84,6 +84,8 @@ What Marrow does differently is that it finds the moment by itself, without root
 
 Without root, in the first round, atop needed 0.5 % of a core, 28 MB and 15.6 MB of history. Both record much more about each process, among it the command line. That is why their recordings are not published.
 
+**A mixed load showed a mistake the same day.** The five loads each strain one thing. When the processor was busy for minutes and a disk was slow for a moment, versions up to 0.1.0-alpha.4 called that a disk spike and named the programs that used the disk, or nobody. On this server that happened in two of four recorded spikes, one of them a real build of 270 seconds at up to 88.5 % CPU, which was blamed on two containers instead of `rustc`. The later rule in [MVP.md](MVP.md#how-a-spike-is-found) names `rustc`. It was tried on the recordings of all ten runs above and on this server's own, with the same answers for the ten.
+
 This is weaker than it looks. We wrote the loads ourselves, each lasted two minutes, on one machine that was quiet before. Real slowdowns are messier. In the second round five recorders ran at the same time and saw each other.
 
 ## Workloads
