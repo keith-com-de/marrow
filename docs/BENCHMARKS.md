@@ -61,7 +61,16 @@ The goal did not say which memory it meant. **Counted the way systemd does, it w
 | History | 15.3 MB a day | |
 | Samples | 9,116, no gaps, no restart | |
 
-A sample took 20 ms there instead of 4.3 on the server. There are twice as many processes and groups, and reading each file costs about twice as much. Since then the recorder keeps those files open, which took a sample on the server from 4.3 to 2.5 ms (two minutes, both versions at the same time), and syncs every ten minutes, see [D37](DECISIONS.md). **Whether that is enough for the goal on this desktop is not measured yet.**
+A sample took 20 ms there instead of 4.3 on the server. There are twice as many processes and groups, and reading each file costs about twice as much. Since then the recorder keeps those files open, which took a sample on the server from 4.3 to 2.5 ms (two minutes, both versions at the same time), and syncs every ten minutes, see [D37](DECISIONS.md). 
+
+Both versions side by side on the same desktop for 30 minutes, 2027-01-01, ordinary use, [compare.sh](../probes/compare.sh):
+
+| | CPU of one core | `write_bytes` a day |
+|---|---:|---:|
+| 0.1.0-alpha.3 | 0.221 % | 55.1 MB |
+| commit with open files and fewer syncs (`probe/recorder-cost`) | **0.124 %, still missed** | 28.1 MB |
+
+After that the recorder also stopped reading what cannot have changed. On the server at 10 seconds that gave about 45 % less CPU than 0.1.0-alpha.3 instead of 42 %. **It is not measured on the desktop yet.**
 
 The process's own data grew from 0.93 to 1.03 MB after the first hour. That fits the list of names it has seen, which starts again after 4,096. It had seen at least 640. A longer run has to confirm that this stops.
 

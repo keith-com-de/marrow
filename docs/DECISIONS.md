@@ -66,6 +66,10 @@ Newest last. A decision can be changed by a new entry that says why.
 
 **D37. Blocks are synced every ten minutes, not every minute.** (2027-01-01) Every block is still written at once, so a crash of the recorder loses a minute at most and views see it immediately. Only a power failure can cost more. On a desktop with Btrfs the recorder wrote 57 MB a day for 15 MB of history, because every sync makes Btrfs write its own data too. D35 and D36 belong to the desktop part, which is not merged yet. [STORAGE.md](STORAGE.md)
 
+**D38. Marrow comes in two sizes, Minimal and Full.** (2027-01-01) Minimal is the recorder and the terminal view, Full adds the window and the monitor in the taskbar. Minimal is 0.1, because it is nearly complete. Full is 0.2, because nobody has tried it on an ordinary computer yet. This replaces the "after 1.0" in D8. The process tree and the trial with new users move to 0.3. [ROADMAP.md](ROADMAP.md#two-ways-to-install-it)
+
+**D39. A CPU goal missed by hundredths does not hold 0.1 back.** (2027-01-01) The goal stays 0.1 % of a core and the number is published as missed. Going further would mean reading less or less often, which costs answers.
+
 ## Provisional
 
 **P3. Commands.** Of the proposed list we would keep `record`, `history`, `inspect`, `compare`, `export`, `fetch` and `doctor`.
