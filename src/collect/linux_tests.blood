@@ -111,11 +111,64 @@ test "a reused process number is a new process" {
         small_machine()?
         let c = Collector.on(.Linux)
         let _ = c.snapshot()?
-        put("/proc/20/stat", stat_line(20, "other", 900))?
+        // Changed in place, as an open file would show it.
+        let fd = std.sys.Fs.open("/proc/20/stat", .Truncate)?
+        defer std.sys.Fs.close_quiet(move fd)
+        std.sys.Fs.write_all(fd, std.bytes.of_str(stat_line(20, "other", 900)).view_of())?
         put("/proc/20/status", "Uid:\t0\t0\t0\t0\n")?
         let s = c.snapshot()?
         assert s.processes[1].start == 900
         assert s.processes[1].v[marrow.model.UID] == 0
+    }
+}
+
+test "files stay open as long as their process, and no longer" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, NoKernel } {
+        small_machine()?
+        let c = Collector.on(.Linux)
+        let _ = c.snapshot()?
+        // Two processes, the disk use of one of them, and three files of its group.
+        assert c.kept == 6
+        c.refresh()
+        let _ = c.snapshot()?
+        assert c.kept == 6
+        std.sys.Fs.remove_tree("/proc/20")?
+        assert c.snapshot()?.processes.len() == 1
+        assert c.kept == 1
+        c.reset_names()
+        assert c.kept == 0
+        assert c.snapshot()?.processes.len() == 1
+    }
+}
+
+test "a low limit for open files changes nothing but the cost" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, NoKernel } {
+        small_machine()?
+        for (limit, most) in [(20u64, 0u64), (102, 2), (1024, 6)] {
+            put("/proc/self/limits", "Limit                     Soft Limit           Hard Limit           Units\nMax open files            $limit                 524288               files\n")?
+            let c = Collector.on(.Linux)
+            for _ in 0..2u64 {
+                let s = c.snapshot()?
+                assert c.kept == most
+                assert s.processes[1].v[marrow.model.WRITE] == 8
+                assert s.groups[0].v[marrow.model.MEMORY] == 1024
+            }
+        }
+    }
+}
+
+test "group and user are read again after a refresh, except for the kernel" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, NoKernel } {
+        small_machine()?
+        put("/proc/3/stat", stat_line(3, "kworker/0:1", 0).replace("4194560", "69238880"))?
+        let c = Collector.on(.Linux)
+        let _ = c.snapshot()?
+        for id in [3u64, 20] { put("/proc/$id/status", "Uid:\t7\t7\t7\t7\n")? }
+        assert c.snapshot()?.processes[1].v[marrow.model.UID] == 1000
+        c.refresh()
+        let s = c.snapshot()?
+        assert s.processes[0].v[marrow.model.UID] == 0
+        assert s.processes[1].v[marrow.model.UID] == 7
     }
 }
 

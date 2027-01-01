@@ -80,12 +80,17 @@ pub fn read_stat(b: [u8], mut system: [i64; 21]) {
     system[marrow.model.S_FORKS] = keyed(b, "processes ")
 }
 
+/// The flag of kernel threads in field 9 of `/proc/PID/stat`.
+const PF_KTHREAD: i64 = 0x0020_0000
+
 /// What `/proc/PID/stat` says about a process.
 @derive(Copy)
 pub struct ProcessStat {
     pub name_from: u64,
     pub name_to: u64,
     pub start: u64,
+    /// Whether it is a thread of the kernel.
+    pub kernel: bool,
     pub v: [i64; 8],
 }
 
@@ -114,7 +119,7 @@ pub fn parse_process(b: [u8]) -> Option<ProcessStat> {
     v[marrow.model.THREADS] = f[20]
     v[marrow.model.PARENT] = f[4]
     v[marrow.model.CHILD_CPU] = if f[16] < 0 || f[17] < 0 { marrow.model.UNKNOWN } else { f[16] + f[17] }
-    .Some(ProcessStat { name_from: open + 1, name_to: close - 1, start: f[22].to_u64(), v })
+    .Some(ProcessStat { name_from: open + 1, name_to: close - 1, start: f[22].to_u64(), kernel: f[9] > 0 && f[9] & PF_KTHREAD != 0, v })
 }
 
 /// The path of a process in the unified control group tree, from `/proc/PID/cgroup`.
@@ -204,12 +209,45 @@ pub fn parse_uptime(b: [u8]) -> i64 {
     (number_at(b, 0) ?? 0) * 1000 + (number_at(b, dot + 1) ?? 0) * 10
 }
 
-/// What rarely changes about a process and is read again only by [[Collector.refresh]].
+/// What rarely changes about a process and is read again only after [[Collector.refresh]].
 @derive(Copy)
-struct Known { id: u64, start: u64, group: u32, uid: i64, io_denied: bool }
+struct Known {
+    id: u64,
+    start: u64,
+    group: u32 = 0,
+    uid: i64 = -1,
+    io_denied: bool = false,
+    /// Whether group, user and permission have to be read again.
+    due: bool = true,
+    stat: Kept = Kept {},
+    io: Kept = Kept {},
+}
+
+/// The open files of a control group.
+@derive(Copy)
+struct KeptGroup { cpu: Kept = Kept {}, memory: Kept = Kept {}, io: Kept = Kept {}, used: bool = true }
+
+/// A file of the kernel that stays open between snapshots, or -1. Opening one costs more than
+/// reading it, above all where SELinux checks it. An open file of a process belongs to that very
+/// process: when it has ended, reading fails, even if its number was given to another one.
+@derive(Copy)
+struct Kept { raw: i32 = -1 }
+
+/// So many files stay open at most. Programs may usually have 1024.
+const KEPT_MAX: u64 = 900
+/// What the rest of the program may need.
+const KEPT_SPARE: i64 = 100
+/// No file that stays open is longer than this.
+const READ_MAX: u64 = 16_384
+
+/// How many files may stay open under the limits of this program.
+fn Collector.room(mut c: Collector) -> u64 needs { std.sys.Fs } {
+    let most = if c.load("/proc/self/limits") { keyed(c.buf.view_of(), "Max open files") } else { marrow.model.UNKNOWN }
+    if most < 0 { KEPT_MAX } else { std.num.clamp(most - KEPT_SPARE, 0, KEPT_MAX.to_i64()).to_u64() }
+}
 
 fn Collector.refresh_linux(mut c: Collector) needs { std.sys.Fs } {
-    c.known.clear()
+    for i in 0..c.known.len() { c.known[i].due = true }
     c.disks.clear()
     c.cards.clear()
     for e in list_or_empty("/sys/block") {
@@ -233,7 +271,61 @@ priv fn Collector.load(mut c: Collector, path: str) -> bool needs { std.sys.Fs }
     try { std.sys.Fs.read_into(path, mut c.buf)?; true } catch { std.sys.IoError { .. } => false }
 }
 
-fn Collector.read_linux(mut c: Collector, mut s: marrow.model.Snapshot) needs { std.sys.Fs } fails { std.sys.IoError } {
+/// Like [[Collector.load]], but leaves the file open in `kept`, if there is room.
+priv fn Collector.load_kept(mut c: Collector, mut kept: Kept, path: str) -> bool needs { std.sys.Fs, Kernel } {
+    if kept.raw >= 0 {
+        if c.read_kept(kept) { return true }
+        // It ended. Another process may have its number, or another group its name.
+        c.let_go(mut kept)
+    }
+    if c.kept >= c.kept_max { return c.load(path) }
+    let fd = std.sys.Fs.open(path, .Read) catch { std.sys.IoError { .. } => return false }
+    kept.raw = std.os.into_raw(move fd)
+    c.kept += 1
+    if c.read_kept(kept) { return true }
+    c.let_go(mut kept)
+    false
+}
+
+/// Reads an open file from its start into the shared buffer. In one call, because the kernel makes
+/// up the whole text again for every call, also for the one that only finds its end.
+priv fn Collector.read_kept(mut c: Collector, kept: Kept) -> bool needs { Kernel } {
+    c.buf.clear()
+    let fd = std.os.from_raw(kept.raw)
+    let n = Kernel.read_start(fd, READ_MAX, mut c.buf) catch { std.sys.IoError { .. } => READ_MAX }
+    let _ = std.os.into_raw(move fd)
+    n < READ_MAX
+}
+
+priv fn Collector.let_go(mut c: Collector, mut kept: Kept) needs { std.sys.Fs } {
+    if kept.raw < 0 { return }
+    std.sys.Fs.close_quiet(std.os.from_raw(kept.raw))
+    kept.raw = -1
+    c.kept -= 1
+}
+
+/// Closes everything that was kept, and forgets what was known.
+fn Collector.let_all_go(mut c: Collector) needs { std.sys.Fs } {
+    for i in 0..c.known.len() { c.let_go_process(c.known[i]) }
+    c.known.clear()
+    for id in c.groups.keys() { if c.groups.lookup(id) is .Some(g) { c.let_go_group(g) } }
+    c.groups.clear()
+}
+
+priv fn Collector.let_go_process(mut c: Collector, k: Known) needs { std.sys.Fs } {
+    let old = k
+    c.let_go(mut old.stat)
+    c.let_go(mut old.io)
+}
+
+priv fn Collector.let_go_group(mut c: Collector, g: KeptGroup) needs { std.sys.Fs } {
+    let old = g
+    c.let_go(mut old.cpu)
+    c.let_go(mut old.memory)
+    c.let_go(mut old.io)
+}
+
+fn Collector.read_linux(mut c: Collector, mut s: marrow.model.Snapshot) needs { std.sys.Fs, Kernel } fails { std.sys.IoError } {
     if c.load("/proc/uptime") { s.boot_ms = parse_uptime(c.buf.view_of()) }
     c.read_system(mut s)
     c.read_processes(mut s)?
@@ -262,7 +354,7 @@ priv fn Collector.read_system(mut c: Collector, mut s: marrow.model.Snapshot) ne
     }
 }
 
-priv fn Collector.read_processes(mut c: Collector, mut s: marrow.model.Snapshot) needs { std.sys.Fs } fails { std.sys.IoError } {
+priv fn Collector.read_processes(mut c: Collector, mut s: marrow.model.Snapshot) needs { std.sys.Fs, Kernel } fails { std.sys.IoError } {
     let ids: Vec<u64> = []
     for e in std.sys.Fs.list("/proc")? {
         if e.name.byte(0) > '9' { continue }
@@ -276,9 +368,13 @@ priv fn Collector.read_processes(mut c: Collector, mut s: marrow.model.Snapshot)
     let dropped: i64 = 0
     for id in ids {
         if s.processes.len() >= MAX_PROCESSES { dropped += 1; continue }
+        while k < c.known.len() && c.known[k].id < id { c.let_go_process(c.known[k]); k += 1 }
+        // The first threads of the kernel start at 0, so that cannot stand for "not known yet".
+        let about = Known { id, start: std.u64.MAX }
+        if k < c.known.len() && c.known[k].id == id { about = c.known[k]; k += 1 }
         // A process that ended since the listing is simply not there any more.
-        if !c.load("/proc/$id/stat") { continue }
-        let p = parse_process(c.buf.view_of()) ?? continue
+        let read: Option<ProcessStat> = if c.load_kept(mut about.stat, "/proc/$id/stat") { parse_process(c.buf.view_of()) } else { .None }
+        let p = read ?? { c.let_go_process(about); continue }
         let row = marrow.model.Row {
             id,
             start: p.start,
@@ -286,13 +382,17 @@ priv fn Collector.read_processes(mut c: Collector, mut s: marrow.model.Snapshot)
             group: 0,
             v: p.v,
         }
-        while k < c.known.len() && c.known[k].id < id { k += 1 }
-        let old = k < c.known.len() && c.known[k].id == id && c.known[k].start == p.start
-        let about = if old { c.known[k] } else { c.learn(id, p.start) }
+        if about.start != p.start {
+            c.let_go(mut about.io)
+            about = Known { id, start: p.start, stat: about.stat }
+            c.learn(mut about)
+        } else if about.due && !p.kernel {
+            c.learn(mut about)
+        }
         row.group = about.group
         row.v[marrow.model.UID] = about.uid
         if !about.io_denied {
-            if c.load("/proc/$id/io") {
+            if c.load_kept(mut about.io, "/proc/$id/io") {
                 let read = keyed(c.buf.view_of(), "read_bytes:")
                 let written = keyed(c.buf.view_of(), "write_bytes:")
                 if read >= 0 && written >= 0 {
@@ -305,20 +405,24 @@ priv fn Collector.read_processes(mut c: Collector, mut s: marrow.model.Snapshot)
         known.push(about)
         s.processes.push(row)
     }
+    while k < c.known.len() { c.let_go_process(c.known[k]); k += 1 }
     c.known = known
     s.system[marrow.model.S_IO_DENIED] = denied
     s.system[marrow.model.S_DROPPED] = dropped
 }
 
-priv fn Collector.learn(mut c: Collector, id: u64, start: u64) -> Known needs { std.sys.Fs } {
-    let group: u32 = if c.load("/proc/$id/cgroup") { c.names.id(parse_group(c.buf.view_of())) } else { 0 }
-    let uid = if c.load("/proc/$id/status") { keyed(c.buf.view_of(), "Uid:") } else { marrow.model.UNKNOWN }
-    Known { id, start, group, uid, io_denied: false }
+/// Reads what rarely changes. Threads of the kernel need this only once: nobody moves them to
+/// another group or user.
+priv fn Collector.learn(mut c: Collector, mut k: Known) needs { std.sys.Fs } {
+    k.group = if c.load("/proc/${k.id}/cgroup") { c.names.id(parse_group(c.buf.view_of())) } else { 0 }
+    k.uid = if c.load("/proc/${k.id}/status") { keyed(c.buf.view_of(), "Uid:") } else { marrow.model.UNKNOWN }
+    k.io_denied = false
+    k.due = false
 }
 
 /// Reads every control group that contains a process. The root group is left out: it holds
 /// kernel threads, and its counters are those of the whole machine.
-priv fn Collector.read_groups(mut c: Collector, mut s: marrow.model.Snapshot) needs { std.sys.Fs } {
+priv fn Collector.read_groups(mut c: Collector, mut s: marrow.model.Snapshot) needs { std.sys.Fs, Kernel } {
     let seen: Vec<bool> = Vec.filled(c.names.list.len(), false)
     for p in s.processes {
         if p.group == 0 || seen[p.group.to_u64()] { continue }
@@ -326,20 +430,28 @@ priv fn Collector.read_groups(mut c: Collector, mut s: marrow.model.Snapshot) ne
         let path = c.names.list[p.group.to_u64()].clone()
         if path == "/" { continue }
         let row = named_row(mut c.names, path)
-        if c.load("/sys/fs/cgroup$path/cpu.stat") {
+        let files = c.groups.lookup(row.id) ?? KeptGroup {}
+        files.used = true
+        if c.load_kept(mut files.cpu, "/sys/fs/cgroup$path/cpu.stat") {
             let used = keyed(c.buf.view_of(), "usage_usec ")
             if used >= 0 { row.v[marrow.model.CPU] = used / 10_000 }
         }
-        if c.load("/sys/fs/cgroup$path/memory.stat") {
+        if c.load_kept(mut files.memory, "/sys/fs/cgroup$path/memory.stat") {
             let held = keyed(c.buf.view_of(), "anon ")
             if held >= 0 { row.v[marrow.model.MEMORY] = held / 1024 }
         }
-        if c.load("/sys/fs/cgroup$path/io.stat") {
+        if c.load_kept(mut files.io, "/sys/fs/cgroup$path/io.stat") {
             let (read, written) = parse_group_io(c.buf.view_of(), c.disks)
             row.v[marrow.model.READ] = read
             row.v[marrow.model.WRITE] = written
         }
+        c.groups.insert(row.id, files)
         s.groups.push(row)
+    }
+    // Groups without a process left are not read, so their files need not stay open.
+    for id in c.groups.keys() {
+        let g = c.groups.lookup(id) ?? continue
+        if g.used { c.groups.insert(id, KeptGroup { used: false, ..g }) } else { c.let_go_group(g); let _ = c.groups.remove(id) }
     }
     s.groups.sort_by { a, b => a.order(b) }
 }

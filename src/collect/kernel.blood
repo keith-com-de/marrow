@@ -30,4 +30,10 @@ pub layer OwnKernel: Kernel needs { DarwinSys, WindowsSys, std.sys.Env, std.os.L
             .Linux | .Wasm => "",
         }
     }
+    fn read_start(fd: std.os.Fd, most: u64, mut into: std.bytes.Bytes) -> u64 fails { std.sys.IoError } {
+        try {
+            let _ = fd.lseek(0, 0)?
+            into.read_from_fd_upto(fd, most)?
+        } catch { std.os.Errno { code } => fail std.sys.io_of(code, "") }
+    }
 }
