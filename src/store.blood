@@ -20,6 +20,11 @@ pub const SEGMENT_MAX: u64 = 4 * 1024 * 1024
 /// No block may claim to be larger than this before compression.
 const RAW_MAX: u64 = 64 * 1024 * 1024
 
+/// So many blocks go to the system before it is told to put them on the disk. Until then a power
+/// failure can lose them, the end of this program cannot. Btrfs writes about two and a
+/// half times as much if every block is synced alone.
+const SYNC_EVERY: u64 = 10
+
 /// One segment file.
 pub struct Segment { pub name: str, pub number: u64, pub start_ms: i64, pub size: u64 }
 
@@ -71,11 +76,13 @@ pub struct Writer {
     priv files: Vec<Segment>,
     /// Whether the newest file was started by this writer and is still good to append to.
     priv open: bool,
+    /// Blocks in the newest file that were not synced yet.
+    priv waiting: u64,
 }
 
 /// Opens an existing directory. `boot` is the 36 characters of the kernel's boot id.
 pub fn Writer.open(dir: str, boot: str, limit: u64) -> Writer needs { std.sys.Fs } fails { std.sys.IoError } {
-    Writer { dir: dir.clone(), boot: boot.clone(), limit, segment_max: std.num.min(SEGMENT_MAX, limit / 8), files: segments(dir)?, open: false }
+    Writer { dir: dir.clone(), boot: boot.clone(), limit, segment_max: std.num.min(SEGMENT_MAX, limit / 8), files: segments(dir)?, open: false, waiting: 0 }
 }
 
 /// Bytes in all segments.
@@ -85,7 +92,7 @@ pub fn Writer.used(w: Writer) -> u64 {
     sum
 }
 
-/// Writes one block and waits until it is on the disk. Deletes the oldest segments first until
+/// Writes one block, and every [[SYNC_EVERY]] blocks waits until they are on the disk. Deletes the oldest segments first until
 /// the block fits. After a failure the damaged file is left alone and the next block starts a
 /// new one.
 pub fn Writer.append(mut w: Writer, block: [u8], start_ms: i64) needs { std.sys.Fs } fails { std.sys.IoError } {
@@ -100,6 +107,7 @@ pub fn Writer.append(mut w: Writer, block: [u8], start_ms: i64) needs { std.sys.
     if extra > w.limit { fail std.sys.io_of(std.os.EFBIG, w.dir) }
     let fresh = !w.open
     if fresh {
+        w.finish()?
         let number: u64 = if w.files.len() > 0 { w.files[w.files.len() - 1].number + 1 } else { 1 }
         w.files.push(Segment { name: segment_name(number, start_ms), number, start_ms, size: 0 })
     }
@@ -109,7 +117,8 @@ pub fn Writer.append(mut w: Writer, block: [u8], start_ms: i64) needs { std.sys.
     let bytes = std.bytes.Bytes.with_capacity(extra)
     if fresh { bytes.push_str(MAGIC); bytes.push_str(w.boot) }
     bytes.push_bytes(block)
-    try { write_out(path, bytes.view_of(), fresh)? } catch {
+    let sync = fresh || w.waiting + 1 >= SYNC_EVERY
+    try { write_out(path, bytes.view_of(), fresh, sync)? } catch {
         e => {
             // Whatever part of it arrived still takes up space.
             w.files[i].size = (std.sys.Fs.stat(path) catch { _ => fail e }).len
@@ -117,8 +126,22 @@ pub fn Writer.append(mut w: Writer, block: [u8], start_ms: i64) needs { std.sys.
         },
     }
     w.files[i].size += extra
+    w.waiting = if sync { 0 } else { w.waiting + 1 }
     if fresh { std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(w.dir))? }
     w.open = true
+}
+
+/// Syncs what the newest file still waits for, before another one follows it.
+priv fn Writer.finish(mut w: Writer) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let waiting = w.waiting
+    w.waiting = 0
+    if waiting == 0 || w.files.len() == 0 { return }
+    let path = "${w.dir}/${w.files[w.files.len() - 1].name}"
+    // Someone else may have deleted it already.
+    if !std.sys.Fs.exists(path)? { return }
+    let fd = std.sys.Fs.open(path, .Append)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.sync(fd, .Ordered)?
 }
 
 priv fn segment_name(number: u64, start_ms: i64) -> str {
@@ -128,12 +151,12 @@ priv fn segment_name(number: u64, start_ms: i64) -> str {
     "${zeros[0..fill]}$digits-${std.num.max(start_ms, 0)}.seg"
 }
 
-priv fn write_out(path: str, bytes: [u8], fresh: bool) needs { std.sys.Fs } fails { std.sys.IoError } {
+priv fn write_out(path: str, bytes: [u8], fresh: bool, sync: bool) needs { std.sys.Fs } fails { std.sys.IoError } {
     let how: std.sys.OpenHow = if fresh { .CreateNew } else { .Append }
     let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(path), how, 0o600)?
     defer std.sys.Fs.close_quiet(move fd)
     std.sys.Fs.write_all(fd, bytes)?
-    std.sys.Fs.sync(fd, .Ordered)?
+    if sync { std.sys.Fs.sync(fd, .Ordered)? }
 }
 
 priv fn Writer.remove_oldest(mut w: Writer) needs { std.sys.Fs } fails { std.sys.IoError } {

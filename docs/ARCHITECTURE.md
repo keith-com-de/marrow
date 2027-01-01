@@ -103,7 +103,7 @@ Definitions, fixed once for all views:
 
 The settings are in `~/.config/marrow/settings`: `dir`, `limit` and `interval`, one per line. The command line wins over the file. The recorder reads it once, when it starts.
 
-Every 10 seconds it wakes, reads, encodes and sleeps. Once a minute it writes one block and syncs. From 0.3 on it also appends finished coarse buckets and incidents, see [STORAGE.md](STORAGE.md#keeping-the-culprit). It waits for its timer and signals in one place and has no worker threads. If a sample takes too long, the missed ones are skipped and show up as a gap.
+Every 10 seconds it wakes, reads, encodes and sleeps. Once a minute it writes one block, and every ten blocks it syncs. From 0.3 on it also appends finished coarse buckets and incidents, see [STORAGE.md](STORAGE.md#keeping-the-culprit). It waits for its timer and signals in one place and has no worker threads. If a sample takes too long, the missed ones are skipped and show up as a gap.
 
 On Linux it keeps the files of processes and control groups open between samples, at most 900 and fewer if the limit for open files is low. Opening a file of the kernel costs more than reading it. An open file belongs to one process, so a reused process number cannot be mixed up. What was not kept open is opened every time, with the same result.
 

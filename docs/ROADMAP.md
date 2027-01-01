@@ -4,11 +4,11 @@ Planned order of work. There are no dates. A milestone is done when its test pas
 
 ## Where we are
 
-As of 2026-12-31. **No milestone is done.** There is a test version, 0.1.0-alpha.4, for people who want to try it. The code for 0.1 is nearly complete, its proof is not.
+As of 2027-01-01. **No milestone is done.** There is a test version, 0.1.0-alpha.4, for people who want to try it. The code for 0.1 is nearly complete, its proof is not.
 
 | Part | Works | Missing |
 |---|---|---|
-| Recorder | system, processes, control groups, pressure, disks, networks. Size limit, damaged files, `setup` with a background job on all three systems | 24 hours on a desktop |
+| Recorder | system, processes, control groups, pressure, disks, networks. Size limit, damaged files, `setup` with a background job on all three systems | CPU and written data on a desktop within their goals |
 | Answers as text | `history`, `--at`, `inspect`, `doctor` | a trial with incidents nobody planned |
 | JSON | `history`, `--at`, `inspect`, `doctor` | |
 | Terminal view | live and past on one screen, a far and a near timeline, details of a program in wide windows, day and month overview, one program over time, sorting, filter, mouse, narrow and ASCII layouts | process tree, trial with new users, a week of real data |
@@ -22,7 +22,7 @@ The six tests of [MVP.md](MVP.md#it-works-when):
 | | Test | State |
 |---|---|---|
 | 1 | Five scripted incidents | [passed](BENCHMARKS.md#five-incidents) twice, with the right culprit first in all ten runs. atop and below ran next to it as root |
-| 2 | 24 hours of recording | [done on a server](BENCHMARKS.md#first-24-hours): CPU and the memory of the process are within the goal, the memory systemd counts is not. A desktop is under way |
+| 2 | 24 hours of recording | [done on a server](BENCHMARKS.md#first-24-hours): CPU and the memory of the process are within the goal, the memory systemd counts is not. [On a desktop](BENCHMARKS.md#on-a-desktop) there were no gaps and the memory fits, but CPU and written data missed their goals by a factor of two and three. Both were worked on since and have to be measured again |
 | 3 | Size limit | passed on Linux, in memory after every write and in a [real storm](../probes/README.md#endurepy) of 600 processes that change their names and about 200 programs per second. The size was looked at every few milliseconds there, not after every write |
 | 4 | `kill -9`, full disk, cut-off file | passed on Linux with [real processes](../probes/README.md#endurepy) and a small file system. A power failure was not tried |
 | 5 | Secrets | passed on Linux with [real processes](../probes/README.md#secretspy), for the recording, the log and all answers. On macOS and Windows not tested |
@@ -30,7 +30,7 @@ The six tests of [MVP.md](MVP.md#it-works-when):
 
 **Next, in this order:**
 
-1. Finish test 2 on a desktop and publish its numbers.
+1. Repeat test 2 on a desktop with the cheaper recorder.
 2. Collect what testers of 0.1.0-alpha.4 report. This can be done next to step 1.
 3. Decide with the results, and without test 6 for now: release 0.1, or change course as described in [MVP.md](MVP.md#when-we-stop-or-change-course).
 

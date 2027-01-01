@@ -64,6 +64,8 @@ Newest last. A decision can be changed by a new entry that says why.
 
 **D30. Windows is asked what kind of window it is.** (2026-12-31) Up to 0.1.0-alpha.3 the view was ASCII in 16 colours on Windows, because it relied on variables that only exist elsewhere. Now it uses all colours there, and plain blocks if the console window is the old one, whose fonts lack the finer ones. The class of the window tells, because `WT_SESSION` is missing if Windows itself opens a program in Windows Terminal.
 
+**D37. Blocks are synced every ten minutes, not every minute.** (2027-01-01) Every block is still written at once, so a crash of the recorder loses a minute at most and views see it immediately. Only a power failure can cost more. On a desktop with Btrfs the recorder wrote 57 MB a day for 15 MB of history, because every sync makes Btrfs write its own data too. D35 and D36 belong to the desktop part, which is not merged yet. [STORAGE.md](STORAGE.md)
+
 ## Provisional
 
 **P3. Commands.** Of the proposed list we would keep `record`, `history`, `inspect`, `compare`, `export`, `fetch` and `doctor`.
