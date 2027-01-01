@@ -36,7 +36,7 @@ The six tests of [MVP.md](MVP.md#it-works-when):
 | | Test | State |
 |---|---|---|
 | 1 | Five scripted incidents | [passed](BENCHMARKS.md#five-incidents) twice, with the right culprit first in all ten runs. atop and below ran next to it as root |
-| 2 | 24 hours of recording | [done on a server](BENCHMARKS.md#first-24-hours): CPU and the memory of the process are within the goal, the memory systemd counts is not. [On a desktop](BENCHMARKS.md#on-a-desktop) there were no gaps and the memory fits, but CPU and written data missed their goals by a factor of two and three. Both were worked on since. Half an hour next to the old version showed 0.124 % of a core instead of 0.221, and half the writes |
+| 2 | 24 hours of recording | [done on a server](BENCHMARKS.md#first-24-hours): CPU and the memory of the process are within the goal, the memory systemd counts is not. [On a desktop](BENCHMARKS.md#on-a-desktop) there were no gaps and the memory fits, but CPU and written data missed their goals by a factor of two and three. Both were worked on since. Half an hour next to the old version showed 0.106 % of a core instead of 0.224, and 26.5 MB written a day instead of 52.3. That is close to the goal for CPU, and still above the 20 MB. 24 hours with it are missing |
 | 3 | Size limit | passed on Linux, in memory after every write and in a [real storm](../probes/README.md#endurepy) of 600 processes that change their names and about 200 programs per second. The size was looked at every few milliseconds there, not after every write |
 | 4 | `kill -9`, full disk, cut-off file | passed on Linux with [real processes](../probes/README.md#endurepy) and a small file system. A power failure was not tried |
 | 5 | Secrets | passed on Linux with [real processes](../probes/README.md#secretspy), for the recording, the log and all answers. On macOS and Windows not tested |
@@ -44,7 +44,7 @@ The six tests of [MVP.md](MVP.md#it-works-when):
 
 **Next, in this order:**
 
-1. Compare the newest recorder with the old one on a desktop again, for half an hour. Then merge it, publish a test version and repeat the 24 hours with it.
+1. Merge the cheaper recorder, publish a test version and repeat the 24 hours on a desktop with it.
 2. Collect what testers of 0.1.0-alpha.4 report. This can be done next to step 1.
 3. Decide with the results, and without test 6 for now: release 0.1 as the minimal version, or change course as described in [MVP.md](MVP.md#when-we-stop-or-change-course). A CPU goal missed by a few hundredths is published as missed, but does not hold 0.1 back.
 4. Merge Blood 0.0.28 and the desktop part, and try both on ordinary computers with Linux, macOS and Windows. That becomes 0.2.
