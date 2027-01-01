@@ -204,6 +204,20 @@ test "a thread of the kernel is read when it ran, or after a minute" {
     }
 }
 
+test "everything is read again after a minute, whoever asks" {
+    provide { std.sys.MemFs, std.sys.Clock.Test, NoKernel } {
+        small_machine()?
+        std.sys.Clock.Test.advance(std.time.seconds(5))
+        let c = Collector.on(.Linux)
+        let _ = c.snapshot()?
+        change("/proc/20/io", "read_bytes: 4096\nwrite_bytes: 16384\n")?
+        for i in 1..=6u64 {
+            std.sys.Clock.Test.advance(std.time.seconds(10))
+            assert c.snapshot()?.processes[1].v[marrow.model.WRITE] == (if i < 6 { 8 } else { 16 })
+        }
+    }
+}
+
 test "a low limit for open files changes nothing but the cost" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, NoKernel } {
         small_machine()?
