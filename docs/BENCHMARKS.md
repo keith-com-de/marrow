@@ -1,6 +1,6 @@
 # Benchmarks
 
-There are no Marrow results that meet the rules below yet. The first 24-hour recording is running, the comparison with atop and below follows it, see [ROADMAP.md](ROADMAP.md#where-we-are). Single figures for the terminal view are in [probes](../probes/README.md#keys).
+There are no Marrow results that meet the rules below yet. Each long run below is a single one on one machine, see [ROADMAP.md](ROADMAP.md#where-we-are). Single figures for the terminal view are in [probes](../probes/README.md#keys).
 
 The early measurements in [BLOOD.md](BLOOD.md#measurements) and [STORAGE.md](STORAGE.md#measurements) come from throwaway programs. They are single runs and do not meet the rules below. Their commands and raw output are in [probes](../probes/README.md).
 
