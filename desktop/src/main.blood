@@ -171,7 +171,7 @@ priv fn window(dir: str, back_ms: Option<i64>, manage: bool) -> u8 needs { Nativ
 }
 
 pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Stdio } {
-    provide { Native, ui.WindowHost, marrow.collect.DarwinSys, marrow.collect.WindowsSys, marrow.collect.OwnKernel, std.os.Libc } {
+    provide { Native, ui.WindowHost, marrow.collect.LinuxSys, marrow.collect.DarwinSys, marrow.collect.WindowsSys, marrow.collect.OwnKernel, std.os.Libc } {
         let args = std.os.args()
         if args.contains("--version") { std.sys.Stdio.write_out("$VERSION\n") catch { std.sys.IoError { .. } => return 1 }; return 0 }
         let dir: Option<str> = .None

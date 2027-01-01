@@ -18,6 +18,10 @@ One program for one machine that answers three questions:
 
 Live and history are the same screen. The only difference is where the time cursor stands.
 
+## Two sizes
+
+**Minimal** is the recorder in the background and the terminal view. **Full** adds a window and a monitor in the taskbar. The person who installs it chooses. Whatever Full adds stays out of Minimal: no graphics libraries, no extra background programs. [ROADMAP.md](ROADMAP.md#two-ways-to-install-it) says what exists.
+
 ## Who it is for
 
 First, developers and Linux enthusiasts on their own workstation. They have one machine, no monitoring stack, and a concrete annoyance.

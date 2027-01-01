@@ -131,7 +131,7 @@ priv fn switch(on: bool, now: bool) -> u8 needs { std.sys.Fs, std.sys.Clock, std
 }
 
 pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Stdio } {
-    provide { marrow.collect.DarwinSys, marrow.collect.WindowsSys, marrow.collect.OwnKernel, std.os.Libc, marrow.bar.Host } {
+    provide { marrow.collect.LinuxSys, marrow.collect.DarwinSys, marrow.collect.WindowsSys, marrow.collect.OwnKernel, std.os.Libc, marrow.bar.Host } {
         let dir: Option<str> = .None
         let args = std.os.args()
         if args.contains("--version") { std.sys.Stdio.write_out("$VERSION\n") catch { std.sys.IoError { .. } => return 1 }; return 0 }

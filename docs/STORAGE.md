@@ -91,6 +91,23 @@ This part exists. `src/store.blood` describes the bytes, `src/block.blood` the p
 
 **Crashes.** At most the current minute is lost. A new recorder starts a new file and leaves a damaged tail alone, because readers stop there. The same happens after a failed write and when the clock is set back, so time never runs backwards inside a file. New files become durable by syncing the file and its directory.
 
+**Power failures.** Blocks go to the system once a minute and are synced every ten blocks, see [D37](DECISIONS.md). Until then a power failure can lose them. Linux usually writes them after about half a minute anyway, but does not promise it. A power failure was not tried.
+
+What that saves, one block of 10,600 bytes a minute for 20 minutes, each way on a file system of its own with nothing else on it, scaled to a day. Linux 7.0 on a virtual machine of GitHub, 2027-01-01, one run, [sync.py](../probes/sync.py):
+
+| | Synced every | `write_bytes` of the program | Written to the disk, with everything the file system adds |
+|---|---|---:|---:|
+| Btrfs | block | 69.3 MB | 418.5 MB |
+| | 5 blocks | 31.6 MB | 286.9 MB |
+| | **10 blocks** | **26.8 MB** | **304.1 MB** |
+| | never | 22.1 MB | 308.8 MB |
+| ext4 | block | 20.9 MB | 74.0 MB |
+| | 5 blocks | 20.9 MB | 89.7 MB |
+| | **10 blocks** | **20.9 MB** | **92.3 MB** |
+| | never | 20.9 MB | 95.3 MB |
+
+On ext4 the disk gets a little more this way. The last column is the worst case: in ordinary use the file system writes its own data for everybody at once.
+
 ## Keeping the culprit
 
 Averages hide spikes. A minimum and maximum show that there was one. Neither tells you who it was.

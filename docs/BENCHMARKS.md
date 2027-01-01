@@ -1,6 +1,6 @@
 # Benchmarks
 
-There are no Marrow results that meet the rules below yet. The first 24-hour recording is running, the comparison with atop and below follows it, see [ROADMAP.md](ROADMAP.md#where-we-are). Single figures for the terminal view are in [probes](../probes/README.md#keys).
+There are no Marrow results that meet the rules below yet. Each long run below is a single one on one machine, see [ROADMAP.md](ROADMAP.md#where-we-are). Single figures for the terminal view are in [probes](../probes/README.md#keys).
 
 The early measurements in [BLOOD.md](BLOOD.md#measurements) and [STORAGE.md](STORAGE.md#measurements) come from throwaway programs. They are single runs and do not meet the rules below. Their commands and raw output are in [probes](../probes/README.md).
 
@@ -47,6 +47,30 @@ Row 11 is realistic: `bpm`, a comparable Blood terminal program, is 1.6 MB.
 | Samples | 8,639, no gaps, no restart | |
 
 The goal did not say which memory it meant. **Counted the way systemd does, it was missed.** Of those 11.2 MB, about 9.5 MB are files that Linux keeps in memory, nearly all of them the history just written. The kernel can take them back, but the number grows with the history. Since then the goal is about the process itself, see [D29](DECISIONS.md).
+
+### On a desktop
+
+2026-12-31 06:53 to 2027-01-01 08:12 UTC, one Fedora desktop in ordinary use, 12 threads, Btrfs, SELinux enforcing, about 445 processes and 105 control groups, one sample every 10 s, version 0.1.0-alpha.3. One run on one machine.
+
+| | Measured in 25.3 h | Goal |
+|---|---:|---:|
+| CPU | 183.3 s, **0.20 % of a core** | < 0.1 %, **missed** |
+| Peak resident memory of the process (`VmHWM`) | 5.0 MB | < 10 MB |
+| Peak memory of the service (`MemoryPeak` of systemd) | 16.8 MB | |
+| Written (`write_bytes`) | 60.5 MB, **57 MB a day** | < 20 MB, for a quiet desktop, **missed** |
+| History | 15.3 MB a day | |
+| Samples | 9,116, no gaps, no restart | |
+
+A sample took 20 ms there instead of 4.3 on the server. There are twice as many processes and groups, and reading each file costs about twice as much. Since then the recorder keeps those files open, which took a sample on the server from 4.3 to 2.5 ms (two minutes, both versions at the same time), and syncs every ten minutes, see [D37](DECISIONS.md). 
+
+Both versions side by side on the same desktop for 30 minutes, 2027-01-01, ordinary use, [compare.sh](../probes/compare.sh):
+
+| | CPU of one core | `write_bytes` a day |
+|---|---:|---:|
+| 0.1.0-alpha.3 | 0.221 % | 55.1 MB |
+| commit with open files and fewer syncs (`probe/recorder-cost`) | **0.124 %, still missed** | 28.1 MB |
+
+After that the recorder also stopped reading what cannot have changed. On the server at 10 seconds that gave about 45 % less CPU than 0.1.0-alpha.3 instead of 42 %. **It is not measured on the desktop yet.**
 
 The process's own data grew from 0.93 to 1.03 MB after the first hour. That fits the list of names it has seen, which starts again after 4,096. It had seen at least 640. A longer run has to confirm that this stops.
 

@@ -116,6 +116,14 @@ full: 60 s missing, one half-written block skipped, recording again once there w
 storm: at most 9,846,579 of 10,000,000 bytes, the oldest file had to go
 ```
 
+## compare.sh
+
+`bash compare.sh PROGRAM [MINUTES]` runs another recorder next to the installed one and compares CPU time and written data, for 30 minutes if nothing else is said. It records into a directory of its own and deletes it afterwards. Linux with the systemd service only.
+
+## sync.py
+
+`sudo python3 sync.py MINUTES FILE_SYSTEM...` appends one block a minute to new file systems in files under `/mnt`, synced after every block, every five, every ten and never, and shows what was written. The result is in [STORAGE.md](../docs/STORAGE.md). It leaves the file systems mounted, so use a machine that is thrown away.
+
 ## screens.py
 
 `python3 screens.py MARROW OUT [ARGS]` drives the terminal view in a real pseudo terminal on Linux, macOS and Windows and keeps what it drew. It fails if the view falls back to ASCII or to few colours. On Windows it sets no variables, as nobody else does.

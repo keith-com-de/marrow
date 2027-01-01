@@ -126,6 +126,29 @@ priv fn count_in(file: Vec<u8>) -> (u64, u64) needs { std.sys.Fs } fails { std.s
     (n, c.damaged)
 }
 
+test "blocks wait for the disk together, ten at most" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/raw")?
+        let w = Writer.open("/raw", BOOT, 1_000_000_000)?
+        let block = sample_block(1)
+        // A new file is synced at once.
+        w.append(block, 0)?
+        assert w.waiting == 0
+        for i in 1..=25u64 {
+            w.append(block, 0)?
+            assert w.waiting == i % SYNC_EVERY
+        }
+        // So is a full one, before the next file starts.
+        w.segment_max = 1
+        w.append(block, 0)?
+        assert w.waiting == 0 && w.files.len() == 2
+        let c = Cursor.open("/raw", 0, std.i64.MAX)?
+        let n: u64 = 0
+        while c.next() { n += 1 }
+        assert n == 27 && c.damaged == 0
+    }
+}
+
 test "a file cut anywhere keeps its complete blocks" {
     provide { std.sys.MemFs } {
         std.sys.Fs.make_dir_all("/raw")?

@@ -2,17 +2,31 @@
 
 Planned order of work. There are no dates. A milestone is done when its test passes.
 
+## Two ways to install it
+
+The goal is one Marrow in two sizes, and a choice when installing. See D38 in [DECISIONS.md](DECISIONS.md).
+
+| | **Minimal** | **Full** |
+|---|---|---|
+| For | servers, and everybody who wants it small | desktops |
+| Contains | the recorder in the background, the terminal view and the answers as text and JSON | everything in Minimal, plus a window with the history and the settings, and a monitor in the taskbar |
+| Size | one program of about 2 MB, no graphics libraries | two more programs that draw |
+| State | works, the test version is this | being built on the branch `probe/desktop`, in no release yet |
+| Planned for | **0.1** | **0.2** |
+
+Both record the same way into the same files. One can go from Minimal to Full and back without losing history.
+
 ## Where we are
 
-As of 2026-12-31. **No milestone is done.** There is a test version, 0.1.0-alpha.4, for people who want to try it. The code for 0.1 is nearly complete, its proof is not.
+As of 2027-01-01. **No milestone is done.** There is a test version, 0.1.0-alpha.4, for people who want to try it. The code for 0.1 is nearly complete, its proof is not.
 
 | Part | Works | Missing |
 |---|---|---|
-| Recorder | system, processes, control groups, pressure, disks, networks. Size limit, damaged files, `setup` with a background job on all three systems | 24 hours on a desktop |
+| Recorder | system, processes, control groups, pressure, disks, networks. Size limit, damaged files, `setup` with a background job on all three systems | 24 hours on a desktop with the cheaper recorder |
 | Answers as text | `history`, `--at`, `inspect`, `doctor` | a trial with incidents nobody planned |
 | JSON | `history`, `--at`, `inspect`, `doctor` | |
 | Terminal view | live and past on one screen, a far and a near timeline, details of a program in wide windows, day and month overview, one program over time, sorting, filter, mouse, narrow and ASCII layouts | process tree, trial with new users, a week of real data |
-| Window | [prototype](../desktop/README.md) with graphs, spikes and process table | everything else, on purpose |
+| Window | [prototype](../desktop/README.md) with graphs, spikes and process table. On the branch `probe/desktop` also the settings, the monitor in the taskbar and the installer | trials on ordinary computers, a release |
 | macOS and Windows | recording, answers, terminal view and background job. Continuous integration compares the numbers with `psutil` and installs, changes and removes the job | long runs, somebody using it, a restart after a crash on Windows, which can take ten minutes and is not tested |
 | Installer, releases | scripts of one line, [a page](INSTALL.md) for people and coding agents, and a workflow that drafts a release from a tag. Continuous integration installs from a local web server on all three systems, on Windows also as an ordinary account at a screen | trials on ordinary computers, above all Windows and macOS |
 | Long memory, fetch, GPU, temperatures, container names | | not started |
@@ -22,7 +36,7 @@ The six tests of [MVP.md](MVP.md#it-works-when):
 | | Test | State |
 |---|---|---|
 | 1 | Five scripted incidents | [passed](BENCHMARKS.md#five-incidents) twice, with the right culprit first in all ten runs. atop and below ran next to it as root |
-| 2 | 24 hours of recording | [done on a server](BENCHMARKS.md#first-24-hours): CPU and the memory of the process are within the goal, the memory systemd counts is not. A desktop is under way |
+| 2 | 24 hours of recording | [done on a server](BENCHMARKS.md#first-24-hours): CPU and the memory of the process are within the goal, the memory systemd counts is not. [On a desktop](BENCHMARKS.md#on-a-desktop) there were no gaps and the memory fits, but CPU and written data missed their goals by a factor of two and three. Both were worked on since. Half an hour next to the old version showed 0.124 % of a core instead of 0.221, and half the writes |
 | 3 | Size limit | passed on Linux, in memory after every write and in a [real storm](../probes/README.md#endurepy) of 600 processes that change their names and about 200 programs per second. The size was looked at every few milliseconds there, not after every write |
 | 4 | `kill -9`, full disk, cut-off file | passed on Linux with [real processes](../probes/README.md#endurepy) and a small file system. A power failure was not tried |
 | 5 | Secrets | passed on Linux with [real processes](../probes/README.md#secretspy), for the recording, the log and all answers. On macOS and Windows not tested |
@@ -30,11 +44,12 @@ The six tests of [MVP.md](MVP.md#it-works-when):
 
 **Next, in this order:**
 
-1. Finish test 2 on a desktop and publish its numbers.
+1. Compare the newest recorder with the old one on a desktop again, for half an hour. Then merge it, publish a test version and repeat the 24 hours with it.
 2. Collect what testers of 0.1.0-alpha.4 report. This can be done next to step 1.
-3. Decide with the results, and without test 6 for now: release 0.1, or change course as described in [MVP.md](MVP.md#when-we-stop-or-change-course).
+3. Decide with the results, and without test 6 for now: release 0.1 as the minimal version, or change course as described in [MVP.md](MVP.md#when-we-stop-or-change-course). A CPU goal missed by a few hundredths is published as missed, but does not hold 0.1 back.
+4. Merge Blood 0.0.28 and the desktop part, and try both on ordinary computers with Linux, macOS and Windows. That becomes 0.2.
 
-After that comes the desktop, see D32 in [DECISIONS.md](DECISIONS.md). It is being tried on a branch. O5 decides whether fetch comes first.
+O5 decides whether fetch comes before 0.3.
 
 ## What changed from the first idea
 
@@ -52,8 +67,8 @@ Containers move forward as well. Their figures come from control groups, which a
 
 | Version | Contents | Done when |
 |---|---|---|
-| **0.1 Recorder** | record, history, `--at`, inspect, doctor, size limit | all tests in [MVP.md](MVP.md) pass |
-| **0.2 Desktop** | a [window](../desktop/README.md) with the history and the settings, an [icon in the taskbar](../tray/README.md) with the load, both in the installer | on an ordinary Linux, macOS and Windows computer somebody switches both on and off without help, and the icon stays below 20 MB and 0.2 % of a core on Linux |
+| **0.1 Minimal** | record, terminal view, history, `--at`, inspect, doctor, size limit, `setup`, installer | all tests in [MVP.md](MVP.md) pass |
+| **0.2 Full** | a window with the history and the settings, a monitor in the taskbar, and the choice between Minimal and Full in the installer | on an ordinary Linux, macOS and Windows computer somebody installs either one, switches the taskbar on and off and goes from one to the other without help. The taskbar monitor stays below 20 MB and 0.2 % of a core on Linux |
 | **0.3 Time machine and long memory** | what the terminal view still lacks: process tree. A week can be scrubbed without visible delay, and three new users find an incident without help. Minute and quarter-hour data, stored incidents that keep culprits, compare two ranges, CSV export, `forget` | a spike from three weeks ago still names its cause, inside the same size limit |
 | **0.4 Fetch** | `marrow fetch`, logos, minimal and JSON output, 24-hour line | starts fast enough for a shell login, see [BENCHMARKS.md](BENCHMARKS.md) |
 | **0.5 Hardware and containers** | container names, temperatures, AMD, Intel and NVIDIA GPUs, arm64 | missing hardware or rights never break the rest |

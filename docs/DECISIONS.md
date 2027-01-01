@@ -66,6 +66,22 @@ Newest last. A decision can be changed by a new entry that says why.
 
 **D31. Blood is pinned to 0.0.28.** (2026-12-31) The reason is the tray icon of the desktop version: the package we want to try for it needs 0.0.28. This replaces the number in D7, not the rule. [BLOOD.md](BLOOD.md#upgrade-policy)
 
+**D32. The desktop version moves forward to 0.2, as two more programs.** (2026-12-31) A window to look at the history and to switch things, and icons in the taskbar that show the load all the time. This replaces the "after 1.0" in D8. The process tree and the trial with new users move to 0.3. They are programs of their own, because the window needs more than 100 MB on some systems and may not run all the time, and because the recorder shall not link graphics libraries. Files are all they share: the window calls `marrow setup` for the recording, and the icon goes away when its file is gone. An experiment ran on all three systems in continuous integration before this was written. [tray/README.md](../tray/README.md)
+
+**D33. The icons are drawn with an adapted copy of `blood-menubar`.** (2026-12-31) Blood has no taskbar icon. The package (MIT, 0.7.0) shows neither pictures of our own nor several icons of one program on Linux, both of which the design needs. So `tray/src/bar` holds the parts we use, about 1,000 lines, with pictures added and everything else removed. Its README names the origin and the commit. The price is that fixes from there have to be carried over by hand.
+
+**D34. Settings are a small window of fixed size, apart from the history.** (2026-12-31) It cannot be made bigger where the system lets a program say so. Where it does not, the content stays in the middle. There is no main switch for the taskbar: it is on while at least one icon is. The texts exist in English and German.
+
+**D35. The window and the icons are one more archive, and the installer asks.** (2026-12-31) Most of the download is the window, and a server needs neither. The answer without typing anything is no. An update brings along what is there. On macOS the window is an app in `~/Applications`, signed without a certificate like the other programs, see D23. Its icon there and on Windows is put in when packing, from the same drawing the window shows. On Linux everything but wgpu-native comes from the system, so the window needs glibc 2.38, more than the command does. [INSTALL.md](INSTALL.md)
+
+**D36. Any program of the same user may talk to the icons.** (2026-12-31) On Linux they listen on the session bus and, like every tray icon, cannot tell who clicks. Another program can open the window, end the icons or remove them from the taskbar. It could do the same without them, so there is no check. What it sends must not break anything: messages are limited in length and answers are always written anew. Names of programs are cleaned before they reach a menu.
+
+**D37. Blocks are synced every ten minutes, not every minute.** (2027-01-01) Every block is still written at once, so a crash of the recorder loses a minute at most and views see it immediately. Only a power failure can cost more. On a desktop with Btrfs the recorder wrote 57 MB a day for 15 MB of history, because every sync makes Btrfs write its own data too. [STORAGE.md](STORAGE.md)
+
+**D38. Marrow comes in two sizes, Minimal and Full.** (2027-01-01) Minimal is the recorder and the terminal view, Full adds the window and the monitor in the taskbar. Minimal is 0.1, because it is nearly complete. Full is 0.2, because nobody has tried it on an ordinary computer yet. This replaces the "after 1.0" in D8. The process tree and the trial with new users move to 0.3. [ROADMAP.md](ROADMAP.md#two-ways-to-install-it)
+
+**D39. A CPU goal missed by hundredths does not hold 0.1 back.** (2027-01-01) The goal stays 0.1 % of a core and the number is published as missed. Going further would mean reading less or less often, which costs answers.
+
 ## Provisional
 
 **P3. Commands.** Of the proposed list we would keep `record`, `history`, `inspect`, `compare`, `export`, `fetch` and `doctor`.
@@ -78,16 +94,6 @@ Newest last. A decision can be changed by a new entry that says why.
 | `config` | `setup`, or edit the file | nothing to add |
 | `gui` | separate `marrow-desktop` | graphics libraries stay out |
 | `version` | `--version` | convention |
-
-**D32. The desktop version moves forward to 0.2, as two more programs.** (2026-12-31) A window to look at the history and to switch things, and icons in the taskbar that show the load all the time. This replaces the "after 1.0" in D8. The process tree and the trial with new users move to 0.3. They are programs of their own, because the window needs more than 100 MB on some systems and may not run all the time, and because the recorder shall not link graphics libraries. Files are all they share: the window calls `marrow setup` for the recording, and the icon goes away when its file is gone. An experiment ran on all three systems in continuous integration before this was written. [tray/README.md](../tray/README.md)
-
-**D33. The icons are drawn with an adapted copy of `blood-menubar`.** (2026-12-31) Blood has no taskbar icon. The package (MIT, 0.7.0) shows neither pictures of our own nor several icons of one program on Linux, both of which the design needs. So `tray/src/bar` holds the parts we use, about 1,000 lines, with pictures added and everything else removed. Its README names the origin and the commit. The price is that fixes from there have to be carried over by hand.
-
-**D34. Settings are a small window of fixed size, apart from the history.** (2026-12-31) It cannot be made bigger where the system lets a program say so. Where it does not, the content stays in the middle. There is no main switch for the taskbar: it is on while at least one icon is. The texts exist in English and German.
-
-**D35. The window and the icons are one more archive, and the installer asks.** (2026-12-31) Most of the download is the window, and a server needs neither. The answer without typing anything is no. An update brings along what is there. On macOS the window is an app in `~/Applications`, signed without a certificate like the other programs, see D23. Its icon there and on Windows is put in when packing, from the same drawing the window shows. On Linux everything but wgpu-native comes from the system, so the window needs glibc 2.38, more than the command does. [INSTALL.md](INSTALL.md)
-
-**D36. Any program of the same user may talk to the icons.** (2026-12-31) On Linux they listen on the session bus and, like every tray icon, cannot tell who clicks. Another program can open the window, end the icons or remove them from the taskbar. It could do the same without them, so there is no check. What it sends must not break anything: messages are limited in length and answers are always written anew. Names of programs are cleaned before they reach a menu.
 
 ## Open
 
