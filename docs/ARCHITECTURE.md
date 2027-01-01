@@ -107,6 +107,13 @@ Every 10 seconds it wakes, reads, encodes and sleeps. Once a minute it writes on
 
 On Linux it keeps the files of processes and control groups open between samples, at most 900 and fewer if the limit for open files is low. Opening a file of the kernel costs more than reading it. An open file belongs to one process, so a reused process number cannot be mixed up. What was not kept open is opened every time, with the same result.
 
+It also leaves out what cannot have changed:
+
+- A control group that used no CPU time since the last sample had no process that ran. Its processes and its memory keep their values. Its disk use is still read, because the kernel can write for it later.
+- A thread of the kernel that ran for less than a hundredth of a second keeps its values. `schedstat` tells that for half the price of `stat`.
+
+Once a minute everything is read. So the memory of an idle program that was swapped out, its parent if that one ended, and the changing names of idle `kworker` threads can be up to a minute old. The user of a process is read when it is new, a minute later and then every ten minutes.
+
 A user service sees everything in the table above marked "yes". A system service with more rights is a later option for complete disk figures and short-lived processes. Process accounting, the kernel's process events and eBPF all need privileges. Which of them is worth it depends on feasibility check 2.
 
 A user service stops at logout unless lingering is enabled. `marrow doctor` reports this and other blind spots.

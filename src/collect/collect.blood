@@ -39,6 +39,8 @@ pub struct Collector {
     priv known: Vec<Known>,
     /// The open files of control groups on Linux, by the id of their rows.
     priv groups: Map<u64, KeptGroup>,
+    /// Set by [[Collector.refresh]]: the next snapshot reads everything.
+    priv all_due: bool,
     /// How many files are open, and how many may be.
     priv kept: u64,
     priv kept_max: u64,
@@ -69,7 +71,7 @@ pub fn Collector.new() -> Collector needs { std.sys.Fs } { Collector.on(std.os.t
 /// The collector of a certain system. The one for Linux reads only files, so tests can run it
 /// against stored files on every system.
 pub fn Collector.on(on: std.os.Os) -> Collector needs { std.sys.Fs } {
-    let c = Collector { names: marrow.model.Names.new(), on, known: [], groups: Map.new(), kept: 0, kept_max: 0, disks: [], cards: [], buf: std.bytes.Bytes.with_capacity(16_384), seen: Map.new(), port: 0 }
+    let c = Collector { names: marrow.model.Names.new(), on, known: [], groups: Map.new(), all_due: true, kept: 0, kept_max: 0, disks: [], cards: [], buf: std.bytes.Bytes.with_capacity(16_384), seen: Map.new(), port: 0 }
     if on is .Linux { c.kept_max = c.room() }
     c.refresh()
     c
