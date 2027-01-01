@@ -18,8 +18,8 @@ pub service Kernel {
     fn is_foreign(path: str) -> bool fails { std.sys.IoError };
     /// The name of this machine, empty if it cannot be read.
     fn host_name() -> str;
-    /// Reads once from the start of an open file into the free room of `into`. Returns how many
-    /// bytes there were.
+    /// Reads once from the start of an open file onto the end of `into`, at most 8192 bytes.
+    /// Returns how many there were.
     fn read_start(fd: std.os.Fd, mut into: std.bytes.Bytes) -> u64 fails { std.sys.IoError };
 }
 

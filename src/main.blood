@@ -213,7 +213,7 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Proc
             _ => { std.sys.Stdio.write_out(u.message) catch { std.sys.IoError { .. } => return 1 }; 0 },
         },
     }
-    provide { marrow.collect.DarwinSys, marrow.collect.WindowsSys, marrow.collect.OwnKernel, terminal.HostSys, std.os.Libc, std.os.ExitCleanup } { command(move c) }
+    provide { marrow.collect.LinuxSys, marrow.collect.DarwinSys, marrow.collect.WindowsSys, marrow.collect.OwnKernel, terminal.HostSys, std.os.Libc, std.os.ExitCleanup } { command(move c) }
 }
 
 priv fn command(move c: Cli) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Signals, std.sys.Stdio, marrow.collect.Kernel, marrow.collect.WindowsSys, terminal.HostSys, std.os.Libc, std.os.ExitCleanup } {

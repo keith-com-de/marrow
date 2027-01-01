@@ -190,6 +190,7 @@ test "a thread of the kernel is read when it ran, or after a minute" {
         put("/proc/3/stat", line.replace("0:1", "0:1-idle"))?
         s = c.snapshot()?
         assert c.names.list[s.processes[0].name.to_u64()] == "kworker/0:1-events"
+        change("/proc/3/schedstat", "6010000001 7 9\n")?
         c.refresh()
         s = c.snapshot()?
         assert c.names.list[s.processes[0].name.to_u64()] == "kworker/0:1-idle"

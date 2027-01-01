@@ -141,7 +141,7 @@ test "Windows: the number of starts fills an identifier" {
 }
 
 test "this machine answers" {
-    provide { DarwinSys, WindowsSys, std.sys.Host, OwnKernel } {
+    provide { LinuxSys, DarwinSys, WindowsSys, std.sys.Host, OwnKernel } {
         let c = Collector.new()
         assert c.boot_id()?.len() == 36
         assert c.boot_id()? == c.boot_id()?

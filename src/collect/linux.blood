@@ -229,7 +229,7 @@ struct Known {
     stat: Kept = Kept {},
     io: Kept = Kept {},
     kernel: bool = false,
-    /// Hundredths of a second a thread of the kernel ran, by `schedstat`.
+    /// Nanoseconds a thread of the kernel ran until its `stat` was read, by `schedstat`.
     ran: i64 = -1,
 }
 
@@ -262,8 +262,10 @@ struct Kept { raw: i32 = -1 }
 const KEPT_MAX: u64 = 900
 /// What the rest of the program may need.
 const KEPT_SPARE: i64 = 100
-/// No file that stays open is longer than this.
-const READ_MAX: u64 = 16_384
+/// A thread of the kernel that ran for less than a hundredth of a second is read once a minute.
+const RAN_STEP: i64 = 10_000_000
+/// What fits into one call. A longer file does not stay open.
+const READ_MAX: u64 = 8192
 
 /// How many files may stay open under the limits of this program.
 fn Collector.room(mut c: Collector) -> u64 needs { std.sys.Fs } {
@@ -306,8 +308,9 @@ priv fn Collector.load_new(mut c: Collector, mut kept: Kept, path: str) -> bool 
     kept.raw = std.os.into_raw(move fd)
     c.kept += 1
     if c.read_kept(kept) { return true }
+    // It just ended, or is too long for one call.
     c.let_go(mut kept)
-    false
+    c.load(path)
 }
 
 /// Reads an open file from its start into the shared buffer. In one call, because the kernel makes
@@ -404,11 +407,13 @@ priv fn Collector.read_processes(mut c: Collector, mut s: marrow.model.Snapshot)
             continue
         }
         // Most processes are threads of the kernel that hardly ever run. Theirs is the same time
-        // as in `stat`, and costs half as much to read. Once a minute the rest is read as well.
+        // as in `stat`, and costs half as much to read.
         if about.kernel {
-            let ran = if c.read_kept(about.stat) { (number_at(c.buf.view_of(), 0) ?? 0) / 10_000_000 } else { marrow.model.UNKNOWN }
+            let ran = if c.read_kept(about.stat) { number_at(c.buf.view_of(), 0) ?? 0 } else { marrow.model.UNKNOWN }
+            let same = ran == about.ran || !about.due && ran / RAN_STEP == about.ran / RAN_STEP
             // The administrator can see its disk use too, and that may change without much time.
-            if ran >= 0 && ran == about.ran && !about.due && about.io_denied {
+            if ran >= 0 && about.ran >= 0 && same && about.io_denied {
+                about.due = false
                 denied += 1
                 known.push(about)
                 s.processes.push(about.row)
@@ -436,7 +441,7 @@ priv fn Collector.read_processes(mut c: Collector, mut s: marrow.model.Snapshot)
         about.due = false
         if p.kernel && !about.kernel {
             about.kernel = true
-            if c.load_new(mut about.stat, "/proc/$id/schedstat") { about.ran = (number_at(c.buf.view_of(), 0) ?? 0) / 10_000_000 }
+            if c.load_new(mut about.stat, "/proc/$id/schedstat") { about.ran = number_at(c.buf.view_of(), 0) ?? marrow.model.UNKNOWN }
         }
         row.group = about.group
         row.v[marrow.model.UID] = about.uid
