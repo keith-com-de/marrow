@@ -18,9 +18,9 @@ pub service Kernel {
     fn is_foreign(path: str) -> bool fails { std.sys.IoError };
     /// The name of this machine, empty if it cannot be read.
     fn host_name() -> str;
-    /// Reads once from the start of an open file, at most `most` bytes, onto the end of `into`.
-    /// Returns how many there were.
-    fn read_start(fd: std.os.Fd, most: u64, mut into: std.bytes.Bytes) -> u64 fails { std.sys.IoError };
+    /// Reads once from the start of an open file into the free room of `into`. Returns how many
+    /// bytes there were.
+    fn read_start(fd: std.os.Fd, mut into: std.bytes.Bytes) -> u64 fails { std.sys.IoError };
 }
 
 /// Enough for Linux and for tests.
@@ -29,7 +29,7 @@ pub layer NoKernel: Kernel needs { std.sys.Fs } {
     fn boot_id() -> str fails { std.sys.IoError } { fail unsupported() }
     fn is_foreign(_path: str) -> bool fails { std.sys.IoError } { false }
     fn host_name() -> str { "" }
-    fn read_start(fd: std.os.Fd, most: u64, mut into: std.bytes.Bytes) -> u64 fails { std.sys.IoError } { std.sys.Fs.read_at(fd, 0, most, mut into)? }
+    fn read_start(fd: std.os.Fd, mut into: std.bytes.Bytes) -> u64 fails { std.sys.IoError } { std.sys.Fs.read_at(fd, 0, READ_MAX, mut into)? }
 }
 
 /// Takes snapshots. It keeps what need not be read every time.

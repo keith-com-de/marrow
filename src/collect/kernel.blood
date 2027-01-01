@@ -2,7 +2,7 @@
 namespace marrow.collect
 
 /// The system this program was built for.
-pub layer OwnKernel: Kernel needs { DarwinSys, WindowsSys, std.sys.Env, std.os.Libc } {
+pub layer OwnKernel: Kernel needs { DarwinSys, WindowsSys, std.sys.Env, std.sys.Fs, std.os.Libc } {
     fn read(mut c: Collector, mut s: marrow.model.Snapshot) fails { std.sys.IoError } {
         match std.os.target() {
             .MacOs => c.read_darwin(mut s)?,
@@ -30,10 +30,8 @@ pub layer OwnKernel: Kernel needs { DarwinSys, WindowsSys, std.sys.Env, std.os.L
             .Linux | .Wasm => "",
         }
     }
-    fn read_start(fd: std.os.Fd, most: u64, mut into: std.bytes.Bytes) -> u64 fails { std.sys.IoError } {
-        try {
-            let _ = fd.lseek(0, 0)?
-            into.read_from_fd_upto(fd, most)?
-        } catch { std.os.Errno { code } => fail std.sys.io_of(code, "") }
+    fn read_start(fd: std.os.Fd, mut into: std.bytes.Bytes) -> u64 fails { std.sys.IoError } {
+        let _ = fd.lseek(0, 0) catch { std.os.Errno { code } => fail std.sys.io_of(code, "") }
+        std.sys.Fs.read_some(fd, mut into)?
     }
 }

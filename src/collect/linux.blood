@@ -292,7 +292,7 @@ priv fn Collector.load_kept(mut c: Collector, mut kept: Kept, path: str) -> bool
 priv fn Collector.read_kept(mut c: Collector, kept: Kept) -> bool needs { Kernel } {
     c.buf.clear()
     let fd = std.os.from_raw(kept.raw)
-    let n = Kernel.read_start(fd, READ_MAX, mut c.buf) catch { std.sys.IoError { .. } => READ_MAX }
+    let n = Kernel.read_start(fd, mut c.buf) catch { std.sys.IoError { .. } => READ_MAX }
     let _ = std.os.into_raw(move fd)
     n < READ_MAX
 }
