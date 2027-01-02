@@ -1,5 +1,7 @@
 # Builds, tests and records on all three systems, and installs the real background service there.
 # A tag such as v0.1.0 also puts the same programs into a draft of a release. A person publishes it.
+# A tag cannot be changed later, so a branch such as probe/release-0.1 puts the files together first
+# and leaves them as an artifact.
 name: platforms
 on:
   push:
@@ -148,20 +150,13 @@ jobs:
         shell: powershell
         run: .\probes\desk.ps1 marrow.exe
   desktop:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/probe/release-')
     uses: ./.github/workflows/desktop.yml
-  draft:
-    if: startsWith(github.ref, 'refs/tags/v')
+  files:
+    if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/probe/release-')
     needs: [try, desktop]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    permissions:
-      contents: write
-      id-token: write
-      attestations: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -174,15 +169,39 @@ jobs:
       - name: Fill the installers
         run: |
           chmod +x release/marrow-linux-x64
-          test "v$(release/marrow-linux-x64 --version | cut -d ' ' -f 2)" = "$TAG"
+          version=$(release/marrow-linux-x64 --version | cut -d ' ' -f 2)
+          case "$GITHUB_REF" in refs/tags/*) test "v$version" = "$GITHUB_REF_NAME" ;; esac
           cp packaging/LICENSES.txt release/
-          python3 packaging/release.py release "${TAG#v}"
+          python3 packaging/release.py release "$version"
           cat release/SHA256SUMS
+          sed "s/@VERSION@/$version/g" packaging/notes.md > notes.md
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release
+          path: |
+            release
+            notes.md
+          if-no-files-found: error
+  draft:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [files]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: release/*
       - name: Make the draft
         run: |
-          sed "s/@VERSION@/${TAG#v}/g" packaging/notes.md > notes.md
           case "$TAG" in *-*) early=--prerelease ;; *) early= ;; esac
-          gh release create "$TAG" release/* --draft $early --verify-tag --title "Marrow ${TAG#v}" --notes-file notes.md
+          gh release create "$TAG" release/* -R "$GITHUB_REPOSITORY" --draft $early --verify-tag --title "Marrow ${TAG#v}" --notes-file notes.md
