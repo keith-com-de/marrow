@@ -15,17 +15,22 @@ priv fn sample() -> App {
         a.points.push(marrow.model.Point { wall_ms: t, span_ms: 10_000, cpu: if busy { 990 } else { 100 }, memory: 300, disk_wait: 0, net: 0, cpu_wait: 0, memory_wait: 0, disk: 0 })
     }
     a.spikes = marrow.timeline.spikes(a.points)
+    a.survey()
     a
+}
+
+priv fn put(mut w: ui.Scene<Msg>, mut a: App, input: ui.Input) {
+    w.input_with(mut a, input, draw) { mut a, move m, move c =>
+        let _ = a.apply(m)
+        move c
+    }
 }
 
 priv fn send(mut a: App, input: ui.Input) {
     let w = ui.Scene.open<Msg>(1024, W, H)
     let sh = ui.FakeShell {}
     let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
-    w.input_with(mut a, input, draw) { mut a, move m, move c =>
-        let _ = a.apply(m)
-        move c
-    }
+    put(mut w, mut a, input)
 }
 
 /// The place on the screen of a moment, given in thousandths of the graphs.
@@ -33,16 +38,100 @@ priv fn x_of(place: f32) -> f32 { PAD + SIDE + (W - PAD * 2.0 - SIDE * 2.0) * pl
 
 test "a click on a graph goes to the moment under the pointer" {
     let a = sample()
-    send(mut a, .Down { x: x_of(500.0), y: 150.0 })
+    send(mut a, .Down { x: x_of(500.0), y: NEAR_Y })
     assert !a.is_live()
     let off = a.moment() - (NOW - 5_400_000)
     assert off <= 0 && off > -30_000
 }
 
-test "the wheel zooms and keeps the moment under the pointer" {
+/// A place on the far timeline.
+const FAR_Y: f32 = 80.0
+const NEAR_Y: f32 = 220.0
+
+test "the wheel goes through the spans of the terminal, wherever the pointer is above the table" {
+    for y in [FAR_Y, NEAR_Y, 128.0, 400.0] {
+        for x in [40.0f32, 640.0, 1240.0] {
+            let a = sample()
+            send(mut a, .Wheel { x, y, dy: 120.0 })
+            assert a.goal_ms == 32_400_000 && a.is_live()
+            send(mut a, .Wheel { x, y, dy: -120.0 })
+            send(mut a, .Wheel { x, y, dy: -120.0 })
+            assert a.goal_ms == 3_600_000
+        }
+    }
     let a = sample()
-    send(mut a, .Wheel { x: x_of(500.0), y: 150.0, dy: -40.0 })
-    assert a.span_ms < 10_800_000
+    send(mut a, .Wheel { x: 300.0, y: 740.0, dy: 120.0 })
+    assert a.goal_ms == 10_800_000
+}
+
+test "a touchpad needs some way for one span, and with shift the wheel moves through time" {
+    let a = sample()
+    let _ = a.apply(.Wheel(-25.0, true))
+    let _ = a.apply(.Wheel(-25.0, true))
+    assert a.goal_ms == 10_800_000
+    let _ = a.apply(.Wheel(-25.0, true))
+    assert a.goal_ms == 3_600_000
+    let _ = a.apply(.Pan(-120))
+    assert a.moment() < NOW - 400_000 && a.end() < NOW
+    for _ in 0..3 { let _ = a.apply(.Pan(120)) }
+    assert a.is_live()
+}
+
+test "zooming while looking back keeps the cursor in its place" {
+    let a = sample()
+    a.go(NOW - 5_400_000)
+    let before = (a.moment() - a.start()) * 1000 / a.span_ms
+    let _ = a.apply(.Zoom(true))
+    for _ in 0..50 { a.glide(200) }
+    assert !a.is_gliding() && a.span_ms == 3_600_000
+    let off = (a.moment() - a.start()) * 1000 / a.span_ms - before
+    assert off <= 2 && off >= -2
+}
+
+test "the cursor can be dragged, and rests when the button is up" {
+    let a = sample()
+    let w = ui.Scene.open<Msg>(1024, W, H)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
+    put(mut w, mut a, .Down { x: x_of(500.0), y: NEAR_Y })
+    let first = a.moment()
+    put(mut w, mut a, .Move { x: x_of(300.0), y: NEAR_Y })
+    assert a.moment() < first - 2_000_000
+    // Above the graphs it is still the same drag.
+    put(mut w, mut a, .Move { x: x_of(200.0), y: 10.0 })
+    let last = a.moment()
+    assert last < first - 3_000_000
+    put(mut w, mut a, .Up { x: x_of(200.0), y: 10.0 })
+    put(mut w, mut a, .Move { x: x_of(600.0), y: NEAR_Y })
+    assert a.moment() == last && a.held is .None
+}
+
+test "a click on the far timeline brings the bracket there, and it does not run away while dragging" {
+    let a = sample()
+    // Two days, so that the far timeline has somewhere to go.
+    a.points = []
+    for i in 0..2880i64 { a.points.push(marrow.model.Point { wall_ms: NOW - (2879 - i) * 60_000, span_ms: 60_000, cpu: 100, memory: 300, disk_wait: 0, net: 0, cpu_wait: 0, memory_wait: 0, disk: 0 }) }
+    a.survey()
+    send(mut a, .Down { x: x_of(500.0), y: FAR_Y })
+    let off = a.moment() - (NOW - 43_200_000)
+    assert off.abs() <= 90_000
+    assert ((a.start() + a.end()) / 2 - a.moment()).abs() <= 1
+    let from = a.far.from_ms
+    let _ = a.apply(.Hover(.Far, 20))
+    let there = a.moment()
+    let _ = a.apply(.Hover(.Far, 20))
+    assert a.far.from_ms == from && a.moment() == there
+    let _ = a.apply(.Release)
+    assert a.far.from_ms < from && a.moment() == there
+}
+
+test "a click into a gap stays in the gap" {
+    let a = sample()
+    let kept: Vec<marrow.model.Point> = []
+    for p in a.points { if p.wall_ms < NOW - 7_200_000 || p.wall_ms > NOW - 3_600_000 { kept.push(p) } }
+    a.points = kept
+    let _ = a.apply(.Press(.Near, 500))
+    assert (a.moment() - (NOW - 5_400_000)).abs() < 30_000
 }
 
 test "only the rows near the visible ones are laid out" {
@@ -63,23 +152,14 @@ test "keys step back, find the spike and return to the present" {
     assert a.is_live()
 }
 
-test "zooming while looking back keeps the moment under the pointer" {
-    let a = sample()
-    a.go(NOW - 5_400_000)
-    let before = a.time_at(500)
-    let _ = a.apply(.Zoom(400, 500))
-    let off = a.time_at(500) - before
-    assert off <= 1000 && off >= -1000
-}
-
 test "columns keep the highest value and leave gaps open" {
     let a = sample()
-    let c = a.columns(100, { p => p.cpu })
+    let c = a.columns(100, a.start(), a.span_ms, { p => p.cpu })
     let top: i64 = 0
     for x in c { top = std.num.max(top, x) }
     assert top == 990
     a.span_ms = 21_600_000
-    assert a.columns(100, { p => p.cpu })[0] == -1
+    assert a.columns(100, a.start(), a.span_ms, { p => p.cpu })[0] == -1
 }
 
 test "a switch asks once, and rests until it is done" {

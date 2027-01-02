@@ -297,4 +297,4 @@ Marrow reports who used what. It does not claim to know why.
 
 ## Desktop, later
 
-Same roles, same rules, same time cursor. The window adds a smooth zoom, a wider range on one screen and several graphs side by side. It uses the system font for text and a monospaced one for numbers. It does not imitate a terminal. A [prototype](../desktop/README.md) follows these rules.
+Same roles, same rules, same time cursor. The far timeline with its bracket and the wheel work as in the terminal, the window only glides from one span to the next. It adds a wider range on one screen and several graphs side by side. It uses the system font for text and a monospaced one for numbers. It does not imitate a terminal. A [prototype](../desktop/README.md) follows these rules.

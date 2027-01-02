@@ -3,12 +3,15 @@ namespace marrow.desktop
 
 @derive(Copy)
 pub enum Msg {
-    /// The pointer went down or was dragged over the graphs: a moment, in thousandths of the width.
-    At(i64),
-    /// The pointer moves over the graphs. Below zero it has left.
-    Hover(i64),
-    /// Wheel over the graphs: how much closer, in thousandths, and around which place.
-    Zoom(i64, i64),
+    /// The pointer went down on a timeline, at a place in thousandths of its width.
+    Press(Line, i64),
+    /// It moves over one, or is dragged from there. Below zero it has left.
+    Hover(Line, i64),
+    Release,
+    /// Points the wheel turned, below zero for closer, and whether they come from a touchpad.
+    Wheel(f32, bool),
+    Zoom(bool),
+    /// Moves through time, in thousandths of what the graphs show.
     Pan(i64),
     Step(i64),
     Spike(bool),
@@ -24,10 +27,27 @@ pub enum Msg {
     Quit,
 }
 
+/// The two timelines: the graphs, and the far one above them that shows where one is.
+@derive(Copy, Eq)
+pub enum Line { Near, Far }
+
 pub struct Note { pub title: str, pub figures: str, pub group: str = "" }
 
-const SPAN_MIN: i64 = 120_000
-const SPAN_MAX: i64 = 2_592_000_000
+/// The spans one zooms through, the same as in the terminal.
+const SPANS: [i64; 9] = [600_000, 1_800_000, 3_600_000, 10_800_000, 32_400_000, 86_400_000, 259_200_000, 604_800_000, 2_592_000_000]
+/// How far fingers move on a touchpad for one of them.
+const TOUCH: f32 = 60.0
+/// Columns of the far timeline.
+const FAR: u64 = 600
+
+/// What the far timeline shows. It is kept, because a month of it is too much work for every move of the pointer.
+pub struct Far {
+    pub from_ms: i64 = 0,
+    pub span_ms: i64 = 0,
+    priv points: u64 = 0,
+    /// Processor, memory, disk, network.
+    pub rows: Vec<Vec<i64>> = [],
+}
 
 pub struct App {
     pub host: str = "",
@@ -38,9 +58,16 @@ pub struct App {
     /// `None` follows the present.
     pub cursor: Option<i64> = .None,
     pub edge_ms: i64 = 0,
+    /// What the graphs cover. After zooming it glides to `goal_ms`.
     pub span_ms: i64 = 10_800_000,
+    pub goal_ms: i64 = 10_800_000,
+    pub far: Far = Far {},
     /// Place of the pointer over the graphs in thousandths of their width, below zero if it is elsewhere.
     pub hover: i64 = -1,
+    pub hover_far: i64 = -1,
+    /// The timeline the cursor is being dragged on.
+    pub held: Option<Line> = .None,
+    priv turned: f32 = 0.0,
     pub sort: marrow.show.Sort = .Cpu,
     pub frame: Option<marrow.model.Frame> = .None,
     pub names: marrow.model.Names,
@@ -90,21 +117,108 @@ pub fn App.arrange(mut a: App) {
     a.order = order
 }
 
+/// Moves to a moment and keeps it on the graphs.
 pub fn App.go(mut a: App, ms: i64) {
-    let i = a.point_before(ms) ?? { if a.points.len() == 0 { return }; 0 }
-    let to = a.points[i].wall_ms
+    if a.points.len() == 0 { return }
     if a.cursor is .None { a.edge_ms = a.now_ms }
+    let to = std.num.min(std.num.max(ms, a.points[0].wall_ms), a.points[a.points.len() - 1].wall_ms)
     a.cursor = .Some(to)
-    if to > a.edge_ms { a.edge_ms = std.num.min(to + a.span_ms / 10, a.now_ms) }
-    if to < a.edge_ms - a.span_ms { a.edge_ms = std.num.min(to + a.span_ms / 2, a.now_ms) }
+    // A step over the edge moves the picture a little. A jump lands in the middle, so that one
+    // sees what led to it.
+    let out = std.num.max(to - a.edge_ms, a.edge_ms - a.span_ms + 1 - to)
+    if out <= 0 { return }
+    let margin = if out > a.span_ms / 10 { a.span_ms / 2 } else { a.span_ms / 20 }
+    a.edge_ms = std.num.min(if to > a.edge_ms { to + margin } else { to + a.span_ms - margin }, std.num.max(a.now_ms, to))
 }
 
-priv fn App.zoom(mut a: App, closer: i64, place: i64) {
-    let fixed = a.time_at(place)
-    let span = std.num.min(std.num.max(a.span_ms * 1000 / std.num.max(1000 + closer, 100), SPAN_MIN), SPAN_MAX)
-    // The moment under the pointer stays under the pointer. Live, the present stays at the edge.
-    a.edge_ms = std.num.min(fixed + span * (1000 - place) / 1000, a.now_ms)
-    a.span_ms = span
+/// What the far timeline covers, as in the terminal: much more than the graphs, but never more than 30 days.
+pub fn App.far_span(a: App) -> i64 {
+    let s = a.goal_ms
+    if s <= 10_800_000 { 86_400_000 } else if s <= 32_400_000 { 259_200_000 } else if s <= 86_400_000 { 604_800_000 } else { 2_592_000_000 }
+}
+
+/// It ends in the present as long as possible, then moves by halves, so that it mostly stands still.
+priv fn App.far_end(a: App) -> i64 {
+    let half = a.far_span() / 2
+    if a.goal_ms >= a.far_span() { return a.end() }
+    std.num.max(a.now_ms - std.num.max(a.now_ms - a.end() - half / 2, 0) / half * half, a.end())
+}
+
+/// Brings the far timeline up to date. While somebody drags on it, it must not move away under the pointer.
+pub fn App.survey(mut a: App) {
+    if a.held == .Some(Line.Far) { return }
+    let span = a.far_span()
+    let from = a.far_end() - span
+    if a.far.from_ms == from && a.far.span_ms == span && a.far.points == a.points.len() { return }
+    a.far = Far {
+        from_ms: from, span_ms: span, points: a.points.len(),
+        rows: [a.columns(FAR, from, span, { p => p.cpu }), a.columns(FAR, from, span, { p => p.memory }), a.columns(FAR, from, span, { p => p.disk_wait }), a.columns(FAR, from, span, { p => p.net })],
+    }
+}
+
+/// Goes to what was recorded at a place on a timeline. In a gap it stays in the gap.
+priv fn App.point_to(mut a: App, line: Line, place: i64) {
+    let (from, span) = match line { .Near => (a.start(), a.span_ms), .Far => (a.far.from_ms, a.far.span_ms) }
+    let ms = std.num.min(from + std.num.max(span * place / 1000, 1), a.now_ms)
+    let i = if a.point_before(ms) is .Some(k) { if a.points[k].wall_ms > ms - span / 1000 { k } else { k + 1 } } else { 0 }
+    let here = i < a.points.len() && a.points[i].wall_ms - a.points[i].span_ms < ms
+    a.go(if here { a.points[i].wall_ms } else { ms })
+    // The bracket follows the pointer instead of waiting until it is pushed.
+    if line == .Far { a.edge_ms = std.num.min(a.moment() + a.span_ms / 2, a.now_ms) }
+}
+
+/// One span closer or further. The cursor stays where it is on the screen, and live the present does.
+priv fn App.zoom(mut a: App, closer: bool) {
+    let to = a.goal_ms
+    if closer { for s in SPANS { if s < a.goal_ms { to = s } } }
+    else { for s in SPANS { if s > a.goal_ms { to = s; break } } }
+    a.goal_ms = to
+}
+
+priv fn App.wheel(mut a: App, by: f32, touch: bool) {
+    if by == 0.0 { return }
+    if !touch { a.turned = 0.0; a.zoom(by < 0.0); return }
+    if (by < 0.0) != (a.turned < 0.0) { a.turned = 0.0 }
+    a.turned += by
+    if a.turned.abs() >= TOUCH { a.turned = 0.0; a.zoom(by < 0.0) }
+}
+
+pub fn App.is_gliding(a: App) -> bool { a.span_ms != a.goal_ms }
+
+/// Moves the span closer to where it is going, `part` thousandths of the way.
+pub fn App.glide(mut a: App, part: i64) {
+    let old = a.span_ms
+    let left = a.goal_ms - old
+    let to = if part >= 1000 || left.abs() < a.goal_ms / 100 { a.goal_ms } else { old + left * part / 1000 }
+    a.span_ms = to
+    if a.cursor is .Some(t) {
+        a.edge_ms = std.num.min(t + ((a.edge_ms - t).to_f64() * to.to_f64() / old.to_f64()).to_i64(), a.now_ms)
+        a.go(t)
+    }
+    a.survey()
+}
+
+priv fn App.pan(mut a: App, part: i64) {
+    let n = a.points.len()
+    if n == 0 || part == 0 { return }
+    if a.cursor is .None { if part > 0 { return }; a.go(a.now_ms) }
+    let by = a.span_ms * part / 1000
+    let edge = std.num.min(std.num.max(a.edge_ms + by, a.points[0].wall_ms), a.now_ms)
+    // The cursor keeps its place on the screen. At the very end it goes on alone.
+    let to = a.moment() + if edge != a.edge_ms { edge - a.edge_ms } else { by }
+    a.edge_ms = edge
+    if to > a.points[n - 1].wall_ms && by > 0 { a.cursor = .None } else { a.go(to) }
+}
+
+/// Moves by parts of the width, but at least to the next recorded moment.
+priv fn App.step(mut a: App, n: i64) {
+    if a.points.len() == 0 { return }
+    let from = a.moment()
+    let i = a.point_before(from + a.span_ms * n / 200) ?? { a.go(a.points[0].wall_ms); return }
+    let at = a.points[i].wall_ms
+    if n > 0 && at <= from {
+        if i + 1 < a.points.len() { a.go(a.points[i + 1].wall_ms) } else { a.cursor = .None }
+    } else if n < 0 && at >= from { if i > 0 { a.go(a.points[i - 1].wall_ms) } } else { a.go(at) }
 }
 
 priv fn App.jump(mut a: App, forward: bool) {
@@ -121,23 +235,18 @@ priv fn App.jump(mut a: App, forward: bool) {
 /// Returns false when the window should close.
 pub fn App.apply(mut a: App, m: Msg) -> bool {
     // After a jump the figures belong to the new moment and no longer to the resting pointer.
-    if m is .Step(_) || m is .Spike(_) || m is .Open(_) || m is .Live { a.hover = -1 }
+    if m is .Step(_) || m is .Spike(_) || m is .Open(_) || m is .Live { a.hover = -1; a.hover_far = -1 }
     match m {
-        .At(place) => a.go(a.time_at(place)),
-        .Hover(place) => { a.hover = place },
-        .Zoom(closer, place) => a.zoom(closer, place),
-        .Pan(part) => {
-            if a.cursor is .None { a.go(a.now_ms) }
-            a.edge_ms = std.num.min(a.edge_ms + a.span_ms * part / 1000, a.now_ms)
+        .Press(line, place) => { a.held = .Some(line); a.point_to(line, place) },
+        .Hover(line, place) => {
+            match line { .Near => { a.hover = place }, .Far => { a.hover_far = place } }
+            if place >= 0 && a.held == .Some(line) { a.point_to(line, place) }
         },
-        .Step(n) => {
-            let from = a.moment()
-            let to = from + a.span_ms * n / 200
-            let i = a.point_before(from) ?? return true
-            if n > 0 {
-                if i + 1 >= a.points.len() { a.cursor = .None } else { a.go(std.num.max(to, a.points[i + 1].wall_ms)) }
-            } else if i > 0 { a.go(std.num.min(to, a.points[i - 1].wall_ms)) }
-        },
+        .Release => { a.held = .None },
+        .Wheel(by, touch) => a.wheel(by, touch),
+        .Zoom(closer) => a.zoom(closer),
+        .Pan(part) => a.pan(part),
+        .Step(n) => a.step(n),
         .Spike(forward) => a.jump(forward),
         .Open(t) => a.go(t),
         .Live => { a.cursor = .None },
@@ -156,22 +265,22 @@ pub fn App.apply(mut a: App, m: Msg) -> bool {
         },
         .Quit => return false,
     }
+    a.survey()
     true
 }
 
-/// The highest value in each of `n` equal parts of the visible time, -1 where nothing was recorded.
-pub fn App.columns(a: App, n: u64, pick: (marrow.model.Point) -> i64) -> Vec<i64> {
+/// The highest value in each of `n` equal parts of a stretch of time, -1 where nothing was recorded.
+pub fn App.columns(a: App, n: u64, start: i64, span: i64, pick: (marrow.model.Point) -> i64) -> Vec<i64> {
     let out: Vec<i64> = Vec.filled(n, -1)
-    let start = a.start()
     let i = a.point_before(start) ?? 0
     while i < a.points.len() {
         let p = a.points[i]
         i += 1
-        if p.wall_ms - p.span_ms >= a.end() { break }
+        if p.wall_ms - p.span_ms >= start + span { break }
         if p.wall_ms <= start || p.span_ms <= 0 { continue }
         let v = pick(p)
-        let from = std.num.max(p.wall_ms - p.span_ms - start, 0) * n.to_i64() / a.span_ms
-        let to = (std.num.min(p.wall_ms - start, a.span_ms) * n.to_i64() - 1) / a.span_ms
+        let from = std.num.max(p.wall_ms - p.span_ms - start, 0) * n.to_i64() / span
+        let to = (std.num.min(p.wall_ms - start, span) * n.to_i64() - 1) / span
         for k in from..=to { if k >= 0 && k.to_u64() < n { out[k.to_u64()] = std.num.max(out[k.to_u64()], v) } }
     }
     out

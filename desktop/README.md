@@ -8,9 +8,10 @@ Part of Marrow Full since 0.2, and still young. Written in Blood with its `ui` p
 
 | Input | Does |
 |---|---|
-| click on a graph | goes to that moment |
-| wheel, `+` and `-` | zooms, the wheel around the pointer |
-| horizontal wheel | moves through time |
+| click or drag on a graph | goes to that moment |
+| click or drag on the far timeline at the top | goes there and brings the bracket along |
+| wheel above the table, `+` and `-` | goes through the spans from 10 minutes to 30 days, as in the terminal. The cursor keeps its place |
+| horizontal wheel, or Shift with the wheel | moves through time. Blood reports no horizontal wheel on Linux |
 | wheel over the table | scrolls through all processes |
 | `←` `→`, with Shift further | one step |
 | `[` `]` | load spike before or after |
@@ -47,6 +48,7 @@ Settings requests 1040 × 610 points. On Windows and macOS it removes resizing a
 
 ## What was tested
 
+- 2027-01-02, Ubuntu on x86-64 in Xvfb with software rendering: the far timeline, dragging on both timelines, the wheel over both and over a table of 234 processes. One move of the pointer cost about 65 ms of processor time, nearly all of it for drawing without a graphics card, and the window kept up with 60 moves a second. Not tried yet on an ordinary desktop or with a touchpad.
 - 2026-12-31, settings on Xvfb with software rendering. Checked both X11 size hints, centering after forced enlargement, opening each window from the other, keyboard control of an icon, refresh and language. The new native sizing code on Windows and macOS and the Wayland fallback still need a trial.
 
 - 2026-12-30, Ubuntu on x86-64, in a virtual X11 screen (Xvfb) with a software Vulkan driver: opens, click, wheel, `[` and Space work, the live view runs.

@@ -94,6 +94,8 @@ Newest last. A decision can be changed by a new entry that says why.
 
 **D46. 0.2 starts as a beta, without trials on ordinary computers.** (2027-01-02) Its milestone asks that somebody installs both sizes on an ordinary Linux, macOS and Windows computer without help. We have only one such computer, a Fedora desktop with KDE, and there the programs were copied by hand. So continuous integration has to be enough for now: it installs both sizes on all three systems, and on Windows also as an ordinary account at a screen. The icons also miss their goals narrowly, with 0.224 % of a core and a short peak of 22 MB. So 0.2.0-beta.1 is a pre-release next to 0.1.1, which stays the version for everybody. It says what nobody tried. If people report no serious fault, it becomes 0.2.0.
 
+**D47. Time works the same in the window as in the terminal.** (2027-01-02) The window had no far timeline, zoomed freely around the pointer, and a cursor that could not be dragged. The first person who used both found the terminal nicer. Now the window has the far timeline with the bracket, and the wheel goes through the same nine spans and keeps the cursor in its place. That gives up zooming around the pointer. One difference stays: dragging on the far timeline moves the bracket with the pointer, where the terminal waits until the cursor reaches its edge. [desktop/README.md](../desktop/README.md)
+
 ## Provisional
 
 **P3. Commands.** Of the proposed list we would keep `record`, `history`, `inspect`, `compare`, `export`, `fetch` and `doctor`.

@@ -37,6 +37,7 @@ priv fn Source.sample(mut s: Source, mut a: App) needs { std.sys.Fs, std.sys.Clo
     if f.point.span_ms == 0 { return }
     a.points.push(f.point)
     a.spikes = marrow.timeline.spikes(a.points)
+    a.survey()
     if a.is_live() {
         s.shown = .None
         a.frame = .Some(f.clone())
@@ -68,6 +69,8 @@ priv fn Source.fill(mut s: Source, mut a: App) -> bool needs { std.sys.Fs, std.s
         a.arrange()
         return true
     }
+    // What changed can wait until the cursor rests.
+    if a.held is .Some(_) { return false }
     let at = if a.is_live() { a.now_ms / 60_000 * 60_000 } else { a.moment() }
     if s.noted != .Some(at) {
         s.noted = .Some(at)
@@ -114,7 +117,8 @@ priv fn window(dir: str, back_ms: Option<i64>, manage: bool) -> u8 needs { Nativ
         a.spikes = marrow.timeline.spikes(a.points)
     }
     s.sample(mut a)
-    if !manage && back_ms is .Some(ms) { a.span_ms = 32_400_000; a.go(a.now_ms - ms) }
+    if !manage && back_ms is .Some(ms) { a.span_ms = 32_400_000; a.goal_ms = a.span_ms; a.go(a.now_ms - ms) }
+    a.survey()
     let width = if manage { SETTINGS_W } else { WIDTH }
     let height = if manage { SETTINGS_H } else { HEIGHT }
     let sh = ui.Window.open(width, height, "Marrow", ui.tokens.Theme.Dark, ui.SurfaceMode.Standard {})
@@ -139,13 +143,18 @@ priv fn window(dir: str, back_ms: Option<i64>, manage: bool) -> u8 needs { Nativ
     let ask = std.perf.now_ns() + SHADE_NS
     let open = true
     let first = true
+    let glided = std.perf.now_ns()
     while open {
+        // Zooming takes a moment, so that the eye can follow.
+        let now = std.perf.now_ns()
+        if a.is_gliding() { a.glide(std.num.min(((now - glided) / 60_000).to_i64(), 1000)); w.invalidate() }
+        glided = now
         let kind = w.step_host_with(a, mut sh, draw)
         if !(kind is ui.engine.FrameKind.Idle) { let _ = sh.present(mut w, kind, w.wants_frame()) }
         if manage && first { fix_size(mut sh); first = false }
         open = {
             let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut ev, 0, 16)
-            sh.poll_inputs_with(50, mut into, mut w, mut a, text, draw) { mut a, move m, move c =>
+            sh.poll_inputs_with(if a.is_gliding() { 8 } else { 50 }, mut into, mut w, mut a, text, draw) { mut a, move m, move c =>
                 if !a.apply(m) { c.quit() }
                 move c
             }
