@@ -1,8 +1,15 @@
 /// Joins the readers of macOS and Windows. The window prototype leaves them out.
 namespace marrow.collect
 
+/// `pread` of the standard library goes on reading until it finds the end, and does not build for
+/// Windows inside a layer.
+shareable extern service LinuxSys {
+    @target(os: "linux")
+    fn pread(fd: i32, @ptr mut out: [u8], size: u64, at: i64) -> i64 = "pread";
+}
+
 /// The system this program was built for.
-pub layer OwnKernel: Kernel needs { DarwinSys, WindowsSys, std.sys.Env, std.os.Libc } {
+pub layer OwnKernel: Kernel needs { LinuxSys, DarwinSys, WindowsSys, std.sys.Env, std.os.Libc } {
     fn read(mut c: Collector, mut s: marrow.model.Snapshot) fails { std.sys.IoError } {
         match std.os.target() {
             .MacOs => c.read_darwin(mut s)?,
@@ -28,6 +35,18 @@ pub layer OwnKernel: Kernel needs { DarwinSys, WindowsSys, std.sys.Env, std.os.L
             .MacOs => darwin_text(c"kern.hostname"),
             .Windows => std.sys.Env.var("COMPUTERNAME") ?? "",
             .Linux | .Wasm => "",
+        }
+    }
+    fn read_start(fd: std.os.Fd, mut into: std.bytes.Bytes) -> u64 fails { std.sys.IoError } {
+        match std.os.target() {
+            .Linux => {
+                let room: [u8; 8192] = [0; 8192]
+                let n = LinuxSys.pread(fd.borrow().raw_fd(), mut room, 8192, 0)
+                if n < 0 { fail unsupported() }
+                into.push_bytes(room[0..n.to_u64()])
+                n.to_u64()
+            },
+            .MacOs | .Windows | .Wasm => fail unsupported(),
         }
     }
 }

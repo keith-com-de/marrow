@@ -67,7 +67,7 @@ pub fn Recorder.flush(mut r: Recorder) needs { std.sys.Fs } fails { std.sys.IoEr
     let bytes = marrow.store.seal(r.block)
     let start_ms = r.block.first_ms
     r.block.clear()
-    if r.from.names.list.len() > NAMES_MAX { r.from.reset_names() } else { r.from.refresh() }
+    if r.from.names.list.len() > NAMES_MAX { r.from.reset_names() }
     r.to.append(bytes, start_ms)?
 }
 

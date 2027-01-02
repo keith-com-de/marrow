@@ -22,6 +22,10 @@ layer std.sys.Fs.Guard: std.sys.Fs needs { std.sys.Fs } {
         assert !path.ends_with("/cmdline") && !path.ends_with("/environ")
         std.sys.Fs.read_into(path, mut into)?
     }
+    fn open(path: str, how: std.sys.OpenHow) -> std.os.Fd fails { std.sys.IoError } {
+        assert !path.ends_with("/cmdline") && !path.ends_with("/environ")
+        std.sys.Fs.open(path, how)?
+    }
     ..
 }
 

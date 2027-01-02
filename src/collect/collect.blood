@@ -7,7 +7,12 @@ namespace marrow.collect
 /// More processes than this are counted in `S_DROPPED` instead of recorded.
 const MAX_PROCESSES: u64 = 50_000
 
-/// What macOS and Windows tell only in answer to calls. Linux has files for all of it.
+/// After this long everything is read again. A little less than a minute, so that it is every
+/// sixth snapshot at 10 seconds.
+const REFRESH_MS: i64 = 59_000
+
+/// What macOS and Windows tell only in answer to calls. Linux has files for all of it, and needs
+/// only a cheaper way to read them.
 pub service Kernel {
     fn read(mut c: Collector, mut s: marrow.model.Snapshot) fails { std.sys.IoError };
     /// 36 characters that are different after every start of the machine.
@@ -17,14 +22,18 @@ pub service Kernel {
     fn is_foreign(path: str) -> bool fails { std.sys.IoError };
     /// The name of this machine, empty if it cannot be read.
     fn host_name() -> str;
+    /// Reads once from the start of an open file onto the end of `into`, at most 8192 bytes.
+    /// Returns how many there were.
+    fn read_start(fd: std.os.Fd, mut into: std.bytes.Bytes) -> u64 fails { std.sys.IoError };
 }
 
 /// Enough for Linux and for tests.
-pub layer NoKernel: Kernel {
+pub layer NoKernel: Kernel needs { std.sys.Fs } {
     fn read(mut _c: Collector, mut _s: marrow.model.Snapshot) fails { std.sys.IoError } { fail unsupported() }
     fn boot_id() -> str fails { std.sys.IoError } { fail unsupported() }
     fn is_foreign(_path: str) -> bool fails { std.sys.IoError } { false }
     fn host_name() -> str { "" }
+    fn read_start(fd: std.os.Fd, mut into: std.bytes.Bytes) -> u64 fails { std.sys.IoError } { std.sys.Fs.read_at(fd, 0, READ_MAX, mut into)? }
 }
 
 /// Takes snapshots. It keeps what need not be read every time.
@@ -32,6 +41,15 @@ pub struct Collector {
     pub names: marrow.model.Names,
     priv on: std.os.Os,
     priv known: Vec<Known>,
+    /// The open files of control groups on Linux, by the id of their rows.
+    priv groups: Map<u64, KeptGroup>,
+    /// When everything was read last, in milliseconds since boot without sleep.
+    priv refreshed_ms: i64,
+    /// Set by [[Collector.refresh]]: the next snapshot reads everything.
+    priv all_due: bool,
+    /// How many files are open, and how many may be.
+    priv kept: u64,
+    priv kept_max: u64,
     priv disks: Vec<Disk>,
     priv cards: Vec<str>,
     priv buf: std.bytes.Bytes,
@@ -59,13 +77,14 @@ pub fn Collector.new() -> Collector needs { std.sys.Fs } { Collector.on(std.os.t
 /// The collector of a certain system. The one for Linux reads only files, so tests can run it
 /// against stored files on every system.
 pub fn Collector.on(on: std.os.Os) -> Collector needs { std.sys.Fs } {
-    let c = Collector { names: marrow.model.Names.new(), on, known: [], disks: [], cards: [], buf: std.bytes.Bytes.with_capacity(16_384), seen: Map.new(), port: 0 }
+    let c = Collector { names: marrow.model.Names.new(), on, known: [], groups: Map.new(), refreshed_ms: 0, all_due: true, kept: 0, kept_max: 0, disks: [], cards: [], buf: std.bytes.Bytes.with_capacity(16_384), seen: Map.new(), port: 0 }
+    if on is .Linux { c.kept_max = c.room() }
     c.refresh()
     c
 }
 
-/// Forgets what was learned about processes and lists disks and network cards again.
-pub fn Collector.refresh(mut c: Collector) needs { std.sys.Fs } {
+/// Has what was learned about processes read again, and lists disks and network cards again.
+fn Collector.refresh(mut c: Collector) needs { std.sys.Fs } {
     // A process keeps its start, or it would look like a new one. The rest is asked again.
     for id in c.seen.keys() { if c.seen.lookup(id) is .Some(s) { c.seen.insert(id, Seen { alias: 0, ..s }) } }
     if c.on is .Linux { c.refresh_linux() }
@@ -74,6 +93,7 @@ pub fn Collector.refresh(mut c: Collector) needs { std.sys.Fs } {
 /// Drops all names. The next snapshot starts a new list, so earlier snapshots lose theirs.
 pub fn Collector.reset_names(mut c: Collector) needs { std.sys.Fs } {
     c.names = marrow.model.Names.new()
+    c.let_all_go()
     c.refresh()
 }
 
@@ -97,12 +117,14 @@ fn device_row(mut names: marrow.model.Names, name: str, read: u64, written: u64)
     marrow.model.Row { id: marrow.model.name_id(name), start: 0, name: names.id(name), group: 0, v }
 }
 
-/// Reads everything once.
+/// Reads what can have changed since the last snapshot, and once a minute everything.
 pub fn Collector.snapshot(mut c: Collector) -> marrow.model.Snapshot needs { std.sys.Fs, std.sys.Clock, Kernel } fails { std.sys.IoError } {
     let s = marrow.model.Snapshot {
         wall_ms: std.sys.Clock.wall().ns / 1_000_000,
         awake_ms: (std.sys.Clock.now() / 1_000_000).to_i64(),
     }
+    if c.refreshed_ms == 0 { c.refreshed_ms = s.awake_ms }
+    if s.awake_ms - c.refreshed_ms >= REFRESH_MS { c.refreshed_ms = s.awake_ms; c.refresh() }
     if c.on is .Linux { c.read_linux(mut s)? } else { Kernel.read(mut c, mut s)? }
     s.processes.sort_by { a, b => a.order(b) }
     s.devices.sort_by { a, b => a.order(b) }
