@@ -58,6 +58,13 @@ Tried on 2027-01-02 with Plasma 6.7.6 of Fedora 43 in a container, in a dark, a
 light and an upright panel, next to the icons. The container had neither real
 disks nor network cards, so those two figures were not seen with real values.
 
+## On an ordinary computer
+
+Since 2027-01-02 the icons, the window and the widget run on one Fedora desktop with
+KDE Plasma. Its user checked the values of the icons, with the earlier drawings, and
+found them right. The programs were copied there by hand, not by the installer. GNOME,
+Windows and macOS were only tried by programs so far.
+
 ## Four icons on Linux
 
 These measurements are older than the numbers in the icons.

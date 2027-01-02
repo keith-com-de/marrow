@@ -47,7 +47,7 @@ Press `o` for the overview of a day or a month, and Enter on a program to follow
 
 ![One program over three hours: its memory grows until it is restarted](docs/images/program.png)
 
-There is also a [prototype of a window](desktop/README.md), written in Blood as well.
+Marrow comes in two sizes. **Minimal** is the recorder and the terminal view above. **Full** adds a [window](desktop/README.md) with the history and the settings, [icons with numbers in the taskbar](tray/README.md), and a wider display for the panel of KDE. Full is planned for 0.2 and in no release yet.
 
 ## The idea
 

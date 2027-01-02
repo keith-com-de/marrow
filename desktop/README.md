@@ -49,7 +49,8 @@ Settings requests 1040 × 610 points. On Windows and macOS it removes resizing a
 - 2026-12-30, Ubuntu on x86-64, in a virtual X11 screen (Xvfb) with a software Vulkan driver: opens, click, wheel, `[` and Space work, the live view runs.
 - In that setup it used 4 % of one core while idle and 165 MB of memory. Every picture was drawn by the processor, so this says little about a real graphics card. The terminal view needs 0.2 to 0.6 % and 5 to 22 MB.
 - 2026-12-31, continuous integration on Ubuntu 24.04, macOS 15 and Windows Server 2025: it opens on all three. On Linux and Windows [a script](../probes/desktop.py) clicks the switches and looks whether the recorder and the icon really start and end. On macOS nobody clicked yet. While idle it used 3.4 % of a core and 176 MB on Linux, 0.5 % and 80 MB on macOS, 6.3 % and 114 MB on Windows, all without a real graphics card.
-- Not tested: a real desktop, Wayland, a real graphics card, scaling of the screen.
+- 2027-01-02, one Fedora desktop with KDE: it opens and works. Load and memory were not measured there.
+- Not tested: a real desktop with GNOME, Windows or macOS, scaling of the screen.
 
 ## Known gaps
 
