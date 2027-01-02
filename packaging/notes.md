@@ -1,6 +1,8 @@
 Your computer was slow three hours ago. Marrow shows what it was doing then, and which program most likely caused it. It records CPU, memory, disks, networks and programs every ten seconds, and lets you go back through them in the terminal. Nothing leaves your machine, and command-line arguments are never recorded.
 
-This is the first version. Nothing else has to be installed.
+**New in 0.1.1:** a recording that somebody made up, with figures as high as the format allows, ended the program when it was opened. That could only end the view or the answer, never the recorder, and it gave away nothing. Your own recordings were not affected and stay as they are. Everything else is the same as in 0.1.0.
+
+Nothing else has to be installed.
 
 **What you should know before**
 
@@ -13,7 +15,7 @@ This is the first version. Nothing else has to be installed.
 
 Please tell us [what goes wrong](https://github.com/keith-com-de/marrow/issues), with the output of `marrow doctor`. Look through it first, it shows the path of your home directory.
 
-**If you have 0.1.0-alpha.5:** the recorder is the same. New is that an oddly named control group can no longer end the view, and that a manipulated recording can no longer use up the memory. Times now have seconds, and the answer of `history --json` is an object that also says what was recorded. To update, run the line below again. `marrow setup` then offers to restart the recorder, and the history stays.
+**If you have 0.1.0:** run the line below again. `marrow setup` then offers to restart the recorder, and the history stays.
 
 **Linux** on x86-64 with glibc 2.34 or newer, **macOS** 15 or newer on Apple silicon:
 
