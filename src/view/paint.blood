@@ -693,8 +693,8 @@ priv fn paint_summary(mut g: terminal.Grid, u: Ui, p: Program, y: u64) {
         most = std.num.max(most, p.count[i])
         memory = std.num.max(memory, p.memory[i])
         if p.count[i] > 0 { seen += span }
-        cpu += std.num.max(p.cpu[i], 0) * span / 1000
-        disk += std.num.max(p.disk[i], 0) * span / 1000
+        cpu = cpu.saturating_add(std.num.max(p.cpu[i], 0).saturating_mul(span) / 1000)
+        disk = disk.saturating_add(std.num.max(p.disk[i], 0).saturating_mul(span) / 1000)
     }
     rule(mut g, l, y, "in this time", "")
     let facts = [("seen for", marrow.text.span(seen)), ("processor time", marrow.text.span(cpu)), ("most memory", marrow.text.size(memory)), ("read and written", marrow.text.size(disk)), ("processes at once", "$most")]

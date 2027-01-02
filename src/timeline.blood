@@ -138,13 +138,13 @@ pub fn Summer.add(mut s: Summer, f: marrow.model.Frame) {
     let span = f.point.span_ms
     if span == 0 { return }
     s.out.covered_ms += span
-    s.out.unexplained += std.num.max(f.unexplained, 0) * span
+    s.out.unexplained = s.out.unexplained.saturating_add(std.num.max(f.unexplained, 0) * span)
     for i in 0..s.held.len() { s.held[i] = (0, 0) }
     for p in f.processes { s.add_one(p, false, f.point) }
     for g in f.groups { s.add_one(g, true, f.point) }
     for i in 0..s.held.len() {
         let (memory, count) = s.held[i]
-        s.out.list[i].memory = std.num.max(s.out.list[i].memory, memory)
+        s.out.list[i].memory = std.num.max(s.out.list[i].memory, std.num.min(memory, marrow.model.MOST))
         s.out.list[i].count = std.num.max(s.out.list[i].count, count)
     }
 }
@@ -157,9 +157,9 @@ priv fn Summer.add_one(mut s: Summer, u: marrow.model.Usage, is_group: bool, at:
         s.held.push((0, 0))
         s.out.list.len() - 1
     }
-    s.out.list[i].cpu += u.work() * at.span_ms
-    s.out.list[i].read += std.num.max(u.read, 0) * at.span_ms
-    s.out.list[i].write += std.num.max(u.write, 0) * at.span_ms
+    s.out.list[i].cpu = s.out.list[i].cpu.saturating_add(u.work() * at.span_ms)
+    s.out.list[i].read = s.out.list[i].read.saturating_add(std.num.max(u.read, 0) * at.span_ms)
+    s.out.list[i].write = s.out.list[i].write.saturating_add(std.num.max(u.write, 0) * at.span_ms)
     let (memory, count) = s.held[i]
     s.held[i] = (memory + std.num.max(u.memory, 0), count + 1)
 }
@@ -168,11 +168,11 @@ priv fn Summer.add_one(mut s: Summer, u: marrow.model.Usage, is_group: bool, at:
 pub fn Summer.finish(move s: Summer) -> Totals {
     let t = s.out
     let ms = std.num.max(t.covered_ms, 1)
-    t.unexplained = t.unexplained / ms
+    t.unexplained = std.num.min(t.unexplained / ms, marrow.model.MOST)
     for i in 0..t.list.len() {
-        t.list[i].cpu = t.list[i].cpu / ms
-        t.list[i].read = t.list[i].read / ms
-        t.list[i].write = t.list[i].write / ms
+        t.list[i].cpu = std.num.min(t.list[i].cpu / ms, marrow.model.MOST)
+        t.list[i].read = std.num.min(t.list[i].read / ms, marrow.model.MOST)
+        t.list[i].write = std.num.min(t.list[i].write / ms, marrow.model.MOST)
     }
     t
 }

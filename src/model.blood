@@ -4,6 +4,9 @@ namespace marrow.model
 
 /// A value that could not be read. Never treated as zero.
 pub const UNKNOWN: i64 = -1
+/// No figure worked out from a recording is higher: a petabyte, or a billion busy cores. A recording can
+/// be made up, and below this 65,536 rows can still be added and scaled without an overflow.
+pub const MOST: i64 = 1 << 40
 
 // System values. CPU times are hundredths of a second summed over all cores, sizes are KiB and
 // pressure totals are microseconds. The order is part of the file format: append only.
