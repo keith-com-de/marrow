@@ -228,16 +228,23 @@ pub struct Sight {
 
 @derive(std.Json)
 pub struct Doctor {
+    /// The recording that was asked for, which may come from another machine.
     dir: str,
+    /// Whether a recorder writes into `dir` now.
     recording: bool,
+    /// `null` if nothing was ever recorded in `dir`.
+    history: Option<History>,
+    /// From here on this machine and its own recorder, whatever `dir` is. How that one starts:
     /// `boot`, `login`, `by_hand`, `switched_off`, `unreachable` or `foreign`.
     starts: str,
-    /// `null` if nothing was ever recorded.
-    history: Option<History>,
+    /// Where it records, `null` if `marrow setup` did not make a job.
+    starts_dir: Option<str>,
+    /// What can be seen here now, not what was seen in the recording.
     sees: Sight,
 }
 
-pub fn doctor(dir: str) -> Doctor needs { marrow.collect.Kernel, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+/// `own` is the directory in the settings of this machine.
+pub fn doctor(dir: str, own: str) -> Doctor needs { marrow.collect.Kernel, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
     let history: Option<History> = match marrow.doctor.kept(dir)? {
         .None => .None,
         .Some(k) => .Some(History {
@@ -249,8 +256,10 @@ pub fn doctor(dir: str) -> Doctor needs { marrow.collect.Kernel, std.sys.Fs, std
     let c = marrow.doctor.count(from.snapshot()?)
     let pressure: Vec<str> = []
     for p in c.pressure { pressure.push(p.lower()) }
+    let job = marrow.service.look()
     Doctor {
-        dir: dir.clone(), recording: marrow.record.is_recording(marrow.record.raw_dir(dir)), starts: marrow.doctor.start_word(), history,
+        dir: dir.clone(), recording: marrow.record.is_recording(marrow.record.raw_dir(dir)), history,
+        starts: marrow.doctor.start_word(job), starts_dir: if marrow.doctor.is_ours(job) { .Some(own.clone()) } else { .None },
         sees: Sight { processes: c.processes, processes_disk_known: c.disk_known, processes_left_out: c.left_out, groups: c.groups, groups_memory_known: c.groups_memory, groups_disk_known: c.groups_disk, pressure },
     }
 }

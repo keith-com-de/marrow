@@ -73,7 +73,7 @@ priv fn date(ms: i64) -> str needs { std.sys.Clock } fails { std.sys.IoError } {
 priv fn one_decimal(n: u64) -> str { "${n / 1000}.${n % 1000 / 100}" }
 
 priv fn history_lines(dir: str) -> str needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
-    let k = kept(dir)? ?? return "History    none yet, start it with `marrow record`\n"
+    let k = kept(dir)? ?? return "History    $dir\n           none yet, start it with `marrow record`\n"
     let h = k.all
     let out = "History    $dir\n"
     if h.snapshots == 0 { return "$out           empty\n" }
@@ -86,9 +86,12 @@ priv fn history_lines(dir: str) -> str needs { std.sys.Fs, std.sys.Clock } fails
     out
 }
 
-/// How the recorder starts, in one word for scripts.
-pub fn start_word() -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
-    match marrow.service.look() {
+/// Whether `marrow setup` made the job, so that our settings say where it records.
+pub fn is_ours(job: marrow.service.State) -> bool { job is .On { .. } | .Unreachable }
+
+/// How the recorder of this machine starts, in one word for scripts.
+pub fn start_word(job: marrow.service.State) -> str needs { std.sys.Fs, std.sys.Env } {
+    match job {
         .Unavailable | .Off => "by_hand",
         .Foreign => "foreign",
         .Unreachable => "unreachable",
@@ -97,16 +100,18 @@ pub fn start_word() -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
     }
 }
 
-/// How the recorder starts.
-priv fn start_line() -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
-    match marrow.service.look() {
+/// How the recorder of this machine starts, and where it records if that is not `dir`.
+pub fn start_lines(job: marrow.service.State, lingers: bool, dir: str, own: str) -> str {
+    let out = match job {
         .Unavailable => "Start      by hand, nothing here can start it\n",
         .Off => "Start      by hand, `marrow setup` can change that\n",
         .Foreign => "Start      by a job that `marrow setup` did not write\n",
         .Unreachable => "Start      by itself, but the service manager does not answer here\n",
         .On { starts: false, .. } => "Start      by a job that is switched off, `marrow setup --mode login --yes` turns it on\n",
-        .On { running, .. } => "Start      by itself, ${if marrow.service.lingers() { "when the machine starts" } else { "at login, and it ends at logout" }}${if running { "" } else { ", but it is stopped now" }}\n",
+        .On { running, .. } => "Start      by itself, ${if lingers { "when the machine starts" } else { "at login, and it ends at logout" }}${if running { "" } else { ", but it is stopped now" }}\n",
     }
+    if is_ours(job) && own != dir { out.push("           that one records into $own\n") }
+    out
 }
 
 const NOT_SEEN: str = "Not seen   programs that start and end between two snapshots. Their CPU time is recorded with their parent\n"
@@ -166,7 +171,9 @@ Not seen   programs that start and end between two snapshots
     out
 }
 
-pub fn report(dir: str) -> str needs { marrow.collect.Kernel, std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
+/// First the recording in `dir`, then this machine, because the two need not belong together. `own`
+/// is the directory in the settings of this machine.
+pub fn report(dir: str, own: str) -> str needs { marrow.collect.Kernel, std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
     let c = marrow.collect.Collector.new()
-    "${history_lines(dir)?}Recorder   ${if marrow.record.is_recording(marrow.record.raw_dir(dir)) { "running" } else { "not running" }}\n${start_line()}${sight(c.snapshot()?, std.os.target())}"
+    "The recording\n${history_lines(dir)?}Recorder   ${if marrow.record.is_recording(marrow.record.raw_dir(dir)) { "running" } else { "not running" }}\n\nThis machine now\n${start_lines(marrow.service.look(), marrow.service.lingers(), dir, own)}${sight(c.snapshot()?, std.os.target())}"
 }

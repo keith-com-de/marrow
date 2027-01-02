@@ -21,4 +21,4 @@ if [ "${2:-}" != quiet ]; then
 fi
 echo "processes $(ps -e | wc -l), groups $(find /sys/fs/cgroup -type d | wc -l)"
 "$t/hurry" "$t/h" "$hours" 1 2>&1 | awk '/^hour/ { if ($2 < 3 || $2 % 4 == 0) print; next } { print }'
-"$t/marrow" doctor --dir "$t/h" | head -4
+"$t/marrow" doctor --dir "$t/h" | head -5

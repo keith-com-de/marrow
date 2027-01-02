@@ -132,7 +132,8 @@ priv fn setup_steps(f: SetupFlags) -> u8 needs { std.sys.Fs, std.sys.Clock, std.
 
 priv fn doctor(json: bool, dir: Option<str>) -> u8 needs { marrow.collect.Kernel, std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Stdio } {
     let s = wanted(dir, .None, .None) catch { e => return stop(e) }
-    try { if json { answer_json(marrow.export.doctor(s.dir)?) } else { std.sys.Stdio.write_out(marrow.doctor.report(s.dir)?)?; 0 } } catch { e => failed(e) }
+    let own = (wanted(.None, .None, .None) catch { e => return stop(e) }).dir
+    try { if json { answer_json(marrow.export.doctor(s.dir, own)?) } else { std.sys.Stdio.write_out(marrow.doctor.report(s.dir, own)?)?; 0 } } catch { e => failed(e) }
 }
 
 priv fn wall_ms() -> i64 needs { std.sys.Clock } { std.sys.Clock.wall().ns / 1_000_000 }

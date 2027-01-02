@@ -43,3 +43,12 @@ test "what the system does not tell is not counted as zero" {
 test "a directory without a history says so" {
     provide { std.sys.MemFs } { assert kept("/none")? is .None }
 }
+
+test "another recording is not mistaken for the one of this machine" {
+    let on = marrow.service.State.On { running: true, starts: true }
+    assert start_lines(on, true, "/copied", "/own").contains("that one records into /own")
+    assert !start_lines(on, true, "/own", "/own").contains("records into")
+    // Without a job of ours the settings say nothing about what runs here.
+    assert !start_lines(.Off, true, "/copied", "/own").contains("records into")
+    assert !start_lines(.Foreign, true, "/copied", "/own").contains("records into")
+}
