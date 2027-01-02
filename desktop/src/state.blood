@@ -19,6 +19,8 @@ pub enum Msg {
     Page(u64),
     Menu(bool),
     Want(Wish),
+    /// The answer to the question about a smaller limit.
+    Sure(bool),
     Quit,
 }
 
@@ -138,9 +140,18 @@ pub fn App.apply(mut a: App, m: Msg) -> bool {
         .Open(t) => a.go(t),
         .Live => { a.cursor = .None },
         .Sort(by) => { a.sort = by; a.arrange() },
-        .Page(i) => { a.manage.page = i; a.manage.menu = false },
+        .Page(i) => { a.manage.page = i; a.manage.menu = false; a.manage.ask = .None },
         .Menu(on) => a.manage.menu = on,
-        .Want(w) => if a.manage.wish is .None { a.manage.menu = false; a.manage.wish = .Some(w); a.manage.problem = "" },
+        .Want(w) => if a.manage.wish is .None {
+            a.manage.menu = false
+            a.manage.problem = ""
+            a.manage.ask = .None
+            if w is .Limit(n) && n < a.manage.limit { a.manage.ask = .Some(n) } else { a.manage.wish = .Some(w) }
+        },
+        .Sure(yes) => {
+            if yes && a.manage.wish is .None && a.manage.ask is .Some(n) { a.manage.wish = .Some(Wish.Limit(n)) }
+            a.manage.ask = .None
+        },
         .Quit => return false,
     }
     true

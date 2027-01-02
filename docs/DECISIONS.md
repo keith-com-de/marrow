@@ -90,6 +90,8 @@ Newest last. A decision can be changed by a new entry that says why.
 
 **D44. 0.1 goes out although not every test passed.** (2027-01-02) On a desktop the recorder writes about 28 MB a day instead of 20. Writing less would mean writing less often, and then a crash costs more than a minute of history. Three people looking for an incident, test 6, is still postponed to 0.3, and the programs stay unsigned as in D23. All of this is said in the release. D41 to D43 belong to parts that are not merged yet.
 
+**D45. The window asks before a smaller limit, and nothing else.** (2027-01-02) A smaller limit deletes the oldest history at once, and that cannot be undone. `marrow setup` always said so, but the window went ahead after one click. Everything else there can be switched back. On Windows the installer also stopped starting the program in the taskbar to remove it: in a window with the rights of an administrator it would have passed them on to whatever lies under that name.
+
 ## Provisional
 
 **P3. Commands.** Of the proposed list we would keep `record`, `history`, `inspect`, `compare`, `export`, `fetch` and `doctor`.

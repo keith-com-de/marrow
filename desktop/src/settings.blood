@@ -157,6 +157,15 @@ priv fn taskbar(a: App, mut v: ui.View<Msg>) {
     rule(mut v, "last")
 }
 
+priv fn answer(mut v: ui.View<Msg>, key: str, label: str, yes: bool) {
+    let style = v.style(ui.Style { radius: 4.0, bg: .Some(rgb(0x151515)), hover_bg: .Some(rgb(0x392020)), border: .Some(rgb(if yes { RED } else { RULE })), border_w: 1.0 })
+    v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: 36.0 }, align: .Center, pad: ui.Insets.xy(14.0, 0.0), style }) { mut v =>
+        v.on_click(.Sure(yes))
+        v.describe_click_label(label)
+        v.text("text", label, regular(mut v, 16.0))
+    }
+}
+
 priv fn option(mut v: ui.View<Msg>, key: str, label: str, selected: bool, wish: Wish) {
     let style = v.style(ui.Style { radius: 4.0, bg: .Some(rgb(if selected { 0x401212 } else { 0x151515 })), hover_bg: .Some(rgb(0x392020)), border: .Some(rgb(if selected { RED } else { RULE })), border_w: 1.0 })
     v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: 36.0 }, align: .Center, pad: ui.Insets.xy(14.0, 0.0), style }) { mut v =>
@@ -197,6 +206,16 @@ priv fn recording(m: Manage, mut v: ui.View<Msg>) {
     setting(mut v, "background", name) { mut v => toggle(mut v, name, m.background, .Record(!m.background)) }
     setting(mut v, "space", m.tr("Space for history", "Speicher für den Verlauf")) { mut v =>
         for n in LIMITS { option(mut v, "$n", m.volume(n), m.limit == n, .Limit(n)) }
+    }
+    if m.ask is .Some(n) {
+        v.key(ui.KeyIn.Escape, ui.Mods {}, .Sure(false))
+        v.row("ask", ui.Box { h: .Fixed { pt: 66.0 }, align: .Center, gap: 8.0, pad: ui.Insets.xy(6.0, 0.0) }) { mut v =>
+            v.text("question", m.tr("Everything beyond ${m.volume(n)} is deleted, the oldest first.", "Was über ${m.volume(n)} hinausgeht, wird gelöscht, das Älteste zuerst."), ink(mut v, GLOW, 16.0, ui.FACE_REGULAR, false))
+            v.space()
+            answer(mut v, "no", m.tr("Cancel", "Abbrechen"), false)
+            answer(mut v, "yes", m.tr("Make smaller", "Verkleinern"), true)
+        }
+        rule(mut v, "asked")
     }
     setting(mut v, "interval", m.tr("Recording interval", "Aufzeichnungsintervall")) { mut v =>
         for n in INTERVALS { option(mut v, "$n", "$n s", m.interval_s == n, .Interval(n)) }

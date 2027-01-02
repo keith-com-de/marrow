@@ -183,7 +183,8 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Proc
             // Minutes to look back at the start.
             if args[i] == "--back" && i + 1 < args.len() { back = .Some((std.num.parse_i64(args[i + 1]) ?? 0) * 60_000) }
         }
-        let set = marrow.setup.settings(dir, .None, .None) catch { e => { std.sys.Stdio.eprintln("marrow-window: ${e.why}"); return e.code } }
+        // The settings are those of the recorder, so this window always shows its directory.
+        let set = marrow.setup.settings(if manage { .None } else { dir }, .None, .None) catch { e => { std.sys.Stdio.eprintln("marrow-window: ${e.why}"); return e.code } }
         let only: Option<std.sys.Fs.Lock> = if manage && !args.contains("--headless-render") { take_over() } else { .None }
         let code = window(set.dir, back, manage)
         if move only is .Some(held) { std.sys.Fs.Lock.release(move held) }

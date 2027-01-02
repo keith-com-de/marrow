@@ -28,6 +28,8 @@ pub struct Manage {
     /// Whether the icons are drawn for a light bar.
     pub light: bool = false
     pub wish: Option<Wish> = .None
+    /// A smaller limit that waits for a yes, because it can delete history.
+    pub ask: Option<u64> = .None
     pub problem: str = ""
     pub art: Option<ui.ImageId> = .None
     pub logo: Option<ui.ImageId> = .None

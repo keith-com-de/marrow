@@ -108,6 +108,24 @@ test "activating the processor switch asks for just that icon" {
     assert a.manage.wish == .Some(Wish.Icon(.Cpu))
 }
 
+test "a smaller limit is asked about first, a larger one is not" {
+    let a = App.new()
+    a.manage.settings = true
+    a.manage.page = 1
+    a.manage.limit = 512_000_000
+    let _ = a.apply(.Want(.Limit(100_000_000)))
+    assert a.manage.wish is .None && a.manage.ask == .Some(100_000_000u64)
+    let page = ui.key("root").child("settings").child("content").child("page")
+    send(mut a, .Activate { id: page.child("ask").child("no") })
+    assert a.manage.wish is .None && a.manage.ask is .None
+    let _ = a.apply(.Want(.Limit(100_000_000)))
+    send(mut a, .Activate { id: page.child("ask").child("yes") })
+    assert a.manage.wish == .Some(Wish.Limit(100_000_000)) && a.manage.ask is .None
+    a.manage.wish = .None
+    let _ = a.apply(.Want(.Limit(1_000_000_000)))
+    assert a.manage.wish == .Some(Wish.Limit(1_000_000_000))
+}
+
 test "recording interval keeps the mode and limit" {
     let m = Manage { limit: 512_000_000, background: true }
     assert std.text.join(setup_words("m", m, .Interval(30)), " ") == "m setup --mode login --limit 512MB --interval 30 --yes --json"
