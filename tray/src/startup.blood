@@ -97,7 +97,8 @@ priv fn remove(path: str) needs { std.sys.Fs } fails { std.sys.IoError } { if st
 pub fn launch(program: str, args: [str] = []) needs { std.sys.Process } fails { std.sys.IoError } {
     let argv: Vec<str> = []
     if !(std.os.target() is .Windows) {
-        argv = ["/bin/sh", "-c", "\"$$0\" \"$$@\" > /dev/null 2>&1 &"]
+        // A terminal that closes ends what was started in it, unless that ignores this signal.
+        argv = ["/bin/sh", "-c", "trap '' HUP; \"$$0\" \"$$@\" > /dev/null 2>&1 &"]
     }
     argv.push(program.clone())
     for arg in args { argv.push(arg.clone()) }

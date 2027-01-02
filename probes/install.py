@@ -280,7 +280,7 @@ if not windows:
     if desktop:
         check("the size is asked at a screen", ask(b"f"))
         time.sleep(3)
-        check("Full starts the icons", window.exists() and len(icons()) == 1)
+        check("Full starts the icons, and they outlive the terminal", window.exists() and len(icons()) == 1)
         check("with Full it does not ask again", not ask(b"") and len(icons()) == 1)
         minimal()
         check("and Minimal removes them", not icons() and not traces() and left() == ["marrow"])
