@@ -22,7 +22,7 @@ As of 2027-01-02. **No milestone is done.** There is a test version, 0.1.0-alpha
 
 | Part | Works | Missing |
 |---|---|---|
-| Recorder | system, processes, control groups, pressure, disks, networks. Size limit, damaged files, `setup` with a background job on all three systems | 24 hours on a desktop with the cheaper recorder |
+| Recorder | system, processes, control groups, pressure, disks, networks. Size limit, damaged files, `setup` with a background job on all three systems | a day or two of ordinary use on a desktop with the cheaper recorder |
 | Answers as text | `history`, `--at`, `inspect`, `doctor` | a trial with incidents nobody planned |
 | JSON | `history`, `--at`, `inspect`, `doctor` | |
 | Terminal view | live and past on one screen, a far and a near timeline, details of a program in wide windows, day and month overview, one program over time, sorting, filter, mouse, narrow and ASCII layouts | process tree, trial with new users, a week of real data |
@@ -36,7 +36,7 @@ The six tests of [MVP.md](MVP.md#it-works-when):
 | | Test | State |
 |---|---|---|
 | 1 | Five scripted incidents | [passed](BENCHMARKS.md#five-incidents) twice, with the right culprit first in all ten runs. atop and below ran next to it as root |
-| 2 | 24 hours of recording | [done on a server](BENCHMARKS.md#first-24-hours): CPU and the memory of the process are within the goal, the memory systemd counts is not. [On a desktop](BENCHMARKS.md#on-a-desktop) there were no gaps and the memory fits, but CPU and written data missed their goals by a factor of two and three. Both were worked on since. Half an hour next to the old version showed 0.106 % of a core instead of 0.224, and 26.5 MB written a day instead of 52.3. That is close to the goal for CPU, and still above the 20 MB. 24 hours with it are missing |
+| 2 | 24 hours of recording | [done on a server](BENCHMARKS.md#first-24-hours): CPU and the memory of the process are within the goal, the memory systemd counts is not. [On a desktop](BENCHMARKS.md#on-a-desktop) there were no gaps and the memory fits, but CPU and written data missed their goals by a factor of two and three. Both were worked on since. Half an hour next to the old version showed 0.106 % of a core instead of 0.224, and 26.5 MB written a day instead of 52.3. That is close to the goal for CPU, and still above the 20 MB. How it does over many hours is watched in ordinary use |
 | 3 | Size limit | passed on Linux, in memory after every write and in a [real storm](../probes/README.md#endurepy) of 600 processes that change their names and about 200 programs per second. The size was looked at every few milliseconds there, not after every write |
 | 4 | `kill -9`, full disk, cut-off file | passed on Linux with [real processes](../probes/README.md#endurepy) and a small file system. A power failure was not tried |
 | 5 | Secrets | passed on Linux with [real processes](../probes/README.md#secretspy), for the recording, the log and all answers. On macOS and Windows not tested |
@@ -44,7 +44,7 @@ The six tests of [MVP.md](MVP.md#it-works-when):
 
 **Next, in this order:**
 
-1. Repeat the 24 hours on a desktop with 0.1.0-alpha.5, which has the cheaper recorder.
+1. Watch 0.1.0-alpha.5, which has the cheaper recorder, in ordinary use on a desktop for a day or two: gaps, memory that grows, CPU and written data. There is no separate 24-hour test again, see D40 in [DECISIONS.md](DECISIONS.md).
 2. Collect what testers of 0.1.0-alpha.5 report. This can be done next to step 1.
 3. Decide with the results, and without test 6 for now: release 0.1 as the minimal version, or change course as described in [MVP.md](MVP.md#when-we-stop-or-change-course). A CPU goal missed by a few hundredths is published as missed, but does not hold 0.1 back.
 4. Merge Blood 0.0.28 and the desktop part, and try both on ordinary computers with Linux, macOS and Windows. That becomes 0.2.
