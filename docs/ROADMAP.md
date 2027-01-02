@@ -11,14 +11,14 @@ The goal is one Marrow in two sizes, and a choice when installing. See D38 in [D
 | For | servers, and everybody who wants it small | desktops |
 | Contains | the recorder in the background, the terminal view and the answers as text and JSON | everything in Minimal, plus a window with the history and the settings, and a monitor in the taskbar |
 | Size | one program of about 2 MB, no graphics libraries | two more programs that draw |
-| State | released since 0.1.0 | released with 0.2.0. Used on one ordinary desktop, elsewhere only tried by programs |
+| State | released since 0.1.0 | in 0.2.0-beta.1. Used on one ordinary desktop, elsewhere only tried by programs |
 | Planned for | **0.1** | **0.2** |
 
 Both record the same way into the same files. One can go from Minimal to Full and back without losing history.
 
 ## Where we are
 
-As of 2027-01-02. **0.2.0 adds the window, the icons and the choice between Minimal and Full.** It goes out without the trials on ordinary computers that its milestone asked for, see D46 in [DECISIONS.md](DECISIONS.md). 0.1.0 was the first version, and 0.1.1 corrected one mistake in it. 0.1.0 went out with one goal missed, the data written on a desktop, and without the trial with three people, see D44 in [DECISIONS.md](DECISIONS.md).
+As of 2027-01-02. **0.2.0-beta.1 adds the window, the icons and the choice between Minimal and Full.** It is a beta because the trials on ordinary computers that the milestone asks for are missing, see D46 in [DECISIONS.md](DECISIONS.md). 0.1.0 was the first version, and 0.1.1 corrected one mistake in it. 0.1.0 went out with one goal missed, the data written on a desktop, and without the trial with three people, see D44 in [DECISIONS.md](DECISIONS.md).
 
 | Part | Works | Missing |
 |---|---|---|
@@ -47,8 +47,8 @@ The six tests of [MVP.md](MVP.md#it-works-when):
 1. Done on 2027-01-02: 0.1.0-alpha.5 was looked at in ordinary use on a desktop, and [two days were recorded with a clock that runs ahead](BENCHMARKS.md#two-days-in-a-few-minutes).
 2. Done on 2027-01-02: 0.1.0 as the minimal version, see D44 in [DECISIONS.md](DECISIONS.md).
 3. Done on 2027-01-02: 0.1.1, in which a made-up recording with figures as high as the format allows can no longer end the program.
-4. Done on 2027-01-02: 0.2.0 with Blood 0.0.28 and the desktop part, see D46.
-5. Collect what people report, above all from ordinary computers with GNOME, Windows and macOS, and correct it.
+4. Done on 2027-01-02: 0.2.0-beta.1 with Blood 0.0.28 and the desktop part, see D46.
+5. Collect what people report, above all from ordinary computers with GNOME, Windows and macOS, and correct it. Then 0.2.0.
 
 O5 decides whether fetch comes before 0.3.
 
@@ -69,7 +69,7 @@ Containers move forward as well. Their figures come from control groups, which a
 | Version | Contents | Done when |
 |---|---|---|
 | **0.1 Minimal** | record, terminal view, history, `--at`, inspect, doctor, size limit, `setup`, installer | all tests in [MVP.md](MVP.md) pass. Released with the exceptions in D44 |
-| **0.2 Full** | a window with the history and the settings, a monitor in the taskbar, and the choice between Minimal and Full in the installer | on an ordinary Linux, macOS and Windows computer somebody installs either one, switches the taskbar on and off and goes from one to the other without help. The taskbar monitor stays below 20 MB and 0.2 % of a core on Linux. Released with the exceptions in D46 |
+| **0.2 Full** | a window with the history and the settings, a monitor in the taskbar, and the choice between Minimal and Full in the installer | on an ordinary Linux, macOS and Windows computer somebody installs either one, switches the taskbar on and off and goes from one to the other without help. The taskbar monitor stays below 20 MB and 0.2 % of a core on Linux. So far a beta, see D46 |
 | **0.3 Time machine and long memory** | what the terminal view still lacks: process tree. A week can be scrubbed without visible delay, and three new users find an incident without help. Minute and quarter-hour data, stored incidents that keep culprits, compare two ranges, CSV export, `forget` | a spike from three weeks ago still names its cause, inside the same size limit |
 | **0.4 Fetch** | `marrow fetch`, logos, minimal and JSON output, 24-hour line | starts fast enough for a shell login, see [BENCHMARKS.md](BENCHMARKS.md) |
 | **0.5 Hardware and containers** | container names, temperatures, AMD, Intel and NVIDIA GPUs, arm64 | missing hardware or rights never break the rest |
