@@ -81,6 +81,22 @@ Its peak resident memory (`VmHWM`) was 4.7 MB. The figures per day are projected
 
 The process's own data grew from 0.93 to 1.03 MB after the first hour. That fits the list of names it has seen, which starts again after 4,096. It had seen at least 640. A longer run has to confirm that this stops.
 
+### Two days in a few minutes
+
+2027-01-02, the server with 6 cores and ext4, the recorder of 0.1.0-alpha.5 with a clock that runs ahead, [hurry](../probes/README.md#hurry). 48 hours each, 17,280 samples. One run each.
+
+| | Quiet | With processes and groups that come and go |
+|---|---:|---:|
+| Processes, control groups at the start | 293, not counted | 581, 212 |
+| Resident memory after 1, 24 and 48 hours | 3.5, 3.6, 3.6 MB | 3.9, 4.5, 4.5 MB |
+| Last growth | before hour 20 | before hour 20 |
+| Open files, the most seen | 644 | 906, the limit works |
+| `write_bytes` a day | 9.4 MB | 11.9 MB |
+| History a day | 8.7 MB | 11.2 MB |
+| Gaps | none | none |
+
+Memory stops growing. This says nothing new about the processor or the writes of the desktop above, which has Btrfs: those need real time and were measured in the half hours.
+
 ## Five incidents
 
 2026-12-31, the [five scripts](../probes/README.md#incidents) one after the other on the same server, twice. Every script measured that its load was strong enough, so all ten runs count. Marrow is 0.1.0-alpha.3 with one sample every 10 s and without root, both times. The first time atop 2.12.1 ran next to it without root. The second time atop and below 0.11.0 ran as root, atop every 10 s and with its default of 10 minutes, below every 10 s and with its default of 5 s. Raw results of Marrow: [first](../probes/results/2026-12-31-incidents), [second](../probes/results/2026-12-31-incidents-root).
