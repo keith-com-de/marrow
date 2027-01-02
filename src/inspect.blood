@@ -41,11 +41,11 @@ pub fn step_for(span_ms: i64) -> i64 {
 
 priv fn Part.add(mut p: Part, at: i64, span: i64, cpu: i64, memory: i64, read: i64, write: i64, count: i64) {
     p.covered_ms += span
-    p.cpu += cpu * span
+    p.cpu = p.cpu.saturating_add(cpu.saturating_mul(span))
     if cpu > p.cpu_most { p.cpu_most = cpu; p.cpu_most_at = at }
     if memory > p.memory_most { p.memory_most = memory; p.memory_most_at = at }
-    if read >= 0 { p.read = std.num.max(p.read, 0) + read * span }
-    if write >= 0 { p.write = std.num.max(p.write, 0) + write * span }
+    if read >= 0 { p.read = std.num.max(p.read, 0).saturating_add(read.saturating_mul(span)) }
+    if write >= 0 { p.write = std.num.max(p.write, 0).saturating_add(write.saturating_mul(span)) }
     p.count_most = std.num.max(p.count_most, count)
 }
 

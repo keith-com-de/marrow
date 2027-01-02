@@ -374,3 +374,43 @@ test "blocks written by the first version stay readable" {
         assert !c.next()
     }
 }
+
+/// As high as the format allows, or something ordinary.
+priv fn extreme(mut seed: u64) -> i64 { [-1i64, 0, 1000, VALUE_MAX - 1, VALUE_MAX][roll(mut seed, 5)] }
+
+test "figures as high as the format allows can be shown and added up" (start: u64) {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        std.sys.Fs.make_dir_all("/raw")?
+        let w = Writer.open("/raw", BOOT, 1_000_000_000)?
+        let seed = start
+        let names = marrow.model.Names.new()
+        let e = Encoder.new()
+        let at: i64 = 1_767_000_000_000
+        let from = at
+        for n in 0..12i64 {
+            let span = [1i64, 10_000, 149_000][roll(mut seed, 3)]
+            at += span
+            let s = marrow.model.Snapshot { wall_ms: at, boot_ms: at - from, awake_ms: at - from }
+            for i in 0..marrow.model.SYSTEM_VALUES { s.system[i] = extreme(mut seed) }
+            for (k, name) in [(0u64, "a"), (1, "/g"), (2, "disk:a"), (3, "net:a"), (4, "a")] {
+                let r = marrow.model.Row { id: k + 1, start: if k == 0 { std.u64.MAX } else { 0 }, name: names.id(name), group: if k == 0 || k == 4 { names.id("/g") } else { 0 }, v: [0; 8] }
+                for i in 0..marrow.model.ROW_VALUES { r.v[i] = extreme(mut seed) }
+                if k == 0 || k == 4 { s.processes.push(r) } else {
+                    r.id = marrow.model.name_id(name)
+                    if k == 1 { s.groups.push(r) } else { s.devices.push(r) }
+                }
+            }
+            s.devices.sort_by { a, b => a.order(b) }
+            e.add(move s, names)
+            if n % 3 == 2 { w.append(seal(e).view_of(), e.first_ms)?; e.clear() }
+        }
+        let all = marrow.timeline.points("/raw", 0, at)?
+        assert all.len() == 12
+        for p in all {
+            assert p.net <= marrow.model.MOST && p.disk <= marrow.model.MOST
+            if marrow.timeline.frame_at("/raw", p.wall_ms)? is .Some(m) { assert marrow.show.moment(m, .Cpu, 20, at).len() > 0 }
+        }
+        let c = marrow.timeline.cause("/raw", at - 20_000, at)?
+        for k in [marrow.timeline.Kind.Cpu, .Memory, .Disk] { for x in marrow.timeline.culprits(c, k, 5) { assert marrow.show.figures(x).len() > 0 } }
+    }
+}

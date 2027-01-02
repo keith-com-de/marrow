@@ -72,7 +72,7 @@ pub struct Frame {
 priv fn increase(from: i64, to: i64) -> i64 { if from < 0 || to < from { UNKNOWN } else { to - from } }
 
 priv fn rate(amount: i64, per: i64, span_ms: i64) -> i64 {
-    if amount < 0 || span_ms <= 0 { UNKNOWN } else { amount.saturating_mul(per) / span_ms }
+    if amount < 0 || span_ms <= 0 { UNKNOWN } else { std.num.min(amount.saturating_mul(per) / span_ms, MOST) }
 }
 
 priv fn share(part: i64, whole: i64) -> i64 {
@@ -110,7 +110,7 @@ priv fn device_total(old: Vec<Row>, new: Vec<Row>, names: Names, prefix: str) ->
         let read = increase(old[before].v[READ], d.v[READ])
         let written = increase(old[before].v[WRITE], d.v[WRITE])
         if read < 0 && written < 0 { continue }
-        sum = std.num.max(sum, 0) + std.num.max(read, 0) + std.num.max(written, 0)
+        sum = std.num.max(sum, 0).saturating_add(std.num.max(read, 0) + std.num.max(written, 0))
     }
     sum
 }
@@ -137,7 +137,7 @@ pub fn point_between(old: Snapshot, new: Snapshot, names: Names) -> Point {
     let p = Point { wall_ms: new.wall_ms, span_ms: span, cpu: UNKNOWN, memory: share(used, new.system[S_MEM_TOTAL]), cpu_wait: UNKNOWN, memory_wait: UNKNOWN, disk_wait: UNKNOWN, disk: UNKNOWN, net: UNKNOWN }
     if span == 0 { return p }
     // Hundredths of a second are 10 ms.
-    if new.system[S_CORES] > 0 { p.cpu = share(increase(busy(old), busy(new)), new.system[S_CORES] * span / 10) }
+    if new.system[S_CORES] > 0 { p.cpu = share(increase(busy(old), busy(new)), new.system[S_CORES].saturating_mul(span) / 10) }
     p.cpu_wait = share(increase(old.system[S_CPU_SOME], new.system[S_CPU_SOME]), span * 1000)
     p.memory_wait = share(increase(old.system[S_MEM_SOME], new.system[S_MEM_SOME]), span * 1000)
     p.disk_wait = share(increase(old.system[S_IO_SOME], new.system[S_IO_SOME]), span * 1000)
@@ -154,7 +154,7 @@ priv fn usage(from: Option<Row>, to: Row, span: i64) -> Usage {
         id: to.id, start: to.start, name: to.name, group: to.group,
         cpu: rate(increase(old[CPU], to.v[CPU]), 10_000, span),
         children: rate(increase(old[CHILD_CPU], to.v[CHILD_CPU]), 10_000, span),
-        memory: to.v[MEMORY],
+        memory: std.num.min(to.v[MEMORY], MOST),
         read: rate(increase(old[READ], to.v[READ]), 1000, span),
         write: rate(increase(old[WRITE], to.v[WRITE]), 1000, span),
         threads: to.v[THREADS], parent: to.v[PARENT], uid: to.v[UID],
@@ -163,7 +163,7 @@ priv fn usage(from: Option<Row>, to: Row, span: i64) -> Usage {
 
 /// A row whose past is unknown: only what it is now can be said.
 priv fn usage_unknown(to: Row) -> Usage {
-    Usage { id: to.id, start: to.start, name: to.name, group: to.group, cpu: UNKNOWN, children: UNKNOWN, memory: to.v[MEMORY], read: UNKNOWN, write: UNKNOWN, threads: to.v[THREADS], parent: to.v[PARENT], uid: to.v[UID] }
+    Usage { id: to.id, start: to.start, name: to.name, group: to.group, cpu: UNKNOWN, children: UNKNOWN, memory: std.num.min(to.v[MEMORY], MOST), read: UNKNOWN, write: UNKNOWN, threads: to.v[THREADS], parent: to.v[PARENT], uid: to.v[UID] }
 }
 
 /// Everything between two snapshots. Both must use the same `names`.
@@ -179,7 +179,7 @@ pub fn frame_between(old: Snapshot, new: Snapshot, names: Names) -> Frame {
     for p in new.processes {
         if find(old.processes, p) is .Some(i) { f.processes.push(usage(.Some(old.processes[i]), p, span)) }
         // Start times are hundredths of a second after boot, like `boot_ms / 10`.
-        else if p.start.to_i64() * 10 >= old.boot_ms - 10 { f.processes.push(usage(.None, p, span)) }
+        else if p.start.to_i64().saturating_mul(10) >= old.boot_ms - 10 { f.processes.push(usage(.None, p, span)) }
         else { f.processes.push(usage_unknown(p)) }
     }
     subtract_ended(old.processes, new.processes, mut f.processes, span)
