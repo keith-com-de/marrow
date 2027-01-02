@@ -102,7 +102,9 @@ function Install-Marrow {
             $zip = Join-Path $parts 'archive.zip'
             Invoke-WebRequest '@BASE@/marrow-desktop-windows-x64.zip' -OutFile $zip -UseBasicParsing
             if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne '@SHA_DESKTOP_WINDOWS@') { throw 'marrow: the download is damaged or was changed, the window and the icons were not installed' }
-            Expand-Archive $zip $parts
+            # Expand-Archive would draw its progress over the lines below.
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            [IO.Compression.ZipFile]::ExtractToDirectory($zip, $parts)
             foreach ($name in 'marrow-tray', 'marrow-window') { & $replace (Join-Path $parts "$name.exe") $name }
         } finally {
             if (Test-Path $parts) { Remove-Item $parts -Recurse }

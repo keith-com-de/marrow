@@ -63,11 +63,17 @@ Set-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server' fDenyT
 $client = 'HKCU:\Software\Microsoft\Terminal Server Client'
 New-Item $client -Force | Out-Null
 Set-ItemProperty $client AuthenticationLevelOverride 0
+if ($desktop) { Set-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run' MarrowDesk "cmd.exe /c type nul > $lab\signed-in" }
 cmdkey /generic:TERMSRV/127.0.0.2 /user:tester /pass:$word | Out-Null
 sign_in
 "virus scanner: $((Get-MpComputerStatus).RealTimeProtectionEnabled)"
 
 if ($desktop) {
+    # Windows starts what belongs to the sign-in some time after it, and would take the icons along if they
+    # are installed before that. This entry tells when it is done.
+    for ($i = 0; $i -lt 90 -and -not (Test-Path "$lab\signed-in"); $i++) { Start-Sleep 1 }
+    check 'Windows has started what belongs to the sign-in' (Test-Path "$lab\signed-in")
+    Start-Sleep 5
     $t = inside fullhigh Highest
     show 'Run as administrator, and the answer f' $t
     check 'this window has more rights' ($t -match 'this window: elevated True')

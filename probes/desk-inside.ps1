@@ -105,7 +105,7 @@ class Pass { static int Main(string[] a) {
         'fullback' {
             $env:MARROW_NO_SETUP = 1
             $env:MARROW_SIZE = 'minimal'
-            Invoke-Expression $line
+            Invoke-Expression $line 6>&1
             icons
             "left: $((Get-ChildItem (Split-Path $m)).Name -join ', ')"
         }
