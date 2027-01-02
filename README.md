@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/marrow.svg" alt="ASCII art of a sliced bone with glowing red marrow" width="720">
+  <img src="docs/marrow.svg" alt="ASCII art of a sliced bone with glowing red marrow" width="300">
 </p>
 
 <h1 align="center">Marrow</h1>
@@ -8,6 +8,24 @@
   <b>A system monitor with memory.</b><br>
   Written in Blood.
 </p>
+
+<p align="center">
+  <img src="docs/images/rewind.gif" alt="The terminal view goes back in time with the left arrow key, jumps to a load spike at 11:22 and shows the program behind it: rustc, on 7 of 8 cores. Invented data." width="820">
+</p>
+
+Linux on x86-64, macOS 15 or newer on Apple silicon:
+
+```sh
+curl -fsSL https://github.com/keith-com-de/marrow/releases/download/v0.1.1/install.sh | sh
+```
+
+Windows on x86-64, in PowerShell:
+
+```powershell
+irm https://github.com/keith-com-de/marrow/releases/download/v0.1.1/install.ps1 | iex
+```
+
+Nothing is recorded before you say yes. [What the script does, and how to remove it](docs/INSTALL.md)
 
 Your computer was slow three hours ago. Every system monitor can tell you what it is doing now. Marrow tells you what it was doing then, and which program most likely caused it. Part of its answer for an invented day:
 
@@ -28,7 +46,7 @@ It records every ten seconds on your own machine, in files that never grow past 
 
 ## Try it
 
-[Install it in one line](docs/INSTALL.md), also through a coding agent. To build Marrow yourself you need Linux on x86-64, macOS 15 on Apple silicon or Windows on x86-64, [Blood 0.0.27](https://github.com/anomalyco/blood/releases/tag/v0.0.27) and `clang`.
+A [coding agent](docs/INSTALL.md#through-a-coding-agent) can install it for you too. To build Marrow yourself you need Linux on x86-64, macOS 15 on Apple silicon or Windows on x86-64, [Blood 0.0.27](https://github.com/anomalyco/blood/releases/tag/v0.0.27) and `clang`.
 
 ```sh
 blood build
