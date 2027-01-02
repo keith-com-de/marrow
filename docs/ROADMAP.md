@@ -11,14 +11,14 @@ The goal is one Marrow in two sizes, and a choice when installing. See D38 in [D
 | For | servers, and everybody who wants it small | desktops |
 | Contains | the recorder in the background, the terminal view and the answers as text and JSON | everything in Minimal, plus a window with the history and the settings, and a monitor in the taskbar |
 | Size | one program of about 2 MB, no graphics libraries | two more programs that draw |
-| State | released as 0.1.1 | built on the branch `probe/desktop` and tried on one ordinary desktop, in no release yet |
+| State | released as 0.1.1 | a beta, [0.2.0-beta.1](https://github.com/keith-com-de/marrow/releases/tag/v0.2.0-beta.1). Used on one ordinary desktop, elsewhere only tried by programs |
 | Planned for | **0.1** | **0.2** |
 
 Both record the same way into the same files. One can go from Minimal to Full and back without losing history.
 
 ## Where we are
 
-As of 2027-01-02. **0.1.0 is the first version**, and 0.1.1 corrects one mistake in it. It went out with one goal missed, the data written on a desktop, and without the trial with three people, see D44 in [DECISIONS.md](DECISIONS.md).
+As of 2027-01-02. **0.1.0 is the first version**, and 0.1.1 corrects one mistake in it. [0.2.0-beta.1](https://github.com/keith-com-de/marrow/releases/tag/v0.2.0-beta.1) is a trial of the version with a window, and its work is on the branch `probe/desktop`. 0.1.0 went out with one goal missed, the data written on a desktop, and without the trial with three people, see D44 in [DECISIONS.md](DECISIONS.md).
 
 | Part | Works | Missing |
 |---|---|---|
@@ -26,7 +26,7 @@ As of 2027-01-02. **0.1.0 is the first version**, and 0.1.1 corrects one mistake
 | Answers as text | `history`, `--at`, `inspect`, `doctor` | a trial with incidents nobody planned |
 | JSON | `history`, `--at`, `inspect`, `doctor` | |
 | Terminal view | live and past on one screen, a far and a near timeline, details of a program in wide windows, day and month overview, one program over time, sorting, filter, mouse, narrow and ASCII layouts | process tree, trial with new users, a week of real data |
-| Window | [prototype](../desktop/README.md) with graphs, spikes and process table. On the branch `probe/desktop` also the settings, icons with numbers in the taskbar, a wider display for the panel of KDE, and an installer that goes from Minimal to Full and back. Window, icons and the display for KDE run on a first ordinary computer, a Fedora desktop with KDE | trials on other computers, above all GNOME, Windows and macOS, the installer outside of continuous integration, a release |
+| Window | [prototype](../desktop/README.md) with graphs, spikes and process table. On the branch `probe/desktop` also the settings, icons with numbers in the taskbar, a wider display for the panel of KDE, and an installer that goes from Minimal to Full and back. Window, icons and the display for KDE run on a first ordinary computer, a Fedora desktop with KDE | trials on other computers, above all GNOME, Windows and macOS, the installer outside of continuous integration, a release that is no beta |
 | macOS and Windows | recording, answers, terminal view and background job. Continuous integration compares the numbers with `psutil` and installs, changes and removes the job | long runs, somebody using it, a restart after a crash on Windows, which can take ten minutes and is not tested |
 | Installer, releases | scripts of one line, [a page](INSTALL.md) for people and coding agents, and a workflow that drafts a release from a tag. Continuous integration installs from a local web server on all three systems, on Windows also as an ordinary account at a screen | trials on ordinary computers, above all Windows and macOS |
 | Long memory, fetch, GPU, temperatures, container names | | not started |
@@ -47,8 +47,9 @@ The six tests of [MVP.md](MVP.md#it-works-when):
 1. Done on 2027-01-02: 0.1.0-alpha.5 was looked at in ordinary use on a desktop, and [two days were recorded with a clock that runs ahead](BENCHMARKS.md#two-days-in-a-few-minutes).
 2. Done on 2027-01-02: 0.1.0 as the minimal version, see D44 in [DECISIONS.md](DECISIONS.md).
 3. Done on 2027-01-02: 0.1.1, in which a made-up recording with figures as high as the format allows can no longer end the program.
-4. Collect what people report about it.
-5. Merge Blood 0.0.28 and the desktop part, and try both on ordinary computers with Linux, macOS and Windows. That becomes 0.2.
+4. Done on 2027-01-02: 0.2.0-beta.1 with Blood 0.0.28 and the desktop part. It is a beta because nobody has tried it on ordinary computers with GNOME, Windows or macOS.
+5. Collect what people report about both and correct it.
+6. Merge the desktop part. That becomes 0.2.0.
 
 O5 decides whether fetch comes before 0.3.
 
