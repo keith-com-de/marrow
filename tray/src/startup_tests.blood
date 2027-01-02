@@ -6,3 +6,8 @@ test "a login entry names the program and who wrote it" {
     let m = entry(.MacOs, "/Users/me/.local/bin/marrow-tray")
     assert m.contains("<array><string>/Users/me/.local/bin/marrow-tray</string></array>") && m.contains(MARK)
 }
+
+test "a path that a shell could read differently does not start at login" {
+    assert is_plain(.Linux, "/home/me/.local/bin/marrow-tray") && is_plain(.MacOs, "/Users/me (2)/marrow-tray")
+    for bad in ["/a`x`/t", "/a&b/t", "/a|b", "/a>b", "/a(b)", "/a b", "t"] { assert !is_plain(.Linux, bad) }
+}

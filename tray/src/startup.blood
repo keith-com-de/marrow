@@ -26,7 +26,7 @@ priv fn entry_path(on: std.os.Os) -> Option<str> needs { std.sys.Env } {
     }
 }
 
-/// What that file says. The path must be plain, see [[marrow.service.plain_path]].
+/// What that file says. The path must be plain, see [[is_plain]].
 fn entry(on: std.os.Os, program: str) -> str {
     if on is .Linux { return "[Desktop Entry]\n# $MARK\nType=Application\nName=Marrow\nComment=System monitor in the taskbar\nExec=$program\nX-GNOME-Autostart-enabled=true\n" }
     "<?xml version=\"1.0\" encoding=\"UTF-8\"?>
@@ -47,6 +47,13 @@ fn entry(on: std.os.Os, program: str) -> str {
 "
 }
 
+/// Desktops read the line of a login entry differently, and some give it to a shell.
+fn is_plain(on: std.os.Os, path: str) -> bool {
+    if !marrow.service.plain_path(on, path) { return false }
+    if on is .Linux { for c in std.bytes.of_str(path) { if std.bytes.of_str("`&|<>()*?#~").contains(c) { return false } } }
+    true
+}
+
 priv fn reg(words: [str]) -> bool needs { std.sys.Env, std.sys.Process } {
     let argv: Vec<str> = ["${std.sys.Env.var_non_empty("SystemRoot") ?? "C:\\Windows"}\\System32\\reg.exe"]
     for w in words { argv.push(w.clone()) }
@@ -59,7 +66,7 @@ priv fn reg(words: [str]) -> bool needs { std.sys.Env, std.sys.Process } {
 /// Puts `program` into the taskbar, after every login and, with `now`, at once.
 pub fn switch_on(program: str, now: bool = true) needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { marrow.setup.Refused, std.sys.IoError } {
     let on = std.os.target()
-    if !marrow.service.plain_path(on, program) { fail marrow.setup.Refused { why: "a program in $program cannot start by itself, move it to a path without special characters", code: 3 } }
+    if !is_plain(on, program) { fail marrow.setup.Refused { why: "a program in $program cannot start by itself, move it to a path without special characters", code: 3 } }
     let wanted = wanted_path() ?? fail marrow.setup.Refused { why: "there is no place for settings", code: 1 }
     if on is .Windows {
         if !reg(["add", RUN_KEY, "/v", "Marrow", "/t", "REG_SZ", "/d", "\"$program\"", "/f"]) { fail marrow.setup.Refused { why: "Windows did not accept the entry for the login", code: 1 } }
