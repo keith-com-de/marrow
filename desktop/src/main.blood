@@ -120,7 +120,7 @@ priv fn window(dir: str, back_ms: Option<i64>, manage: bool) -> u8 needs { Nativ
         a.manage.light = bar_is_light(a.manage)
         tiles(mut a, mut sh)
     } else { while s.fill(mut a) {} }
-    let w = ui.Scene.open<Msg>(1024, width, height)
+    let w = ui.Scene.open<Msg>(2048, width, height)
     let ev: buf<ui.engine.HostEvent> = std.buf.filled<ui.engine.HostEvent>(16, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
     // Only used for finding the place of a click in a text field, of which there is none.
     let text = ui.OutlineText {}
@@ -140,7 +140,11 @@ priv fn window(dir: str, back_ms: Option<i64>, manage: bool) -> u8 needs { Nativ
             }
         }
         if manage && is_replaced() { open = false }
-        if !manage && s.fill(mut a) { w.invalidate() }
+        if !manage {
+            let row = first_row(w.scroll_of(table_id()))
+            if row != a.row { a.row = row; w.invalidate() }
+            if s.fill(mut a) { w.invalidate() }
+        }
         if a.manage.wish is .Some(wish) {
             // Shows that something happens before it does. The window rests meanwhile.
             let said = w.step_host_with(a, mut sh, draw)

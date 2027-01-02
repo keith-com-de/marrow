@@ -11,6 +11,7 @@ Part of Marrow Full since 0.2, and still young. Written in Blood with its `ui` p
 | click on a graph | goes to that moment |
 | wheel, `+` and `-` | zooms, the wheel around the pointer |
 | horizontal wheel | moves through time |
+| wheel over the table | scrolls through all processes |
 | `←` `→`, with Shift further | one step |
 | `[` `]` | load spike before or after |
 | click on a load spike | goes there |

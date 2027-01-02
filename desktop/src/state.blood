@@ -45,6 +45,8 @@ pub struct App {
     pub frame: Option<marrow.model.Frame> = .None,
     pub names: marrow.model.Names,
     pub order: Vec<u64> = [],
+    /// The first row of the table that is laid out, a little above what one sees.
+    pub row: u64 = 0,
     pub notes: Vec<Note> = [],
     pub notes_title: str = "",
     pub causes: Map<i64, str>,

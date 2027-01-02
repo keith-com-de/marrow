@@ -45,6 +45,12 @@ test "the wheel zooms and keeps the moment under the pointer" {
     assert a.span_ms < 10_800_000
 }
 
+test "only the rows near the visible ones are laid out" {
+    assert first_row(0.0) == 0 && first_row(-5.0) == 0
+    assert first_row(39.0 * ROW_H) == 0 && first_row(40.0 * ROW_H) == 20
+    assert first_row(400.0 * ROW_H) == 380
+}
+
 test "keys step back, find the spike and return to the present" {
     let a = sample()
     a.hover = 300

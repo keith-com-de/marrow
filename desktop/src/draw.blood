@@ -272,6 +272,18 @@ const NUMBER: f32 = 76.0
 const BAR: f32 = 120.0
 /// A row of the table without the group: name, bar, three numbers, five gaps and the edges.
 const ROW: f32 = 604.0
+const ROW_H: f32 = 23.0
+/// Rows that are laid out at once. The window moves them along every 20 rows.
+const ROWS: u64 = 90
+
+/// The first row to lay out when the table is scrolled by `y` points.
+pub fn first_row(y: f32) -> u64 {
+    let k = (std.num.max(y, 0.0) / ROW_H).to_u64() / 20 * 20
+    if k >= 20 { k - 20 } else { 0 }
+}
+
+/// The scrolling part of the table.
+pub fn table_id() -> ui.Id { ui.key("root").child("below").child("left").child("table").child("rows") }
 
 priv fn heading(a: App, s: Styles, mut v: ui.View<Msg>, name: str, by: marrow.show.Sort) {
     v.row(name, ui.Box { w: .Fixed { pt: NUMBER } }) { mut v =>
@@ -309,10 +321,15 @@ priv fn draw_table(a: App, s: Styles, group: f32, mut v: ui.View<Msg>) {
                     let place = if f.unexplained_in > 0 { "in ${marrow.text.group(a.names.list[f.unexplained_in.to_u64()])}" } else { "" }
                     draw_row(s, group, mut v, 9999, "short-lived programs", f.unexplained, -1, -1, place)
                 }
-                for k in 0..std.num.min(a.order.len(), 60) {
+                // Only what is near the visible part is laid out. Empty space stands for the rest.
+                let first = std.num.min(a.row, a.order.len())
+                let last = std.num.min(first + ROWS, a.order.len())
+                if first > 0 { v.spacer("above", .Fixed { pt: 1.0 }, .Fixed { pt: first.to_f32() * ROW_H }) }
+                for k in first..last {
                     let e = f.processes[a.order[k]]
                     draw_row(s, group, mut v, k, marrow.text.clean(a.names.list[e.name.to_u64()]), if e.cpu < 0 { e.cpu } else { e.work() }, e.memory, if e.read < 0 { -1 } else { e.disk() }, marrow.text.group(a.names.list[e.group.to_u64()]))
                 }
+                if last < a.order.len() { v.spacer("beneath", .Fixed { pt: 1.0 }, .Fixed { pt: (a.order.len() - last).to_f32() * ROW_H }) }
             }
         }
     }
@@ -320,7 +337,7 @@ priv fn draw_table(a: App, s: Styles, group: f32, mut v: ui.View<Msg>) {
 
 priv fn draw_row(s: Styles, wide: f32, mut v: ui.View<Msg>, k: u64, name: str, cpu: i64, memory: i64, disk: i64, group: str) {
     let line = v.style(ui.Style { radius: 4.0, pad: ui.Insets.xy(8.0, 3.0), hover_bg: .Some(rgb(0x241d1e)) })
-    v.row_ix(k, ui.Box { gap: 10.0, align: .Center, style: line }) { mut v =>
+    v.row_ix(k, ui.Box { h: .Fixed { pt: ROW_H }, gap: 10.0, align: .Center, style: line }) { mut v =>
         v.text_box("n", name, .Fixed { pt: NAME }, .Hug, if cpu >= 100 { s.strong } else { s.text })
         v.text_box("c", marrow.text.percent(cpu), .Fixed { pt: NUMBER }, .Hug, if cpu >= 500 { s.number_hot } else if cpu >= 100 { s.number_strong } else if cpu >= 10 { s.number } else { s.number_faint })
         v.row("b", ui.Box { w: .Fixed { pt: BAR }, h: .Fixed { pt: 8.0 } }) { mut v =>
