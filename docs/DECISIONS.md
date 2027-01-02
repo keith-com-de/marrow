@@ -96,6 +96,8 @@ Newest last. A decision can be changed by a new entry that says why.
 
 **D47. Time works the same in the window as in the terminal.** (2027-01-02) The window had no far timeline, zoomed freely around the pointer, and a cursor that could not be dragged. The first person who used both found the terminal nicer. Now the window has the far timeline with the bracket, and the wheel goes through the same nine spans and keeps the cursor in its place. That gives up zooming around the pointer. One difference stays: dragging on the far timeline moves the bracket with the pointer, where the terminal waits until the cursor reaches its edge. [desktop/README.md](../desktop/README.md)
 
+**D48. The window keeps one overview for all programs, and a program outlives its restarts.** (2027-01-02) In the overview of the window every row is a program and every place a stretch of time, where the terminal shows the whole machine and its spikes. Reading a month takes seconds, so it is read in portions of 10 ms, newest first, and once for everybody: after that the month of any program needs no reading. Nothing of it is written to the disk. On the first real history a browser was a new program after every start, because systemd puts a number into the name of its scope, and 82 hours had 155,178 programs. So the window leaves these numbers out. Services and containers keep their full names. [desktop/README.md](../desktop/README.md)
+
 ## Provisional
 
 **P3. Commands.** Of the proposed list we would keep `record`, `history`, `inspect`, `compare`, `export`, `fetch` and `doctor`.

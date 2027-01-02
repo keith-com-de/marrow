@@ -15,7 +15,14 @@ priv struct Source {
     priv noted: Option<i64>,
     /// What was seen live. The recorder writes once a minute, so the last moments are not on the disk yet.
     priv recent: Vec<marrow.model.Frame>,
+    /// The piece of the history that is being read.
+    priv job: Option<Job>,
 }
+
+priv struct Job { priv piece: Piece, priv reader: Reader }
+
+/// How long the window may read before it looks at the mouse again.
+const WORK_NS: u64 = 10_000_000
 
 /// Live pictures that are kept, ten minutes of them.
 const RECENT: u64 = 300
@@ -40,10 +47,9 @@ priv fn Source.sample(mut s: Source, mut a: App) needs { std.sys.Fs, std.sys.Clo
     a.survey()
     if a.is_live() {
         s.shown = .None
-        a.frame = .Some(f.clone())
-        a.names = s.live.names.clone()
-        a.arrange()
+        a.show(.Some(f.clone()), s.live.names.clone())
     }
+    a.add_live(f, s.live.names)
     if s.recent.len() >= RECENT { let _ = s.recent.remove(0) ?? return }
     s.recent.push(f)
     if s.live.names.list.len() > 8192 { s.live.reset_names(); s.last = marrow.model.Snapshot {}; s.recent.clear() }
@@ -59,14 +65,10 @@ priv fn Source.fill(mut s: Source, mut a: App) -> bool needs { std.sys.Fs, std.s
     }
     if a.cursor is .Some(t) && s.shown != .Some(t) {
         s.shown = .Some(t)
-        a.frame = .None
-        for f in s.recent { if f.point.wall_ms == t { a.frame = .Some(f.clone()); a.names = s.live.names.clone() } }
-        if a.frame is .None {
-            let old: Option<marrow.timeline.Moment> = marrow.timeline.frame_at(s.raw, t) ?? .None
-            // Something much older is not what was asked for.
-            if old is .Some(m) && t - m.frame.point.wall_ms <= 60_000 { a.frame = .Some(m.frame.clone()); a.names = m.names.clone() }
-        }
-        a.arrange()
+        for f in s.recent { if f.point.wall_ms == t { a.show(.Some(f.clone()), s.live.names.clone()); return true } }
+        let old: Option<marrow.timeline.Moment> = marrow.timeline.frame_at(s.raw, t) ?? .None
+        // Something much older is not what was asked for.
+        if old is .Some(m) && t - m.frame.point.wall_ms <= 60_000 { a.show(.Some(m.frame.clone()), m.names.clone()) } else { a.show(.None, marrow.model.Names.new()) }
         return true
     }
     // What changed can wait until the cursor rests.
@@ -84,6 +86,28 @@ priv fn Source.fill(mut s: Source, mut a: App) -> bool needs { std.sys.Fs, std.s
         return true
     }
     false
+}
+
+/// Goes on reading what programs did, for a moment. Returns true if something is new.
+priv fn Source.read_on(mut s: Source, mut a: App) -> bool needs { std.sys.Fs } {
+    if a.held is .Some(_) || a.is_gliding() { return false }
+    let who = a.follow.who.id
+    // Somebody looked elsewhere meanwhile.
+    let stale = if s.job is .Some(j) { !a.wants(j.piece) || (if j.reader.only is .Some(w) { w.id != who } else { false }) } else { false }
+    if stale { s.job = .None }
+    let p: Piece = if s.job is .Some(j) { j.piece } else { a.next_piece() ?? return false }
+    let job = std.mem.replace(mut s.job, .None)
+    let j = if move job is .Some(old) { old } else {
+        let only: Option<Who> = if p.for_all { .None } else { .Some(a.follow.who.clone()) }
+        let r = Reader.open(s.raw, p.from_ms, p.to_ms, p.step, a.zone_ms, move only) catch { std.sys.IoError { .. } => return false }
+        Job { piece: p, reader: r }
+    }
+    if !j.reader.run(std.perf.now_ns() + WORK_NS) { s.job = .Some(j); return false }
+    if p.for_all { a.take_all(p, j.reader.bins, j.reader.people) } else {
+        a.take(p, j.reader.bins)
+        for f in s.recent { a.add_live(f, s.live.names) }
+    }
+    true
 }
 
 priv fn Source.explain(s: Source, mut a: App, at: i64) needs { std.sys.Fs } {
@@ -108,7 +132,7 @@ priv fn window(dir: str, back_ms: Option<i64>, manage: bool) -> u8 needs { Nativ
     a.now_ms = wall()
     a.zone_ms = (std.sys.Clock.zone_offset(std.sys.Clock.wall()) ?? 0) * 1000
     a.host = std.sys.Env.var("MARROW_HOST") ?? marrow.collect.host_name()
-    let s = Source { raw: "$dir/raw", live: marrow.collect.Collector.new(), last: marrow.model.Snapshot {}, shown: .None, noted: .None, recent: [] }
+    let s = Source { raw: "$dir/raw", live: marrow.collect.Collector.new(), last: marrow.model.Snapshot {}, shown: .None, noted: .None, recent: [], job: .None }
     a.manage.settings = manage
     a.manage.dir = dir.clone()
     a.manage.prefs = marrow.look.load(system_language())
@@ -143,6 +167,8 @@ priv fn window(dir: str, back_ms: Option<i64>, manage: bool) -> u8 needs { Nativ
     let ask = std.perf.now_ns() + SHADE_NS
     let open = true
     let first = true
+    let read = false
+    let shown: u64 = 0
     let glided = std.perf.now_ns()
     while open {
         // Zooming takes a moment, so that the eye can follow.
@@ -154,7 +180,10 @@ priv fn window(dir: str, back_ms: Option<i64>, manage: bool) -> u8 needs { Nativ
         if manage && first { fix_size(mut sh); first = false }
         open = {
             let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut ev, 0, 16)
-            sh.poll_inputs_with(if a.is_gliding() { 8 } else { 50 }, mut into, mut w, mut a, text, draw) { mut a, move m, move c =>
+            sh.poll_inputs_with(if s.job is .Some(_) { 0 } else if a.is_gliding() { 8 } else { 50 }, mut into, mut w, mut a, text, draw) { mut a, move m, move c =>
+                if m is .Find { c.focus(search_id()) }
+                // With nothing left to search for, the keys work on the window again.
+                if m is .Back || m is .Pick(_, _) || m is .Follow(_) { c.focus(ui.Id.none()) }
                 if !a.apply(m) { c.quit() }
                 move c
             }
@@ -164,6 +193,11 @@ priv fn window(dir: str, back_ms: Option<i64>, manage: bool) -> u8 needs { Nativ
             let row = first_row(w.scroll_of(table_id()))
             if row != a.row { a.row = row; w.invalidate() }
             if s.fill(mut a) { w.invalidate() }
+            if s.read_on(mut a) { read = true }
+            if a.settle() { w.invalidate() }
+            // A picture takes longer than a piece, so not every piece gets one.
+            if read && (s.job is .None || std.perf.now_ns() >= shown) { let _ = a.rank_if_due(); read = false; shown = std.perf.now_ns() + 250_000_000; w.invalidate() }
+            else if s.job is .None && a.rank_if_due() { w.invalidate() }
         }
         if a.manage.wish is .Some(wish) {
             // Shows that something happens before it does. The window rests meanwhile.

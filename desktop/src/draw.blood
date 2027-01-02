@@ -31,7 +31,7 @@ priv fn heat(load: i64, calm: bool) -> ui.Color {
 @derive(Copy)
 priv struct Styles {
     title: ui.StyleId, big: ui.StyleId, big_hot: ui.StyleId, text: ui.StyleId, strong: ui.StyleId, muted: ui.StyleId, faint: ui.StyleId,
-    hot: ui.StyleId, number: ui.StyleId, number_faint: ui.StyleId, number_strong: ui.StyleId, number_hot: ui.StyleId, head: ui.StyleId, head_on: ui.StyleId, small: ui.StyleId, mark: ui.StyleId,
+    hot: ui.StyleId, number: ui.StyleId, number_faint: ui.StyleId, number_strong: ui.StyleId, number_hot: ui.StyleId, head: ui.StyleId, head_on: ui.StyleId, small: ui.StyleId, tiny: ui.StyleId, mark: ui.StyleId,
 }
 
 fn ink(mut v: ui.View<Msg>, c: u32, size: f32, face: u8, right: bool) -> ui.StyleId {
@@ -48,7 +48,7 @@ priv fn styles(mut v: ui.View<Msg>) -> Styles {
         number: ink(mut v, TEXT, 12.5, ui.FACE_TABULAR_MONO, true), number_faint: ink(mut v, FAINT, 12.5, ui.FACE_TABULAR_MONO, true),
         number_strong: ink(mut v, BONE, 12.5, ui.FACE_TABULAR_MONO, true), number_hot: ink(mut v, GLOW, 12.5, ui.FACE_TABULAR_MONO, true),
         head: ink(mut v, FAINT, 12.0, ui.FACE_REGULAR, true), head_on: ink(mut v, BONE, 12.0, ui.FACE_SEMIBOLD, true),
-        small: ink(mut v, MUTED, 11.0, ui.FACE_REGULAR, false),
+        small: ink(mut v, MUTED, 11.0, ui.FACE_REGULAR, false), tiny: ink(mut v, FAINT, 11.0, ui.FACE_REGULAR, true),
         mark: v.style(ui.Style { color: .Some(rgb(BONE)), font: ui.Font { size_pt: 12.0, face: ui.FACE_SEMIBOLD, explicit_face: true, align: .Center } }),
     }
 }
@@ -79,14 +79,23 @@ pub fn draw(a: App, mut v: ui.View<Msg>) {
     v.key(ui.KeyIn.Char { ch: 0x2b }, ui.Mods {}, .Zoom(true))
     v.key(ui.KeyIn.Char { ch: 0x2d }, ui.Mods {}, .Zoom(false))
     v.key(ui.KeyIn.Space, ui.Mods {}, .Live)
-    v.key(ui.KeyIn.Escape, ui.Mods {}, .Live)
+    v.key(ui.KeyIn.Escape, ui.Mods {}, .Back)
+    v.key(ui.KeyIn.Char { ch: 0x2f }, ui.Mods {}, .Find)
+    v.key(ui.KeyIn.Char { ch: 0x66 }, ui.Mods { cmd: true }, .Find)
+    v.key(ui.KeyIn.Char { ch: 0x6f }, ui.Mods {}, .Overview(!a.overview))
     v.key(ui.KeyIn.Char { ch: 0x71 }, ui.Mods { cmd: true }, .Quit)
     v.col("root", ui.Box { h: .Fill, gap: 14.0, style: root }) { mut v =>
         draw_head(a, s, mut v)
         if a.manage.problem != "" { v.text("problem", a.manage.problem, s.hot) }
         v.col("time", ui.Box { gap: 14.0 }) { mut v =>
-            draw_far(a, s, w - PAD * 2.0 - SIDE * 2.0, h >= 680.0, mut v)
-            draw_graphs(a, s, w - PAD * 2.0, if h > 900.0 { 176.0 } else { h * 0.165 }, mut v)
+            if a.overview {
+                let wide = w - PAD * 2.0 - LEFT - RIGHT
+                draw_far(a, s, LEFT, wide, h >= 680.0, mut v)
+                draw_board(a, s, wide, std.num.max(h - top - (if h >= 680.0 { 214.0 } else { 169.0 }), ROW_M), mut v)
+            } else {
+                draw_far(a, s, SIDE, w - PAD * 2.0 - SIDE * 2.0, h >= 680.0, mut v)
+                draw_graphs(a, s, w - PAD * 2.0, if h > 900.0 { 176.0 } else { h * 0.165 }, mut v)
+            }
         }
         // The wheel does the same wherever the pointer is above the table, gaps and names included.
         v.on_input { move e =>
@@ -95,9 +104,10 @@ pub fn draw(a: App, mut v: ui.View<Msg>) {
                 _ => .Pass,
             }
         }
+        if a.overview { return }
         v.row("below", ui.Box { h: .Fill, gap: 20.0 }) { mut v =>
             v.col("left", ui.Box { h: .Fill, gap: 12.0 }) { mut v =>
-                draw_notes(a, s, mut v)
+                if a.follows() { draw_program(a, s, mut v) } else { draw_notes(a, s, mut v) }
                 draw_table(a, s, group_width(w), mut v)
             }
             if spikes_width(w) > 0.0 { draw_spikes(a, s, spikes_width(w), mut v) }
@@ -108,7 +118,13 @@ pub fn draw(a: App, mut v: ui.View<Msg>) {
 priv fn draw_head(a: App, s: Styles, mut v: ui.View<Msg>) {
     v.row("head", ui.Box { align: .Center, gap: 12.0, h: .Fixed { pt: 26.0 } }) { mut v =>
         v.text("name", "marrow", s.title)
-        v.text("host", a.host, s.muted)
+        // The time is the last thing to go without.
+        let narrow = v.width() < 1000.0
+        if !narrow { v.text("host", a.host, s.muted) }
+        let field = v.style(ui.Style { pad: ui.Insets.xy(10.0, 4.0), radius: 6.0, bg: .Some(rgb(PANEL)), border: .Some(rgb(LINE)), border_w: 1.0, caret_ink: .Some(rgb(BONE)), color: .Some(rgb(if a.search.len() > 0 { BONE } else { FAINT })), font: ui.Font { size_pt: 13.0, face: ui.FACE_REGULAR, explicit_face: true } })
+        v.field("search", "Find a program   /", a.search, ui.FieldSpec { w: .Fixed { pt: if narrow { 140.0 } else { 210.0 } }, h: .Fixed { pt: 26.0 }, style: field }) { move text => Msg.Search(text) }
+        // The first one that was found.
+        if a.search.len() > 0 { v.on_key(ui.KeyIn.Enter, ui.Mods {}, if a.overview { .Pick(0, -1) } else { .Follow(0) }) }
         v.space()
         v.text("time", a.when(a.moment(), "%H:%M:%S"), s.title)
         if a.is_live() {
@@ -119,9 +135,25 @@ priv fn draw_head(a: App, s: Styles, mut v: ui.View<Msg>) {
             let quiet = v.style(ui.Style { pad: ui.Insets.xy(10.0, 4.0), radius: 6.0, bg: .Some(rgb(LINE)), hover_bg: .Some(rgb(0x3d3435)) })
             v.row("back", ui.Box { w: .Hug, style: quiet }) { mut v => v.on_click(.Live); v.text("t", "Back to live", s.text) }
         }
+        tab(mut v, s, "overview", "Overview", a.overview, .Overview(!a.overview))
         let page = v.style(ui.Style { pad: ui.Insets.xy(10.0, 4.0), radius: 6.0, bg: .Some(rgb(LINE)), hover_bg: .Some(rgb(0x3d3435)) })
         v.row("page", ui.Box { w: .Hug, style: page }) { mut v => v.on_click(.Want(.OtherWindow)); v.text("t", a.manage.tr("Settings", "Einstellungen"), s.text) }
     }
+}
+
+/// A name on one line, because text that is too wide would go on below.
+priv fn cut(s: str, most: u64) -> str {
+    if s.str_width() <= most { return s.clone() }
+    marrow.show.left(s, most)
+}
+
+/// Where the search is, for the keyboard.
+pub fn search_id() -> ui.Id { ui.key("root").child("head").child("search") }
+
+/// A word to click on, lit while it is the chosen one.
+priv fn tab(mut v: ui.View<Msg>, s: Styles, key: str, name: str, on: bool, move m: Msg) {
+    let look = v.style(ui.Style { pad: ui.Insets.xy(10.0, 4.0), radius: 6.0, bg: .Some(rgb(if on { 0x4a3a3b } else { GROUND })), hover_bg: .Some(rgb(0x3d3435)) })
+    v.row(key, ui.Box { w: .Hug, style: look }) { mut v => v.on_click(move m); v.text("t", name, if on { s.strong } else { s.muted }) }
 }
 
 // ── graphs ──────────────────────────────────────────────────────────────────────────────────
@@ -168,9 +200,9 @@ priv fn put_line(mut v: ui.View<Msg>, key: str, x: f32, height: f32, width: f32,
 }
 
 /// What the pointer does on a timeline that begins behind the names.
-priv fn pointed(line: Line, wide: f32, kind: ui.InputKind, x: f32) -> ui.Reply<Msg> {
-    let place = (ui.clamp01((x - SIDE) / wide) * 1000.0).to_i64()
-    let inside = x >= SIDE && x <= SIDE + wide
+priv fn pointed(line: Line, left: f32, wide: f32, kind: ui.InputKind, x: f32) -> ui.Reply<Msg> {
+    let place = (ui.clamp01((x - left) / wide) * 1000.0).to_i64()
+    let inside = x >= left && x <= left + wide
     match kind {
         .Down { button: .Left, .. } => if inside { .Send(Msg.Press(line, place)) } else { .Pass },
         // Dragged out at the side it still counts, `apply` knows whether it is dragged.
@@ -205,7 +237,7 @@ priv fn ribbon(values: Vec<i64>, full: i64, wide: f32, height: f32, calm: bool, 
 const RIBBON: f32 = 12.0
 
 /// The far timeline: ribbons of heat, and a bracket around what the graphs below show.
-priv fn draw_far(a: App, s: Styles, wide: f32, all: bool, mut v: ui.View<Msg>) {
+priv fn draw_far(a: App, s: Styles, left: f32, wide: f32, all: bool, mut v: ui.View<Msg>) {
     let count: u64 = if all { 4 } else { 1 }
     let height = count.to_f32() * (RIBBON + 3.0) - 3.0
     let span = std.num.max(a.far.span_ms, 1).to_f32()
@@ -213,7 +245,7 @@ priv fn draw_far(a: App, s: Styles, wide: f32, all: bool, mut v: ui.View<Msg>) {
     let to = std.num.max(ui.clamp01((a.end() - a.far.from_ms).to_f32() / span) * wide, from + 6.0)
     v.col("far", ui.Box { gap: 2.0 }) { mut v =>
         v.row("lines", ui.Box { h: .Fixed { pt: height + 7.0 } }) { mut v =>
-            v.col("names", ui.Box { w: .Fixed { pt: SIDE }, gap: 0.0 }) { mut v =>
+            v.col("names", ui.Box { w: .Fixed { pt: left }, gap: 0.0 }) { mut v =>
                 for i in 0..count { v.row_ix(i, ui.Box { h: .Fixed { pt: RIBBON + 3.0 } }) { mut v => v.text("n", ["cpu", "memory", "disk", "network"][i], s.small) } }
             }
             v.stack("all", ui.Box { w: .Fixed { pt: wide }, h: .Fill }) { mut v =>
@@ -239,9 +271,9 @@ priv fn draw_far(a: App, s: Styles, wide: f32, all: bool, mut v: ui.View<Msg>) {
                 v.row("low", ui.Box { style: low }) { mut v => v.rect("l", ui.Box { w: .Fixed { pt: to - from }, h: .Fixed { pt: 2.0 }, style: v.style(ui.Style { bg: .Some(rgb(BONE)) }) }) }
             }
         }
-        draw_axis(a, s, wide, a.far.from_ms, a.far.span_ms, .Some((from + to) / 2.0), if a.hover_far >= 0 { .Some(a.far.from_ms + a.far.span_ms * a.hover_far / 1000) } else { .None }, mut v)
+        draw_axis(a, s, left, wide, a.far.from_ms, a.far.span_ms, .Some((from + to) / 2.0), if a.hover_far >= 0 { .Some(a.far.from_ms + a.far.span_ms * a.hover_far / 1000) } else { .None }, mut v)
     }
-    v.on_input { move e => pointed(.Far, wide, e.kind, e.x) }
+    v.on_input { move e => pointed(.Far, left, wide, e.kind, e.x) }
 }
 
 priv fn draw_graphs(a: App, s: Styles, w: f32, big: f32, mut v: ui.View<Msg>) {
@@ -264,26 +296,37 @@ priv fn draw_graphs(a: App, s: Styles, w: f32, big: f32, mut v: ui.View<Msg>) {
                 }
             }
         }
-        for m in [("cpu", 0u64), ("memory", 1), ("disk", 2), ("network", 3)] {
+        let one = a.follows()
+        let cell: Option<Cell> = if !one { .None } else if a.hover >= 0 { a.sample_at(a.time_at(a.hover)) } else { a.sample_at(a.moment()) }
+        for m in [("cpu", 0u64), ("memory", 1), ("disk", 2), (if one { "count" } else { "network" }, 3)] {
             let (name, which) = m
             let height: f32 = if which == 0 { big } else { big * 0.36 }
-            let values = match which {
+            let values = if one { a.trace(n, { c => cell_value(c, which) }) } else { match which {
                 0 => a.columns(n, a.start(), a.span_ms, { p => p.cpu }),
                 1 => a.columns(n, a.start(), a.span_ms, { p => p.memory }),
                 2 => a.columns(n, a.start(), a.span_ms, { p => p.disk_wait }),
                 _ => a.columns(n, a.start(), a.span_ms, { p => p.net }),
-            }
+            } }
             let top = highest(values)
-            let full: i64 = if which == 3 { std.num.max(top, 1024) } else { 1000 }
+            // One core is the least a program is drawn against.
+            let full: i64 = if one { std.num.max(top, if which == 3 { 1 } else if which == 0 { 1000 } else { 1024 }) } else if which == 3 { std.num.max(top, 1024) } else { 1000 }
+            let cool = which == 3 || one && which > 0
             v.row(name, ui.Box { h: .Fixed { pt: height } }) { mut v =>
                 v.text_box("n", name, .Fixed { pt: SIDE }, .Hug, s.muted)
                 v.stack("g", ui.Box { w: .Fixed { pt: wide }, h: .Fill }) { mut v =>
                     v.rect("base", ui.Box { h: .Fill, style: v.style(ui.Style { bg: .Some(rgb(PANEL)), radius: 3.0 }) })
-                    v.col("area", ui.Box { h: .Fill }) { mut v => v.tris(area(values, full, height, which == 1 || which == 3, which == 3).view_of()) }
+                    v.col("area", ui.Box { h: .Fill }) { mut v => v.tris(area(values, full, height, which == 1 || which == 3, cool).view_of()) }
+                    if one && which == 0 { draw_badge(a, s, mut v) }
                     if a.hover >= 0 { put_line(mut v, "hover", a.hover.to_f32() / 1000.0 * wide, height, 1.0, rgb(BONE).with_alpha(0.35)) }
                     if here >= 0.0 && here <= 1.0 { put_line(mut v, "cursor", here * wide - 1.0, height, 2.0, rgb(BONE)) }
                 }
                 v.col("v", ui.Box { w: .Fixed { pt: SIDE } }) { mut v =>
+                    if one {
+                        let now = if cell is .Some(c) { cell_value(c, which) } else { -1 }
+                        v.text_box("now", cell_text(now, which), .Fill, .Hug, if which == 0 && now >= 1000 { s.big_hot } else { s.big })
+                        v.text_box("max", "max ${cell_text(top, which)}", .Fill, .Hug, s.tiny)
+                        return
+                    }
                     let now: i64 = if shown is .Some(p) { match which { 0 => p.cpu, 1 => p.memory, 2 => p.disk_wait, _ => p.net } } else { -1 }
                     let hot = now >= 500 && (which == 0 || which == 2)
                     v.text_box("now", if which == 3 { marrow.text.size(now) } else { marrow.text.whole_percent(now) }, .Fill, .Hug, if hot { s.big_hot } else { s.big })
@@ -291,27 +334,44 @@ priv fn draw_graphs(a: App, s: Styles, w: f32, big: f32, mut v: ui.View<Msg>) {
                 }
             }
         }
-        draw_axis(a, s, wide, a.start(), a.span_ms, .None, if a.hover >= 0 { .Some(a.time_at(a.hover)) } else { .None }, mut v)
+        draw_axis(a, s, SIDE, wide, a.start(), a.span_ms, .None, if a.hover >= 0 { .Some(a.time_at(a.hover)) } else { .None }, mut v)
     }
-    v.on_input { move e => pointed(.Near, wide, e.kind, e.x) }
+    v.on_input { move e => pointed(.Near, SIDE, wide, e.kind, e.x) }
+}
+
+/// What the four graphs of a program show.
+priv fn cell_value(c: Cell, which: u64) -> i64 { match which { 0 => c.cpu_most, 1 => c.memory, 2 => c.disk_most, _ => c.count } }
+priv fn cell_text(v: i64, which: u64) -> str {
+    if v < 0 { return "·" }
+    match which { 0 => "${marrow.text.percent(v)}%", 1 | 2 => marrow.text.size(v), _ => "$v" }
+}
+
+/// Says on the graph itself that it is about one program now.
+priv fn draw_badge(a: App, s: Styles, mut v: ui.View<Msg>) {
+    let place = v.style(ui.Style { pad: ui.Insets { left: 8.0, top: 8.0, right: 0.0, bottom: 0.0 } })
+    let card = v.style(ui.Style { bg: .Some(rgb(GROUND)), radius: 5.0, pad: ui.Insets.xy(8.0, 3.0) })
+    v.row("badge", ui.Box { style: place }) { mut v => v.row("b", ui.Box { w: .Hug, gap: 8.0, style: card }) { mut v =>
+        v.text("n", a.follow.who.title(), s.strong)
+        v.text("u", "100 % is one core", s.faint)
+    } }
 }
 
 const STEPS: [i64; 13] = [15_000, 60_000, 120_000, 300_000, 600_000, 1_800_000, 3_600_000, 7_200_000, 21_600_000, 43_200_000, 86_400_000, 172_800_000, 604_800_000]
 
 /// Round times below a timeline. `mark` is the middle of the bracket, where the far one says how much it holds.
-priv fn draw_axis(a: App, s: Styles, wide: f32, from: i64, span: i64, mark: Option<f32>, at: Option<i64>, mut v: ui.View<Msg>) {
+priv fn draw_axis(a: App, s: Styles, left: f32, wide: f32, from: i64, span: i64, mark: Option<f32>, at: Option<i64>, mut v: ui.View<Msg>) {
     let step = STEPS[STEPS.len - 1]
     for x in STEPS { if x.to_f32() / span.to_f32() * wide >= 90.0 { step = x; break } }
     let format = if step >= 86_400_000 { "%d %b" } else if step < 60_000 { "%H:%M:%S" } else if span > 86_400_000 { "%a %H:%M" } else { "%H:%M" }
     let middle: f32 = if mark is .Some(m) { std.num.min(std.num.max(m, 30.0), wide - 30.0) } else { -1000.0 }
     v.row("axis", ui.Box { h: .Fixed { pt: 16.0 } }) { mut v =>
-        v.text_box("span", marrow.text.span(if mark is .Some(_) { span } else { a.goal_ms }), .Fixed { pt: SIDE }, .Hug, s.faint)
+        v.text_box("span", marrow.text.span(if mark is .Some(_) { span } else { a.goal_ms }), .Fixed { pt: left }, .Hug, s.faint)
         v.stack("ticks", ui.Box { w: .Fixed { pt: wide }, h: .Fill }) { mut v =>
             let t = ((from + a.zone_ms) / step + 1) * step - a.zone_ms
             let i: u64 = 0
             while t < from + span {
                 let x = (t - from).to_f32() / span.to_f32() * wide
-                if x + 50.0 < wide && (x > middle + 34.0 || x + 80.0 < middle - 30.0) {
+                if x + (if format.starts_with("%a") { 80.0 } else { 50.0 }) < wide && (x > middle + 34.0 || x + 80.0 < middle - 30.0) {
                     let place = v.style(ui.Style { pad: ui.Insets { left: x, top: 0.0, right: 0.0, bottom: 0.0 } })
                     v.row_ix(i, ui.Box { style: place, gap: 5.0 }) { mut v =>
                         v.rect("l", ui.Box { w: .Fixed { pt: 1.0 }, h: .Fixed { pt: 12.0 }, style: v.style(ui.Style { bg: .Some(rgb(0x4d4344)) }) })
@@ -353,6 +413,124 @@ priv fn draw_notes(a: App, s: Styles, mut v: ui.View<Msg>) {
     }
 }
 
+/// What the followed program did in the time on the graphs, in the place of what changed.
+priv fn draw_program(a: App, s: Styles, mut v: ui.View<Msg>) {
+    let card = v.style(ui.Style { bg: .Some(rgb(PANEL)), radius: 8.0, pad: ui.Insets.xy(16.0, 10.0) })
+    let c = a.sum()
+    v.col("program", ui.Box { gap: 9.0, style: card, min_h: 84.0 }) { mut v =>
+        v.row("t", ui.Box { align: .Center, gap: 10.0 }) { mut v =>
+            v.text("a", a.follow.who.title(), s.strong)
+            let place = a.follow.who.place()
+            if place.len() > 0 { v.text("g", "in $place", s.faint) }
+            v.space()
+            v.text("b", if a.is_read() { "in these ${marrow.text.span(a.goal_ms)}" } else { "reading the history …" }, s.faint)
+            let quiet = v.style(ui.Style { pad: ui.Insets.xy(10.0, 3.0), radius: 6.0, bg: .Some(rgb(LINE)), hover_bg: .Some(rgb(0x3d3435)) })
+            v.row("close", ui.Box { w: .Hug, style: quiet }) { mut v => v.on_click(.Close); v.text("t", if a.came_from is .Some(_) { "Back to overview" } else { "Whole machine" }, s.text) }
+        }
+        v.row("facts", ui.Box { gap: 26.0 }) { mut v =>
+            for f in [("seen for", marrow.text.span(c.seen_ms)), ("processor time", marrow.text.span(c.cpu / 1000)), ("most memory", if c.memory < 0 { "·" } else { marrow.text.size(c.memory) }), ("read and written", if c.disk_most < 0 { "·" } else { marrow.text.size(c.disk / 1000) }), ("at once", "${c.count}")] {
+                let (name, value) = f
+                v.col(name, ui.Box { w: .Hug, gap: 1.0 }) { mut v => v.text("n", name, s.faint); v.text("v", value, s.strong) }
+            }
+        }
+    }
+}
+
+// ── the overview ────────────────────────────────────────────────────────────────────────────
+
+const LEFT: f32 = 200.0
+const RIGHT: f32 = 96.0
+const ROW_M: f32 = 24.0
+
+/// How strong a place of the overview glows. Roots, because most programs need only a little and
+/// that should still be seen. One busy core is the brightest, and for memory the most of all.
+priv fn glow(x: i64, by: marrow.show.Sort, most: i64) -> ui.Color {
+    if x == 0 { return rgb(PANEL) }
+    let full: i64 = match by { .Memory => std.num.max(most, 1), .Disk => 102_400, _ => 1000 }
+    let share = (std.num.min(x, full).to_f32() / full.to_f32()).sqrt()
+    heat((share * (if by == .Memory { 700.0 } else { 999.0 })).to_i64(), by == .Memory)
+}
+
+priv fn board_cells(a: App, r: BoardRow, wide: f32) -> Vec<ui.engine.TriInst> {
+    let out: Vec<ui.engine.TriInst> = []
+    let span = a.span_ms.to_f32()
+    let gap: f32 = if a.board.step.to_f32() / span * wide >= 5.0 { 1.0 } else { 0.0 }
+    for i in 0..r.cells.len() {
+        if r.cells[i] < 0 { continue }
+        let at = a.board.from_ms + i.to_i64() * a.board.step - a.start()
+        let from = std.num.max(at.to_f32() / span * wide, 0.0)
+        let to = std.num.min((at + a.board.step).to_f32() / span * wide - gap, wide)
+        if to <= from { continue }
+        let c = glow(r.cells[i], a.sort, a.board.most)
+        push_column(mut out, from, to, 0.0, 0.0, ROW_M - 4.0, c, c, c)
+    }
+    out
+}
+
+priv fn total_text(v: i64, by: marrow.show.Sort) -> str { match by { .Memory => marrow.text.size(v), .Disk => marrow.text.size(v), _ => marrow.text.span(v) } }
+
+/// What the place under the pointer says.
+priv fn App.looked_at(a: App) -> Option<str> {
+    let (row, place) = a.look ?? return .None
+    if row >= a.board.rows.len() { return .None }
+    let r: view BoardRow = a.board.rows[row]
+    if place < 0 { return .Some(if r.place.len() > 0 { "${r.title} in ${r.place}" } else { r.title.clone() }) }
+    let at = a.time_at(place) - a.board.from_ms
+    let i = if at < 0 { return .None } else { (at / a.board.step).to_u64() }
+    if i >= r.cells.len() { return .None }
+    let from = a.board.from_ms + i.to_i64() * a.board.step
+    let v = r.cells[i]
+    let what = if v < 0 { "nothing recorded" } else if v == 0 { "not running" } else { match a.sort { .Memory => "${marrow.text.size(v)} memory", .Disk => "${marrow.text.size(v)}/s disk", _ => "${marrow.text.percent(v)} % of a core" } }
+    .Some("${r.title}   ${a.clock(from, "%a %d %b %H:%M")} to ${a.clock(from + a.board.step, "%H:%M")}   $what")
+}
+
+priv fn draw_board(a: App, s: Styles, wide: f32, room: f32, mut v: ui.View<Msg>) {
+    let n = std.num.min((room / ROW_M).to_u64(), a.board.rows.len())
+    v.col("board", ui.Box { gap: 8.0 }) { mut v =>
+        v.row("head", ui.Box { align: .Center, gap: 4.0, h: .Fixed { pt: 26.0 } }) { mut v =>
+            tab(mut v, s, "day", "Day", a.goal_ms == DAY, .Span(DAY))
+            tab(mut v, s, "week", "Week", a.goal_ms == DAY * 7, .Span(DAY * 7))
+            tab(mut v, s, "month", "Month", a.goal_ms == MONTH, .Span(MONTH))
+            v.spacer("x", .Fixed { pt: 18.0 }, .Fixed { pt: 1.0 })
+            tab(mut v, s, "cpu", "Processor", a.sort == .Cpu || a.sort == .Name, .Sort(.Cpu))
+            tab(mut v, s, "memory", "Memory", a.sort == .Memory, .Sort(.Memory))
+            tab(mut v, s, "disk", "Disk", a.sort == .Disk, .Sort(.Disk))
+            v.spacer("y", .Fixed { pt: 18.0 }, .Fixed { pt: 1.0 })
+            tab(mut v, s, "programs", "Programs", a.rows != .Groups, .Rows(.Programs))
+            tab(mut v, s, "groups", "Groups", a.rows == .Groups, .Rows(.Groups))
+            v.space()
+            if a.looked_at() is .Some(t) { v.text("look", t, s.text) }
+            else { v.text("look", if !a.is_read() { "reading the history …" } else if n < a.board.all { "$n of ${a.board.all}, search for the others" } else { "${a.board.all}" }, s.faint) }
+        }
+        v.col("rows", ui.Box { h: .Fixed { pt: std.num.max(n.to_f32(), 1.0) * ROW_M } }) { mut v =>
+            if n == 0 { v.text("none", if !a.is_read() { "" } else if a.search.len() > 0 { "Nothing of that name ran in this time" } else { "Nothing was recorded in this time" }, s.muted) }
+            for i in 0..n {
+                let r: view BoardRow = a.board.rows[i]
+                let on = if a.look is .Some(l) { l.0 == i } else { false }
+                v.row_ix(i, ui.Box { h: .Fixed { pt: ROW_M }, align: .Center, style: v.style(ui.Style { bg: if on { .Some(rgb(0x241d1e)) } else { .None }, radius: 4.0 }) }) { mut v =>
+                    v.text_box("n", cut(r.label, 27), .Fixed { pt: LEFT - 10.0 }, .Hug, if on { s.strong } else { s.text })
+                    v.spacer("g", .Fixed { pt: 10.0 }, .Fixed { pt: 1.0 })
+                    v.col("c", ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: ROW_M - 4.0 } }) { mut v => v.tris(board_cells(a, r, wide).view_of()) }
+                    v.text_box("t", total_text(r.total, a.sort), .Fixed { pt: RIGHT }, .Hug, s.number)
+                }
+            }
+        }
+        v.on_input { move e =>
+            let row = (std.num.max(e.y, 0.0) / ROW_M).to_u64()
+            let place = if e.x < LEFT { -1 } else { (ui.clamp01((e.x - LEFT) / wide) * 1000.0).to_i64() }
+            match e.kind {
+                .Down { button: .Left, .. } => .Send(Msg.Pick(row, place)),
+                .Move => .Send(Msg.Look(row, place)),
+                .Leave => .Send(Msg.Look(0, std.i64.MIN)),
+                _ => .Pass,
+            }
+        }
+        draw_axis(a, s, LEFT, wide, a.start(), a.span_ms, .None, .None, mut v)
+    }
+}
+
+// ── the table ───────────────────────────────────────────────────────────────────────────────
+
 const NAME: f32 = 190.0
 const NUMBER: f32 = 76.0
 const BAR: f32 = 120.0
@@ -392,9 +570,17 @@ pub fn group_width(w: f32) -> f32 {
 }
 
 priv fn draw_table(a: App, s: Styles, group: f32, mut v: ui.View<Msg>) {
+    let list: view Vec<marrow.model.Usage> = a.list()
     v.col("table", ui.Box { h: .Fill, gap: 6.0 }) { mut v =>
+        v.row("kinds", ui.Box { gap: 4.0, align: .Center }) { mut v =>
+            tab(mut v, s, "programs", "Programs", a.rows == .Programs, .Rows(.Programs))
+            tab(mut v, s, "processes", "Processes", a.rows == .Processes, .Rows(.Processes))
+            tab(mut v, s, "groups", "Groups", a.rows == .Groups, .Rows(.Groups))
+            v.space()
+            v.text("count", if a.search.len() > 0 { "${a.order.len()} of ${list.len()} found" } else { "${list.len()}" }, s.faint)
+        }
         v.row("head", ui.Box { gap: 10.0, pad: ui.Insets.xy(8.0, 0.0) }) { mut v =>
-            v.text_box("name", "${a.order.len()} processes", .Fixed { pt: NAME }, .Hug, s.faint)
+            v.row("name", ui.Box { w: .Fixed { pt: NAME } }) { mut v => v.on_click(.Sort(.Name)); v.text("t", "name", if a.sort == .Name { s.strong } else { s.faint }) }
             heading(a, s, mut v, "cpu %", .Cpu)
             v.spacer("bar", .Fixed { pt: BAR }, .Fixed { pt: 1.0 })
             heading(a, s, mut v, "memory", .Memory)
@@ -403,27 +589,34 @@ priv fn draw_table(a: App, s: Styles, group: f32, mut v: ui.View<Msg>) {
         }
         v.scroll("rows", ui.Box { h: .Fill }) { mut v =>
             if a.frame is .Some(f) {
-                if f.unexplained >= 50 {
+                if f.unexplained >= 50 && a.rows != .Groups && a.search.len() == 0 {
                     let place = if f.unexplained_in > 0 { "in ${marrow.text.group(a.names.list[f.unexplained_in.to_u64()])}" } else { "" }
-                    draw_row(s, group, mut v, 9999, "short-lived programs", f.unexplained, -1, -1, place)
+                    draw_row(s, group, mut v, 9999, false, "short-lived programs", f.unexplained, -1, -1, place)
                 }
                 // Only what is near the visible part is laid out. Empty space stands for the rest.
                 let first = std.num.min(a.row, a.order.len())
                 let last = std.num.min(first + ROWS, a.order.len())
                 if first > 0 { v.spacer("above", .Fixed { pt: 1.0 }, .Fixed { pt: first.to_f32() * ROW_H }) }
                 for k in first..last {
-                    let e = f.processes[a.order[k]]
-                    draw_row(s, group, mut v, k, marrow.text.clean(a.names.list[e.name.to_u64()]), if e.cpu < 0 { e.cpu } else { e.work() }, e.memory, if e.read < 0 { -1 } else { e.disk() }, marrow.text.group(a.names.list[e.group.to_u64()]))
+                    let e = list[a.order[k]]
+                    let name = if a.rows == .Groups { marrow.text.group(a.names.list[e.name.to_u64()]) } else { marrow.text.clean(a.names.list[e.name.to_u64()]) }
+                    let many = if a.rows == .Programs { a.counts[a.order[k]] } else { 1 }
+                    let on = a.follows() && a.who(e).id == a.follow.who.id
+                    draw_row(s, group, mut v, k, on, if many > 1 { "${cut(name, 22)} ×$many" } else { cut(name, 26) }, if e.cpu < 0 { e.cpu } else { e.work() }, e.memory, if e.read < 0 { -1 } else { e.disk() }, if a.rows == .Groups { "" } else { marrow.text.group(a.names.list[e.group.to_u64()]) })
                 }
                 if last < a.order.len() { v.spacer("beneath", .Fixed { pt: 1.0 }, .Fixed { pt: (a.order.len() - last).to_f32() * ROW_H }) }
             }
         }
     }
+    // While the pointer is over the table, its rows stay where they are.
+    let resting = a.is_resting()
+    v.on_input { move e => match e.kind { .Move => if resting { .Pass } else { .Send(Msg.Rest(true)) }, .Leave => .Send(Msg.Rest(false)), _ => .Pass } }
 }
 
-priv fn draw_row(s: Styles, wide: f32, mut v: ui.View<Msg>, k: u64, name: str, cpu: i64, memory: i64, disk: i64, group: str) {
-    let line = v.style(ui.Style { radius: 4.0, pad: ui.Insets.xy(8.0, 3.0), hover_bg: .Some(rgb(0x241d1e)) })
+priv fn draw_row(s: Styles, wide: f32, mut v: ui.View<Msg>, k: u64, on: bool, name: str, cpu: i64, memory: i64, disk: i64, group: str) {
+    let line = v.style(ui.Style { radius: 4.0, pad: ui.Insets.xy(8.0, 3.0), bg: if on { .Some(rgb(0x35292a)) } else { .None }, hover_bg: .Some(rgb(if on { 0x3d3435 } else { 0x241d1e })) })
     v.row_ix(k, ui.Box { h: .Fixed { pt: ROW_H }, gap: 10.0, align: .Center, style: line }) { mut v =>
+        if k != 9999 { v.on_click(.Follow(k)) }
         v.text_box("n", name, .Fixed { pt: NAME }, .Hug, if cpu >= 100 { s.strong } else { s.text })
         v.text_box("c", marrow.text.percent(cpu), .Fixed { pt: NUMBER }, .Hug, if cpu >= 500 { s.number_hot } else if cpu >= 100 { s.number_strong } else if cpu >= 10 { s.number } else { s.number_faint })
         v.row("b", ui.Box { w: .Fixed { pt: BAR }, h: .Fixed { pt: 8.0 } }) { mut v =>

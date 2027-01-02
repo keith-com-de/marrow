@@ -1,0 +1,268 @@
+/// What every program did, read from the history piece by piece, so that the window never waits for it.
+namespace marrow.desktop
+
+/// A program, or a group, in a way that holds for every recording and every new start of it.
+/// The group is one without running numbers, see [[lasting]].
+pub struct Who { pub id: u64 = 0, pub name: str = "", pub group: str = "", pub is_group: bool = false }
+
+pub fn Who.of(name: str, group: str, is_group: bool) -> Who {
+    let w = if is_group { Who { name: lasting(name), is_group } } else { Who { name: name.clone(), group: lasting(group), is_group } }
+    w.id = marrow.show.program_id(if is_group { "/" } else { w.name }, if is_group { w.name } else { w.group })
+    w
+}
+
+/// The part of a control group that is the same after the next start. systemd makes a scope for every
+/// start of an application, a shell or an agent, and puts a number into its name. Services keep their
+/// names, and a container with its long number is a thing of its own.
+pub fn lasting(path: str) -> str {
+    if !path.ends_with(".scope") && !path.ends_with(".service") { return path.clone() }
+    let steps = std.text.split(path, "/")
+    let unit: str = steps[steps.len() - 1].clone()
+    let end = if unit.ends_with(".scope") { ".scope" } else if unit.starts_with("run-") && unit.ends_with(".service") { ".service" } else { return path.clone() }
+    let kept: Vec<str> = []
+    let cut = false
+    let stem: str = unit[0..unit.len() - end.len()].clone()
+    let parts = std.text.split(stem, "-")
+    for i in 0..parts.len() {
+        let p: str = parts[i].clone()
+        // `run-u12` and `run-r` with a long number are made by systemd-run.
+        let bare: str = if kept.len() == 1 && kept[0] == "run" && p.len() > 1 && (p.starts_with("u") || p.starts_with("r")) { p[1..p.len()].clone() } else { p.clone() }
+        if p.len() < 64 && is_number(bare, cut) { cut = true; continue }
+        kept.push(p)
+    }
+    if !cut || kept.len() == 0 { return path.clone() }
+    "${std.text.join(kept, "-")}$end"
+}
+
+/// Whether a part of a name is a running number, decimal or not. `after` is true behind another one.
+priv fn is_number(s: str, after: bool) -> bool {
+    let digits: u64 = 0
+    for c in s.chars() {
+        if c >= '0' && c <= '9' { digits += 1 } else if !(c >= 'a' && c <= 'f') { return false }
+    }
+    digits > 0 && digits == s.len() || s.len() >= 4 && (digits > 0 || after)
+}
+
+pub fn Who.title(w: Who) -> str { if w.is_group { marrow.text.group(w.name) } else { marrow.text.clean(w.name) } }
+pub fn Who.place(w: Who) -> str { if w.is_group { "" } else { marrow.text.group(w.group) } }
+
+/// What one program did in a stretch of time.
+@derive(Copy)
+pub struct Cell {
+    pub id: u64,
+    /// Thousandths of a core times milliseconds.
+    pub cpu: i64 = 0,
+    /// The highest of a single interval. Below zero if it was never known.
+    pub cpu_most: i64 = -1,
+    /// KiB, over all its processes.
+    pub memory: i64 = -1,
+    /// KiB a second times milliseconds.
+    pub disk: i64 = 0,
+    pub disk_most: i64 = -1,
+    pub count: i64 = 0,
+    pub seen_ms: i64 = 0,
+}
+
+/// Puts one stretch of time behind another.
+pub fn Cell.join(mut c: Cell, d: Cell) {
+    c.cpu = c.cpu.saturating_add(d.cpu)
+    c.cpu_most = std.num.max(c.cpu_most, d.cpu_most)
+    c.memory = std.num.max(c.memory, d.memory)
+    c.disk = c.disk.saturating_add(d.disk)
+    c.disk_most = std.num.max(c.disk_most, d.disk_most)
+    c.count = std.num.max(c.count, d.count)
+    c.seen_ms += d.seen_ms
+}
+
+/// What a program did in one interval, all of its processes together.
+@derive(Copy)
+priv struct Now { priv id: u64, priv turn: u64 = 0, priv cpu: i64 = -1, priv memory: i64 = -1, priv disk: i64 = -1, priv count: i64 = 0 }
+
+priv fn Now.take(mut n: Now, u: marrow.model.Usage) {
+    n.cpu = marrow.show.plus(n.cpu, if u.cpu < 0 { u.cpu } else { u.work() })
+    n.memory = marrow.show.plus(n.memory, u.memory)
+    n.disk = marrow.show.plus(n.disk, marrow.show.plus(u.read, u.write))
+    n.count += 1
+}
+
+/// Unknown stays unknown, and not running is zero.
+priv fn Now.cell(n: Now, span: i64) -> Cell {
+    if n.count == 0 { return Cell { id: n.id, cpu_most: 0, memory: 0, disk_most: 0 } }
+    Cell {
+        id: n.id, cpu: std.num.max(n.cpu, 0).saturating_mul(span), cpu_most: n.cpu, memory: n.memory,
+        disk: std.num.max(n.disk, 0).saturating_mul(span), disk_most: n.disk, count: n.count, seen_ms: span,
+    }
+}
+
+/// What `who` did in one frame.
+pub fn cell_of(f: marrow.model.Frame, names: marrow.model.Names, who: Who) -> Cell {
+    let n = Now { id: who.id }
+    for u in if who.is_group { f.groups } else { f.processes } {
+        let i = u.name.to_u64()
+        let is = if who.is_group { lasting(names.list[i]) == who.name } else { names.list[i] == who.name && lasting(names.list[u.group.to_u64()]) == who.group }
+        if is { n.take(u) }
+    }
+    n.cell(f.point.span_ms)
+}
+
+/// A stretch of time with everything that ran in it.
+pub struct Bin {
+    /// Where it belongs, a multiple of the step in local time.
+    pub at_ms: i64 = 0,
+    /// The recorded part of it. Both are zero if there is none.
+    pub from_ms: i64 = 0,
+    pub to_ms: i64 = 0,
+    pub covered_ms: i64 = 0,
+    /// In the order of their ids.
+    pub cells: Vec<Cell> = [],
+}
+
+pub fn Bin.find(b: Bin, id: u64) -> Option<Cell> {
+    let low: u64 = 0
+    let high = b.cells.len()
+    while low < high {
+        let mid = (low + high) / 2
+        if b.cells[mid].id < id { low = mid + 1 } else { high = mid }
+    }
+    if low < b.cells.len() && b.cells[low].id == id { .Some(b.cells[low]) } else { .None }
+}
+
+/// The start of the bin a moment belongs to. An interval belongs to the bin in which it ends.
+pub fn bin_of(at: i64, step: i64, zone: i64) -> i64 { (at - 1 + zone) / step * step - zone }
+
+/// Reads a stretch of the history in small portions.
+pub struct Reader {
+    pub from_ms: i64,
+    pub to_ms: i64,
+    pub step: i64,
+    /// Only this one, or everybody.
+    pub only: Option<Who>,
+    /// What is finished, oldest first.
+    pub bins: Vec<Bin> = [],
+    /// Everybody who was met.
+    pub people: Map<u64, Who>,
+    priv zone: i64,
+    priv cursor: marrow.store.Cursor,
+    priv last: marrow.model.Snapshot,
+    priv open: Bin,
+    /// What everybody did so far in the open bin, and what they do in the present interval.
+    priv cells: Vec<Cell>,
+    priv slots: Map<u64, u64>,
+    /// Places in both by the indexes of names, which hold as long as the cursor does.
+    priv known: Map<u64, u64>,
+    priv now: Vec<Now>,
+    priv turn: u64,
+}
+
+/// Longer than the recorder waits between two snapshots.
+const LEAD: i64 = 120_000
+
+pub fn Reader.open(raw: str, from_ms: i64, to_ms: i64, step: i64, zone: i64, move only: Option<Who>) -> Reader needs { std.sys.Fs } fails { std.sys.IoError } {
+    Reader {
+        from_ms, to_ms, step, zone, only, people: Map.new(), cursor: marrow.store.Cursor.open(raw, from_ms - LEAD, to_ms)?, last: marrow.model.Snapshot {},
+        open: Bin {}, cells: [], slots: Map.new(), known: Map.new(), now: [], turn: 0,
+    }
+}
+
+priv fn Reader.close_bin(mut r: Reader) {
+    if r.open.covered_ms == 0 { return }
+    let b = std.mem.replace(mut r.open, Bin {})
+    for i in 0..r.cells.len() {
+        // The one that is followed is told even if it did not run.
+        if r.cells[i].count > 0 || r.only is .Some(_) { b.cells.push(r.cells[i]) }
+        r.cells[i] = Cell { id: r.cells[i].id }
+    }
+    b.cells.sort_by { x, y => x.id.cmp(y.id) }
+    r.bins.push(b)
+}
+
+priv fn Reader.meet(mut r: Reader, u: marrow.model.Usage, is_group: bool) {
+    let key = (u.name.to_u64() << 32) | (u.group.to_u64() << 1) | (if is_group { 1 } else { 0 })
+    let i: u64 = if r.known.get_view(key) is .Some(k) { k } else {
+        let w = Who.of(r.cursor.names.list[u.name.to_u64()], r.cursor.names.list[u.group.to_u64()], is_group)
+        let at: u64 = if r.slots.get_view(w.id) is .Some(k) { k } else {
+            r.now.push(Now { id: w.id })
+            r.cells.push(Cell { id: w.id })
+            r.slots.insert(w.id, r.now.len() - 1)
+            r.now.len() - 1
+        }
+        r.people.insert(w.id, w)
+        r.known.insert(key, at)
+        at
+    }
+    if r.now[i].turn != r.turn { r.now[i] = Now { id: r.now[i].id, turn: r.turn } }
+    r.now[i].take(u)
+}
+
+/// Reads on until `until_ns`. Returns true at the end.
+pub fn Reader.run(mut r: Reader, until_ns: u64) -> bool needs { std.sys.Fs } {
+    while std.perf.now_ns() < until_ns {
+        if !r.cursor.next() { r.close_bin(); return true }
+        let f = marrow.model.frame_between(r.last, r.cursor.now(), r.cursor.names)
+        r.last = r.cursor.now().to_owned()
+        let at = f.point.wall_ms
+        let span = f.point.span_ms
+        if span == 0 || at <= r.from_ms { continue }
+        let home = bin_of(at, r.step, r.zone)
+        // One program is drawn as a line, and a line must not hide that nothing was recorded for a while.
+        let gap = r.only is .Some(_) && at - span > r.open.to_ms + 1000
+        if home != r.open.at_ms || gap { r.close_bin() }
+        if r.open.covered_ms == 0 { r.open.at_ms = home; r.open.from_ms = at - span }
+        r.open.to_ms = at
+        r.open.covered_ms += span
+        if r.only is .Some(w) {
+            let c = cell_of(f, r.cursor.names, w)
+            if r.cells.len() == 0 { r.cells.push(Cell { id: w.id }) }
+            r.cells[0].join(c)
+            continue
+        }
+        r.turn += 1
+        for u in f.processes { r.meet(u, false) }
+        for u in f.groups { r.meet(u, true) }
+        for i in 0..r.now.len() { if r.now[i].turn == r.turn { r.cells[i].join(r.now[i].cell(span)) } }
+    }
+    false
+}
+
+/// Everybody's doings in bins of one length. Read once, it answers for every program.
+pub struct Ledger {
+    pub step: i64,
+    pub bins: Map<i64, Bin>,
+    /// When a bin was read, to read one again that was not over yet.
+    priv read_ms: Map<i64, i64>,
+}
+
+/// Bins for hours, for days and for weeks.
+pub const LEVELS: [i64; 3] = [60_000, 600_000, 3_600_000]
+/// The level for a span on the screen.
+pub fn level(span: i64) -> u64 { if span <= 32_400_000 { 0 } else if span <= 259_200_000 { 1 } else { 2 } }
+/// Bins that are read at once: an hour, three hours, six hours.
+const AT_ONCE: [i64; 3] = [60, 18, 6]
+/// More than a month of hours. Beyond that it starts anew.
+const MOST_BINS: u64 = 2000
+
+pub fn Ledger.new(step: i64) -> Ledger { Ledger { step, bins: Map.new(), read_ms: Map.new() } }
+
+/// Whether a bin has to be read. One that was not over when it was read is read again after a minute.
+priv fn Ledger.lacks(l: Ledger, at: i64, now: i64) -> bool {
+    let read = l.read_ms.get_view(at) ?? return true
+    read < at + l.step + LEAD && now - read > 60_000
+}
+
+/// The newest stretch between two moments that has to be read.
+pub fn Ledger.missing(l: Ledger, from: i64, to: i64, now: i64, zone: i64, most: i64) -> Option<(i64, i64)> {
+    let at = bin_of(to, l.step, zone)
+    while at + l.step > from && !l.lacks(at, now) { at -= l.step }
+    if at + l.step <= from { return .None }
+    let first = at
+    while first > at - (most - 1) * l.step && first > from && l.lacks(first - l.step, now) { first -= l.step }
+    .Some((first, at + l.step))
+}
+
+/// Keeps what was read from `from` to `to`, empty bins as well.
+pub fn Ledger.keep(mut l: Ledger, from: i64, to: i64, move bins: Vec<Bin>, now: i64) {
+    if l.bins.len() > MOST_BINS { l.bins = Map.new(); l.read_ms = Map.new() }
+    let at = from
+    while at < to { l.read_ms.insert(at, now); at += l.step }
+    for b in bins { l.bins.insert(b.at_ms, b.clone()) }
+}

@@ -297,4 +297,4 @@ Marrow reports who used what. It does not claim to know why.
 
 ## Desktop, later
 
-Same roles, same rules, same time cursor. The far timeline with its bracket and the wheel work as in the terminal, the window only glides from one span to the next. It adds a wider range on one screen and several graphs side by side. It uses the system font for text and a monospaced one for numbers. It does not imitate a terminal. A [prototype](../desktop/README.md) follows these rules.
+Same roles, same rules, same time cursor. The far timeline with its bracket and the wheel work as in the terminal, the window only glides from one span to the next. A program that is followed takes the place of the machine in the graphs, and nothing else on the screen moves. The overview is a field of heat with one row for a program. It adds a wider range on one screen and several graphs side by side. It uses the system font for text and a monospaced one for numbers. It does not imitate a terminal. A [prototype](../desktop/README.md) follows these rules.

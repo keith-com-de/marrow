@@ -1,7 +1,6 @@
 /// What the window shows and what every input does to it. Nothing here reads files or clocks.
 namespace marrow.desktop
 
-@derive(Copy)
 pub enum Msg {
     /// The pointer went down on a timeline, at a place in thousandths of its width.
     Press(Line, i64),
@@ -19,6 +18,26 @@ pub enum Msg {
     Open(i64),
     Live,
     Sort(marrow.show.Sort),
+    Rows(marrow.show.Rows),
+    /// What is searched for.
+    Search(str),
+    /// Asks for the keyboard to go to the search, which only the window can do.
+    Find,
+    /// Follows a row of the table through time.
+    Follow(u64),
+    /// Opens or closes the overview.
+    Overview(bool),
+    /// One of the spans of the overview.
+    Span(i64),
+    /// A row of the overview, and a place on it in thousandths, below zero for its name.
+    Pick(u64, i64),
+    Look(u64, i64),
+    /// The pointer is over the table, so that its rows stay where they are.
+    Rest(bool),
+    /// One step back: out of the search, the overview, the program, the past.
+    Back,
+    /// Stops following a program.
+    Close,
     Page(u64),
     Menu(bool),
     Want(Wish),
@@ -49,6 +68,54 @@ pub struct Far {
     pub rows: Vec<Vec<i64>> = [],
 }
 
+/// A program that is followed through time.
+pub struct Follow {
+    /// Nobody if its id is 0.
+    pub who: Who = Who {},
+    /// What is known of it, oldest first.
+    pub samples: Vec<Sample> = [],
+    /// What was read from the history, and how finely.
+    pub from_ms: i64 = 0,
+    pub to_ms: i64 = 0,
+    priv step: i64 = 0,
+    priv tried_ms: i64 = 0,
+}
+
+@derive(Copy)
+pub struct Sample { pub from_ms: i64, pub to_ms: i64, pub cell: Cell }
+
+/// The overview: who did how much, and when.
+pub struct Board {
+    pub from_ms: i64 = 0,
+    pub step: i64 = 1,
+    pub rows: Vec<BoardRow> = [],
+    /// How many there are altogether.
+    pub all: u64 = 0,
+    /// The most in one place.
+    pub most: i64 = 0,
+}
+
+pub struct BoardRow {
+    pub id: u64,
+    pub title: str,
+    pub place: str,
+    /// The title, with the group if another row has the same title.
+    pub label: str,
+    /// Milliseconds of processor time, KiB of memory at most, or KiB read and written.
+    pub total: i64,
+    /// Thousandths of a core, KiB, or KiB a second. 0 if it did not run, below zero if nothing was recorded.
+    pub cells: Vec<i64>,
+}
+
+/// More rows than fit on any screen.
+const BOARD_ROWS: u64 = 60
+pub const DAY: i64 = 86_400_000
+pub const MONTH: i64 = 2_592_000_000
+
+/// A piece of the history that is missing on the screen.
+@derive(Copy, Eq)
+pub struct Piece { pub from_ms: i64, pub to_ms: i64, pub step: i64, pub for_all: bool }
+
 pub struct App {
     pub host: str = "",
     pub now_ms: i64 = 0,
@@ -71,7 +138,26 @@ pub struct App {
     pub sort: marrow.show.Sort = .Cpu,
     pub frame: Option<marrow.model.Frame> = .None,
     pub names: marrow.model.Names,
+    pub rows: marrow.show.Rows = .Programs,
+    /// The processes of the frame added up, and how many there are of each.
+    pub programs: Vec<marrow.model.Usage> = [],
+    pub counts: Vec<i64> = [],
+    pub search: str = "",
+    /// Places in the list, found and sorted.
     pub order: Vec<u64> = [],
+    priv resting: bool = false,
+    pub follow: Follow = Follow {},
+    pub overview: bool = false,
+    /// The span to go back to after the overview, and what the overview showed before one of its rows was opened.
+    priv span_before: i64 = 0,
+    pub came_from: Option<i64> = .None,
+    pub look: Option<(u64, i64)> = .None,
+    pub board: Board = Board {},
+    priv board_due: bool = false,
+    /// The place of the overview that was opened, until its history is there and shows the moment to look at.
+    priv peak_in: Option<(i64, i64)> = .None,
+    pub ledgers: Vec<Ledger>,
+    pub people: Map<u64, Who>,
     /// The first row of the table that is laid out, a little above what one sees.
     pub row: u64 = 0,
     pub notes: Vec<Note> = [],
@@ -80,7 +166,11 @@ pub struct App {
     pub manage: Manage = Manage {},
 }
 
-pub fn App.new() -> App { App { names: marrow.model.Names.new(), causes: Map.new() } }
+pub fn App.new() -> App {
+    let ledgers: Vec<Ledger> = []
+    for step in LEVELS { ledgers.push(Ledger.new(step)) }
+    App { names: marrow.model.Names.new(), causes: Map.new(), ledgers, people: Map.new() }
+ }
 
 pub fn App.is_live(a: App) -> bool { a.cursor is .None }
 pub fn App.moment(a: App) -> i64 { if a.cursor is .Some(t) { t } else { a.now_ms } }
@@ -105,17 +195,48 @@ pub fn App.spike_at(a: App, ms: i64) -> Option<marrow.timeline.Spike> {
     .None
 }
 
+/// Puts a new frame into the table.
+pub fn App.show(mut a: App, move f: Option<marrow.model.Frame>, move names: marrow.model.Names) {
+    let before: Vec<u64> = []
+    // Nobody can click on a row that jumps away.
+    if a.resting && a.is_live() { for i in a.order { let e = a.list()[i]; before.push(key_of(e)) } }
+    a.names = names
+    let (programs, counts) = marrow.show.programs(if f is .Some(x) { x.processes } else { [] }, a.names)
+    a.programs = programs
+    a.counts = counts
+    a.frame = f
+    a.arrange()
+    if before.len() == 0 { return }
+    let place: Map<u64, u64> = Map.new()
+    for i in 0..before.len() { place.insert(before[i], i) }
+    let ranked: Vec<(u64, u64)> = []
+    for k in 0..a.order.len() { ranked.push((place.get_view(key_of(a.list()[a.order[k]])) ?? before.len() + k, a.order[k])) }
+    ranked.sort_by { x, y => x.0.cmp(y.0) }
+    a.order = []
+    for x in ranked { a.order.push(x.1) }
+}
+
+/// Processes are told apart by their start too, because their numbers are used again.
+priv fn key_of(u: marrow.model.Usage) -> u64 { u.id ^ u.start.wrapping_mul(0x9e3779b97f4a7c15) }
+
+/// What the table lists.
+pub fn App.list(a: App) -> view Vec<marrow.model.Usage> {
+    if a.rows == .Programs { return a.programs }
+    if a.frame is .Some(f) { if a.rows == .Groups { f.groups } else { f.processes } } else { a.programs }
+}
+
+/// Searches and sorts the table.
 pub fn App.arrange(mut a: App) {
-    let order: Vec<u64> = []
-    if a.frame is .Some(f) {
-        for i in 0..f.processes.len() { order.push(i) }
-        let list: view Vec<marrow.model.Usage> = f.processes
-        let names: view Vec<str> = a.names.list
-        let by = a.sort
-        order.sort_by { x, y => marrow.show.compare(list[x], list[y], by, names) }
-    }
+    let list: Vec<marrow.model.Usage> = a.list().to_owned()
+    let order = marrow.show.sift(list, if a.frame is .Some(f) { f.processes } else { [] }, a.rows, a.search, a.names)
+    let names: view Vec<str> = a.names.list
+    let by = a.sort
+    order.sort_by { x, y => marrow.show.compare(list[x], list[y], by, names) }
     a.order = order
 }
+
+/// Who a row of the table is. A process stands for its program.
+pub fn App.who(a: App, u: marrow.model.Usage) -> Who { Who.of(a.names.list[u.name.to_u64()], a.names.list[u.group.to_u64()], a.rows == .Groups) }
 
 /// Moves to a moment and keeps it on the graphs.
 pub fn App.go(mut a: App, ms: i64) {
@@ -232,10 +353,292 @@ priv fn App.jump(mut a: App, forward: bool) {
     if to is .Some(t) { a.go(t) } else if forward { a.cursor = .None }
 }
 
+// ── one program ─────────────────────────────────────────────────────────────────────────────
+
+pub fn App.follow_who(mut a: App, move w: Who) {
+    if a.follow.who.id != w.id { a.follow = Follow { who: w } }
+}
+
+pub fn App.follows(a: App) -> bool { a.follow.who.id != 0 }
+
+/// Adds what was seen live. The recorder writes only once a minute.
+pub fn App.add_live(mut a: App, f: marrow.model.Frame, names: marrow.model.Names) {
+    let from = f.point.wall_ms - f.point.span_ms
+    let n = a.follow.samples.len()
+    if !a.follows() || n > 0 && from < a.follow.samples[n - 1].to_ms - 1000 { return }
+    let cell = cell_of(f, names, a.follow.who)
+    a.follow.samples.push(Sample { from_ms: from, to_ms: f.point.wall_ms, cell })
+}
+
+/// Whether anything was recorded between two moments.
+priv fn App.has_points(a: App, from: i64, to: i64) -> bool { if a.point_before(to) is .Some(i) { a.points[i].wall_ms > from } else { false } }
+
+/// A month of a program comes from the bins for everybody, which then answer for the next program as well.
+priv fn App.needs_bins(a: App) -> bool { a.overview || (a.follows() && a.goal_ms >= MONTH) }
+
+/// The next piece of the history that the screen is waiting for, newest first.
+pub fn App.next_piece(mut a: App) -> Option<Piece> {
+    if a.held is .Some(_) || a.is_gliding() { return .None }
+    let now = a.now_ms
+    let to = std.num.min(a.end(), now)
+    let from = a.end() - a.goal_ms
+    if a.needs_bins() {
+        let k = level(a.goal_ms)
+        loop {
+            let (x, y) = a.ledgers[k].missing(from, to, now, a.zone_ms, AT_ONCE[k]) ?? return .None
+            if a.has_points(x, y) { return .Some(Piece { from_ms: x, to_ms: y, step: a.ledgers[k].step, for_all: true }) }
+            a.ledgers[k].keep(x, y, [], now)
+        }
+    }
+    if !a.follows() { return .None }
+    let goal = a.goal_ms
+    let step = std.num.max(goal / 600, 1)
+    let most = std.num.min(std.num.max(goal / 8, 600_000), 10_800_000)
+    loop {
+        let f = Follow { from_ms: a.follow.from_ms, to_ms: a.follow.to_ms, step: a.follow.step, tried_ms: a.follow.tried_ms }
+        if f.step == 0 || f.step > step * 3 || to < f.from_ms || from > f.to_ms { f = Follow { from_ms: to, to_ms: to, step, tried_ms: now } }
+        // The coarsest of all its parts, so that looking closer reads again.
+        f.step = std.num.max(f.step, step)
+        let p = if f.from_ms > from { Piece { from_ms: std.num.max(from, f.from_ms - most), to_ms: f.from_ms, step: f.step, for_all: false } }
+            // While live the end moves all the time, and what was seen live fills it.
+            else if to > f.to_ms + LEAD && now - f.tried_ms > 30_000 { f.tried_ms = now; Piece { from_ms: f.to_ms, to_ms: std.num.min(to, f.to_ms + most), step: f.step, for_all: false } }
+            else { return .None }
+        a.follow.from_ms = f.from_ms
+        a.follow.to_ms = f.to_ms
+        a.follow.step = f.step
+        a.follow.tried_ms = f.tried_ms
+        if a.has_points(p.from_ms, p.to_ms) { return .Some(p) }
+        a.take(p, [])
+    }
+}
+
+/// Whether a piece that is being read is still of use. The present moves on meanwhile, and that alone is no reason to start again.
+pub fn App.wants(a: App, p: Piece) -> bool {
+    if p.to_ms <= a.end() - a.goal_ms || p.from_ms >= a.end() || p.for_all != a.needs_bins() { return false }
+    if p.for_all { p.step == a.ledgers[level(a.goal_ms)].step } else { p.step == a.follow.step && (p.to_ms == a.follow.from_ms || p.from_ms == a.follow.to_ms) }
+}
+
+/// Keeps what was read of the followed program.
+pub fn App.take(mut a: App, p: Piece, bins: Vec<Bin>) {
+    // The last minute may not be on the disk yet.
+    let last = if bins.len() > 0 { bins[bins.len() - 1].to_ms } else { p.from_ms }
+    let to = if p.to_ms <= a.now_ms - LEAD { p.to_ms } else { last }
+    a.follow.samples.retain { s => s.to_ms <= p.from_ms || s.to_ms > to }
+    for b in bins { for c in b.cells { a.follow.samples.push(Sample { from_ms: b.from_ms, to_ms: b.to_ms, cell: c }) } }
+    a.follow.samples.sort_by { x, y => x.to_ms.cmp(y.to_ms) }
+    if p.to_ms == a.follow.from_ms {
+        if a.follow.to_ms == a.follow.from_ms { a.follow.to_ms = to }
+        a.follow.from_ms = p.from_ms
+    } else { a.follow.to_ms = std.num.max(to, a.follow.to_ms) }
+}
+
+/// Keeps what was read of everybody.
+pub fn App.take_all(mut a: App, p: Piece, bins: Vec<Bin>, people: Map<u64, Who>) {
+    for (id, w) in people.entries() { a.people.insert(id, w.clone()) }
+    let now = a.now_ms
+    for k in 0..a.ledgers.len() { if a.ledgers[k].step == p.step { a.ledgers[k].keep(p.from_ms, p.to_ms, bins.clone(), now) } }
+    a.board_due = true
+}
+
+/// Whether the history of the program on the screen is complete.
+pub fn App.is_read(a: App) -> bool {
+    let from = a.end() - a.goal_ms
+    let to = std.num.min(a.end(), a.now_ms)
+    if a.needs_bins() { return a.ledgers[level(a.goal_ms)].missing(from, to, a.now_ms, a.zone_ms, 1) is .None }
+    !a.follows() || a.follow.step > 0 && a.follow.from_ms <= from
+}
+
+/// The followed program in `n` equal parts of the time on the graphs, the highest value in each.
+/// Bins fill what was not read finely yet.
+pub fn App.trace(a: App, n: u64, pick: (Cell) -> i64) -> Vec<i64> {
+    let out: Vec<i64> = Vec.filled(n, -1)
+    let (start, span) = (a.start(), a.span_ms)
+    if a.follows() {
+        let f: view Follow = a.follow
+        for k in [2u64, 1, 0] {
+            let l: view Ledger = a.ledgers[k]
+            // Small bins for a long time are only those that happen to be there.
+            if l.bins.len() == 0 || span / l.step > 2000 { continue }
+            let own: Vec<i64> = Vec.filled(n, -1)
+            let at = bin_of(start + 1, l.step, a.zone_ms)
+            while at < start + span {
+                if l.bins.get_view(at) is .Some(b) && b.covered_ms > 0 { fill(mut own, start, span, b.from_ms, b.to_ms, pick(b.find(f.who.id) ?? Cell { id: 0, cpu_most: 0, memory: 0, disk_most: 0 })) }
+                at += l.step
+            }
+            for i in 0..n { if own[i] >= 0 { out[i] = own[i] } }
+        }
+        let own: Vec<i64> = Vec.filled(n, -1)
+        for s in f.samples { fill(mut own, start, span, s.from_ms, s.to_ms, pick(s.cell)) }
+        for i in 0..n { if own[i] >= 0 { out[i] = own[i] } }
+    }
+    out
+}
+
+/// The followed program at a moment.
+pub fn App.sample_at(a: App, ms: i64) -> Option<Cell> {
+    if a.follows() {
+        let f: view Follow = a.follow
+        let i = f.samples.len()
+        while i > 0 {
+            i -= 1
+            let s = f.samples[i]
+            if s.to_ms < ms { break }
+            if s.from_ms < ms { return .Some(s.cell) }
+        }
+        for l in a.ledgers { if l.bins.get_view(bin_of(ms, l.step, a.zone_ms)) is .Some(b) && b.from_ms < ms && ms <= b.to_ms { return .Some(b.find(f.who.id) ?? Cell { id: 0, cpu_most: 0, memory: 0, disk_most: 0 }) } }
+    }
+    .None
+}
+
+/// Everything the followed program did in the time on the graphs.
+pub fn App.sum(a: App) -> Cell {
+    let out = Cell { id: 0 }
+    let (from, to) = (a.end() - a.goal_ms, a.end())
+    if a.follows() {
+        let f: view Follow = a.follow
+        if !a.needs_bins() { for s in f.samples { if s.to_ms > from && s.to_ms <= to { out.join(s.cell) } }; return out }
+        let l: view Ledger = a.ledgers[level(a.goal_ms)]
+        let at = bin_of(from + 1, l.step, a.zone_ms)
+        while at < to {
+            if l.bins.get_view(at) is .Some(b) && b.find(f.who.id) is .Some(c) { out.join(c) }
+            at += l.step
+        }
+    }
+    out
+}
+
+// ── the overview ────────────────────────────────────────────────────────────────────────────
+
+/// How long one place of the overview is.
+pub fn board_step(span: i64) -> i64 {
+    if span <= 3_600_000 { 60_000 } else if span <= 10_800_000 { 120_000 } else if span <= 32_400_000 { 300_000 } else if span <= DAY { 600_000 }
+    else if span <= 259_200_000 { 1_800_000 } else if span <= 604_800_000 { 3_600_000 } else { 21_600_000 }
+}
+
+/// Works out who did most in the time on the screen.
+pub fn App.rank(mut a: App) {
+    let step = board_step(a.goal_ms)
+    let l: view Ledger = a.ledgers[level(a.goal_ms)]
+    let from = bin_of(a.end() - a.goal_ms + 1, step, a.zone_ms)
+    let n = ((a.end() - from + step - 1) / step).to_u64()
+    let want = std.text.lower(a.search)
+    let groups = a.rows == .Groups
+    let by = a.sort
+    let index: Map<u64, u64> = Map.new()
+    let sums: Vec<Cell> = []
+    for i in 0..(n.to_i64() * step / l.step) {
+        let b: view Bin = l.bins.get_view(from + i * l.step) ?? continue
+        for c in b.cells {
+            if index.get_view(c.id) is .Some(k) { sums[k].join(c); continue }
+            index.insert(c.id, sums.len())
+            sums.push(c)
+        }
+    }
+    sums.retain { c =>
+        if a.people.get_view(c.id) is .Some(w) { w.is_group == groups && (want.len() == 0 || std.text.lower(w.name).contains(want) || std.text.lower(w.group).contains(want)) } else { false }
+    }
+    sums.sort_by { x, y => match by { .Memory => y.memory.cmp(x.memory), .Disk => y.disk.cmp(x.disk), _ => y.cpu.cmp(x.cpu) } }
+    let out = Board { from_ms: from, step, all: sums.len() }
+    for c in sums {
+        if out.rows.len() >= BOARD_ROWS { break }
+        let w: view Who = a.people.get_view(c.id) ?? continue
+        let row = BoardRow { id: c.id, title: w.title(), place: w.place(), label: w.title(), total: match by { .Memory => c.memory, .Disk => c.disk / 1000, _ => c.cpu / 1000 }, cells: [] }
+        for i in 0..n.to_i64() {
+            let sum = Cell { id: c.id }
+            let covered: i64 = 0
+            for k in 0..(step / l.step) {
+                let b: view Bin = l.bins.get_view(from + i * step + k * l.step) ?? continue
+                covered += b.covered_ms
+                if b.find(c.id) is .Some(x) { sum.join(x) }
+            }
+            // Something that ran is never nothing.
+            let v = if covered == 0 { -1 } else if sum.count == 0 { 0 } else { std.num.max(match by { .Memory => sum.memory, .Disk => sum.disk / covered, _ => sum.cpu / covered }, 1) }
+            out.most = std.num.max(out.most, v)
+            row.cells.push(v)
+        }
+        out.rows.push(row)
+    }
+    for i in 0..out.rows.len() {
+        for k in 0..out.rows.len() { if k != i && out.rows[k].title == out.rows[i].title && out.rows[i].place.len() > 0 { out.rows[i].label = "${out.rows[i].title} · ${out.rows[i].place}"; break } }
+    }
+    a.board = out
+    a.board_due = false
+}
+
+/// Returns true if the overview was worked out anew.
+pub fn App.rank_if_due(mut a: App) -> bool {
+    if !a.overview || a.is_gliding() || a.held is .Some(_) { return false }
+    let moved = a.board.from_ms != bin_of(a.end() - a.goal_ms + 1, board_step(a.goal_ms), a.zone_ms) || a.board.step != board_step(a.goal_ms)
+    if !a.board_due && !moved { return false }
+    a.rank()
+    true
+}
+
+/// Opens on a month, or on less if there is less.
+priv fn App.open_overview(mut a: App, on: bool) {
+    if a.overview == on { return }
+    a.overview = on
+    a.look = .None
+    if !on { a.goal_ms = a.span_before; return }
+    a.span_before = a.goal_ms
+    a.came_from = .None
+    a.follow = Follow {}
+    let known = if a.points.len() > 0 { a.now_ms - a.points[0].wall_ms } else { 0 }
+    a.goal_ms = if known <= DAY { DAY } else if known <= DAY * 7 { DAY * 7 } else { MONTH }
+    a.board_due = true
+}
+
+/// Opens a row of the overview, at the time that was clicked on.
+priv fn App.pick(mut a: App, row: u64, place: i64) {
+    if row >= a.board.rows.len() { return }
+    let w: Who = (a.people.get_view(a.board.rows[row].id) ?? return).to_owned()
+    let was = a.goal_ms
+    a.overview = false
+    a.look = .None
+    a.came_from = .Some(was)
+    a.follow_who(w)
+    if place < 0 { return }
+    a.point_to(.Near, place)
+    let from = bin_of(a.moment(), a.board.step, a.zone_ms)
+    a.peak_in = .Some((from, from + a.board.step))
+    a.goal_ms = if was > 259_200_000 { DAY } else if was > DAY { 32_400_000 } else if was > 10_800_000 { 10_800_000 } else { was }
+}
+
+/// Goes to where the program did most in the place that was opened, as soon as that is known.
+/// Returns true if it went there.
+pub fn App.settle(mut a: App) -> bool {
+    let (from, to) = a.peak_in ?? return false
+    if a.is_gliding() || !a.is_read() { return false }
+    a.peak_in = .None
+    let best: i64 = 0
+    let at: Option<i64> = .None
+    for s in a.follow.samples {
+        if s.to_ms <= from || s.to_ms > to { continue }
+        let v = match a.sort { .Memory => s.cell.memory, .Disk => s.cell.disk_most, _ => s.cell.cpu_most }
+        if v > best { best = v; at = .Some(s.to_ms) }
+    }
+    if at is .Some(t) { a.go(t); a.survey(); true } else { false }
+}
+
+pub fn App.is_resting(a: App) -> bool { a.resting }
+
+priv fn App.close(mut a: App) {
+    a.follow = Follow {}
+    if a.came_from is .Some(span) { let before = a.span_before; a.open_overview(true); a.goal_ms = span; a.span_before = before }
+}
+
+priv fn App.back(mut a: App) {
+    if a.search.len() > 0 { a.search = ""; a.arrange(); a.board_due = true }
+    else if a.overview { a.open_overview(false) }
+    else if a.follows() { a.close() } else { a.cursor = .None }
+}
+
 /// Returns false when the window should close.
 pub fn App.apply(mut a: App, m: Msg) -> bool {
     // After a jump the figures belong to the new moment and no longer to the resting pointer.
     if m is .Step(_) || m is .Spike(_) || m is .Open(_) || m is .Live { a.hover = -1; a.hover_far = -1 }
+    // Whoever does something else meanwhile is not taken away from it.
+    if !(m is .Hover(_, _) || m is .Look(_, _) || m is .Rest(_) || m is .Release) { a.peak_in = .None }
     match m {
         .Press(line, place) => { a.held = .Some(line); a.point_to(line, place) },
         .Hover(line, place) => {
@@ -250,7 +653,18 @@ pub fn App.apply(mut a: App, m: Msg) -> bool {
         .Spike(forward) => a.jump(forward),
         .Open(t) => a.go(t),
         .Live => { a.cursor = .None },
-        .Sort(by) => { a.sort = by; a.arrange() },
+        .Sort(by) => { a.sort = by; a.arrange(); a.board_due = true },
+        .Rows(r) => { a.rows = r; a.arrange(); a.board_due = true },
+        .Search(s) => { a.search = s.clone(); a.arrange(); a.board_due = true },
+        .Find => {},
+        .Follow(k) => if k < a.order.len() { a.came_from = .None; a.follow_who(a.who(a.list()[a.order[k]])) },
+        .Overview(on) => a.open_overview(on),
+        .Span(s) => a.goal_ms = s,
+        .Pick(row, place) => a.pick(row, place),
+        .Look(row, place) => a.look = if place == std.i64.MIN { .None } else { .Some((row, place)) },
+        .Rest(on) => a.resting = on,
+        .Back => a.back(),
+        .Close => a.close(),
         .Page(i) => { a.manage.page = i; a.manage.menu = false; a.manage.ask = .None },
         .Menu(on) => a.manage.menu = on,
         .Want(w) => if a.manage.wish is .None {
@@ -269,6 +683,15 @@ pub fn App.apply(mut a: App, m: Msg) -> bool {
     true
 }
 
+/// Writes a value into the parts of a stretch of time that an interval touches, if it is the highest there.
+priv fn fill(mut out: Vec<i64>, start: i64, span: i64, from_ms: i64, to_ms: i64, v: i64) {
+    if to_ms <= start || from_ms >= start + span || to_ms <= from_ms { return }
+    let n = out.len().to_i64()
+    let from = std.num.max(from_ms - start, 0) * n / span
+    let to = (std.num.min(to_ms - start, span) * n - 1) / span
+    for k in from..=to { if k >= 0 && k < n { out[k.to_u64()] = std.num.max(out[k.to_u64()], v) } }
+}
+
 /// The highest value in each of `n` equal parts of a stretch of time, -1 where nothing was recorded.
 pub fn App.columns(a: App, n: u64, start: i64, span: i64, pick: (marrow.model.Point) -> i64) -> Vec<i64> {
     let out: Vec<i64> = Vec.filled(n, -1)
@@ -277,11 +700,7 @@ pub fn App.columns(a: App, n: u64, start: i64, span: i64, pick: (marrow.model.Po
         let p = a.points[i]
         i += 1
         if p.wall_ms - p.span_ms >= start + span { break }
-        if p.wall_ms <= start || p.span_ms <= 0 { continue }
-        let v = pick(p)
-        let from = std.num.max(p.wall_ms - p.span_ms - start, 0) * n.to_i64() / span
-        let to = (std.num.min(p.wall_ms - start, span) * n.to_i64() - 1) / span
-        for k in from..=to { if k >= 0 && k.to_u64() < n { out[k.to_u64()] = std.num.max(out[k.to_u64()], v) } }
+        fill(mut out, start, span, p.wall_ms - p.span_ms, p.wall_ms, pick(p))
     }
     out
 }

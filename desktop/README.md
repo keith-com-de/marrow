@@ -4,6 +4,10 @@ Part of Marrow Full since 0.2, and still young. Written in Blood with its `ui` p
 
 ![Nine hours in the window, looking back at a load spike, with invented data](../docs/images/window.png)
 
+![A week of every program, with invented data](../docs/images/window-overview.png)
+
+![A day of one of them, with invented data](../docs/images/window-program.png)
+
 ![The settings, on the page for recording](../docs/images/settings.png)
 
 | Input | Does |
@@ -17,7 +21,17 @@ Part of Marrow Full since 0.2, and still young. Written in Blood with its `ui` p
 | `[` `]` | load spike before or after |
 | click on a load spike | goes there |
 | click on a column title | sorts |
-| Space or Escape | back to the present |
+| click on a row | follows that program through time: the graphs, and what it did altogether |
+| `/` or Ctrl+F | searches by name, group or process number. Enter opens the first one |
+| `o` | overview: who did how much in a day, a week or a month. Click on a place to go there |
+| Space | back to the present |
+| Escape | one step back: search, overview, program, past |
+
+Rows of the table stay where they are while the pointer is over it, so that none jumps away under a click.
+
+A program is its name and its group. Running numbers that systemd gives to every start of an application are left out of the group, so Firefox stays Firefox after a restart. The terminal keeps them.
+
+Brightness in the overview is the square root of the load, because most programs need little and that should still be seen. The brightest is one busy core, 100 MB/s, or the most memory of all.
 
 ## Build
 
@@ -48,6 +62,7 @@ Settings requests 1040 × 610 points. On Windows and macOS it removes resizing a
 
 ## What was tested
 
+- 2027-01-02, Ubuntu on x86-64, Intel i7-9700K, in Xvfb with software rendering, with this machine's own history of 82 hours and about 200 programs: the first overview of a week took 2.9 s until everything was there, newest first and with the window usable meanwhile, and 3.9 s of processor time. Opened again it took 0.3 s. Memory went from 193 to 274 MiB. A program over 3 hours was there after 0.4 s, over 9 hours after 0.7 s. A full month was not measured, there is none yet.
 - 2027-01-02, Ubuntu on x86-64 in Xvfb with software rendering: the far timeline, dragging on both timelines, the wheel over both and over a table of 234 processes. One move of the pointer cost about 65 ms of processor time, nearly all of it for drawing without a graphics card, and the window kept up with 60 moves a second. Not tried yet on an ordinary desktop or with a touchpad.
 - 2026-12-31, settings on Xvfb with software rendering. Checked both X11 size hints, centering after forced enlargement, opening each window from the other, keyboard control of an icon, refresh and language. The new native sizing code on Windows and macOS and the Wayland fallback still need a trial.
 
@@ -60,7 +75,7 @@ Settings requests 1040 × 610 points. On Windows and macOS it removes resizing a
 
 ## Known gaps
 
-- No drill-down into one program, no search, no overview of a month.
+- The overview has no list of load spikes yet.
 - Reads the whole history once at the start and then only follows the present on its own. Data written by the recorder meanwhile appears after a restart.
 - Edges of the graphs are not smoothed.
 - Screen readers do not work on Linux, because `ui` does not support them there yet.
