@@ -72,6 +72,8 @@ Newest last. A decision can be changed by a new entry that says why.
 
 **D40. The cheaper recorder gets no 24-hour test of its own.** (2027-01-02) 0.1.0-alpha.3 already ran 25 hours on a desktop without a gap, and what the new one saves was measured side by side. Open is only whether it stays stable over many hours, because it keeps files open now. Ordinary use for a day or two shows that, and the numbers are published too.
 
+**D44. 0.1 goes out although not every test passed.** (2027-01-02) On a desktop the recorder writes about 28 MB a day instead of 20. Writing less would mean writing less often, and then a crash costs more than a minute of history. Three people looking for an incident, test 6, is still postponed to 0.3, and the programs stay unsigned as in D23. All of this is said in the release. D41 to D43 belong to parts that are not merged yet.
+
 ## Provisional
 
 **P3. Commands.** Of the proposed list we would keep `record`, `history`, `inspect`, `compare`, `export`, `fetch` and `doctor`.
