@@ -13,7 +13,12 @@ priv struct Source {
     priv last: marrow.model.Snapshot,
     priv shown: Option<i64>,
     priv noted: Option<i64>,
+    /// What was seen live. The recorder writes once a minute, so the last moments are not on the disk yet.
+    priv recent: Vec<marrow.model.Frame>,
 }
+
+/// Live pictures that are kept, ten minutes of them.
+const RECENT: u64 = 300
 
 priv fn wall() -> i64 needs { std.sys.Clock } { std.sys.Clock.wall().ns / 1_000_000 }
 
@@ -34,10 +39,13 @@ priv fn Source.sample(mut s: Source, mut a: App) needs { std.sys.Fs, std.sys.Clo
     a.spikes = marrow.timeline.spikes(a.points)
     if a.is_live() {
         s.shown = .None
-        a.frame = .Some(f)
+        a.frame = .Some(f.clone())
         a.names = s.live.names.clone()
         a.arrange()
     }
+    if s.recent.len() >= RECENT { let _ = s.recent.remove(0) ?? return }
+    s.recent.push(f)
+    if s.live.names.list.len() > 8192 { s.live.reset_names(); s.last = marrow.model.Snapshot {}; s.recent.clear() }
 }
 
 /// Reads what the window needs and does not have. Returns true if something is new.
@@ -50,9 +58,12 @@ priv fn Source.fill(mut s: Source, mut a: App) -> bool needs { std.sys.Fs, std.s
     }
     if a.cursor is .Some(t) && s.shown != .Some(t) {
         s.shown = .Some(t)
-        match marrow.timeline.frame_at(s.raw, t) ?? .None {
-            .Some(m) => { a.frame = .Some(m.frame.clone()); a.names = m.names.clone() },
-            .None => { a.frame = .None },
+        a.frame = .None
+        for f in s.recent { if f.point.wall_ms == t { a.frame = .Some(f.clone()); a.names = s.live.names.clone() } }
+        if a.frame is .None {
+            let old: Option<marrow.timeline.Moment> = marrow.timeline.frame_at(s.raw, t) ?? .None
+            // Something much older is not what was asked for.
+            if old is .Some(m) && t - m.frame.point.wall_ms <= 60_000 { a.frame = .Some(m.frame.clone()); a.names = m.names.clone() }
         }
         a.arrange()
         return true
@@ -94,7 +105,7 @@ priv fn window(dir: str, back_ms: Option<i64>, manage: bool) -> u8 needs { Nativ
     a.now_ms = wall()
     a.zone_ms = (std.sys.Clock.zone_offset(std.sys.Clock.wall()) ?? 0) * 1000
     a.host = std.sys.Env.var("MARROW_HOST") ?? marrow.collect.host_name()
-    let s = Source { raw: "$dir/raw", live: marrow.collect.Collector.new(), last: marrow.model.Snapshot {}, shown: .None, noted: .None }
+    let s = Source { raw: "$dir/raw", live: marrow.collect.Collector.new(), last: marrow.model.Snapshot {}, shown: .None, noted: .None, recent: [] }
     a.manage.settings = manage
     a.manage.dir = dir.clone()
     a.manage.prefs = marrow.look.load(system_language())
