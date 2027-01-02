@@ -92,6 +92,8 @@ Newest last. A decision can be changed by a new entry that says why.
 
 **D45. The window asks before a smaller limit, and nothing else.** (2027-01-02) A smaller limit deletes the oldest history at once, and that cannot be undone. `marrow setup` always said so, but the window went ahead after one click. Everything else there can be switched back. On Windows the installer also stopped starting the program in the taskbar to remove it: in a window with the rights of an administrator it would have passed them on to whatever lies under that name.
 
+**D46. 0.2 goes out without trials on ordinary computers.** (2027-01-02) Its milestone asks that somebody installs both sizes on an ordinary Linux, macOS and Windows computer without help. We have only one such computer, a Fedora desktop with KDE, and there the programs were copied by hand. So continuous integration has to be enough for now: it installs both sizes on all three systems, and on Windows also as an ordinary account at a screen. The icons also miss their goals narrowly, with 0.224 % of a core and a short peak of 22 MB. What nobody tried is said in the release, and reports from people come before new features.
+
 ## Provisional
 
 **P3. Commands.** Of the proposed list we would keep `record`, `history`, `inspect`, `compare`, `export`, `fetch` and `doctor`.

@@ -1,6 +1,6 @@
 # Marrow in a window
 
-A prototype, written in Blood with its `ui` package. It reads the same history as the command line program and shares its data modules. The desktop version is planned as 0.2. Settings opens a separate process for recording, [taskbar icons](../tray/README.md) and language. Open history from General. The language choice applies to settings.
+Part of Marrow Full since 0.2, and still young. Written in Blood with its `ui` package. It reads the same history as the command line program and shares its data modules. Settings opens a separate process for recording, [taskbar icons](../tray/README.md) and language. Open history from General. The language choice applies to settings.
 
 ![Nine hours in the window, looking back at a load spike, with invented data](../docs/images/window.png)
 
@@ -36,7 +36,7 @@ Blood lets a downloaded package read system headers only. If yours are somewhere
 BLOOD_SOURCE=~/src/blood BLOOD_CC=~/bin/wgpu-clang ./build.sh
 ```
 
-Only this second way has been tried so far.
+Continuous integration uses the first way, the second was tried on one Ubuntu machine.
 
 A picture without a window: `./marrow-window --headless-render out.png --frames 3`.
 

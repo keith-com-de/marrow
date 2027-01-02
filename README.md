@@ -24,7 +24,7 @@ The first line of each is the whole machine. Below it, 100% is one processor cor
 
 It records every ten seconds on your own machine, in files that never grow past the size you set, and nothing leaves it. You move back through that history with the arrow keys.
 
-> **0.1 is the first version, and still early.** It was tested mostly on Linux, and on macOS and Windows hardly by people. Recordings made now may become unreadable before 1.0. [How far it is](#how-far-it-is)
+> **0.2 is still early.** It was tested mostly on Linux, and on macOS and Windows hardly by people. Recordings made now may become unreadable before 1.0. [How far it is](#how-far-it-is)
 
 ## Try it
 
@@ -62,7 +62,7 @@ Press `o` for the overview of a day or a month, and Enter on a program to follow
 
 ![One program over three hours: its memory grows until it is restarted](docs/images/program.png)
 
-Marrow comes in two sizes. **Minimal** is the recorder and the terminal view above. **Full** adds a [window](desktop/README.md) with the history and the settings, [icons with numbers in the taskbar](tray/README.md), and a wider display for the panel of KDE. Full is planned for 0.2 and in no release yet.
+Marrow comes in two sizes. **Minimal** is the recorder and the terminal view above. **Full** adds a [window](desktop/README.md) with the history and the settings, [icons with numbers in the taskbar](tray/README.md), and a wider display for the panel of KDE. The installer asks which one you want.
 
 ![The window of Full: nine hours as graphs, looking back at a load spike, with invented data](docs/images/window.png)
 
@@ -83,7 +83,7 @@ marrow fetch              system summary with the bone        (planned)
 
 ## How far it is
 
-Recording, looking back in the terminal, `history` and `inspect` work on Linux, and in tests on macOS and Windows. In [ten test runs](docs/BENCHMARKS.md#five-incidents), five loads we wrote ourselves and ran twice on one Linux server, `history` named the right culprit first every time. Real slowdowns are messier, and then it can be wrong. See [where we are](docs/ROADMAP.md#where-we-are) and [what 0.1.1 can and cannot do](https://github.com/keith-com-de/marrow/releases/tag/v0.1.1).
+Recording, looking back in the terminal, `history` and `inspect` work on Linux, and in tests on macOS and Windows. In [ten test runs](docs/BENCHMARKS.md#five-incidents), five loads we wrote ourselves and ran twice on one Linux server, `history` named the right culprit first every time. Real slowdowns are messier, and then it can be wrong. See [where we are](docs/ROADMAP.md#where-we-are) and [what 0.2.0 can and cannot do](https://github.com/keith-com-de/marrow/releases/tag/v0.2.0).
 
 When the history reaches its limit, 256 MB unless you choose another, Marrow deletes the oldest part. Keeping old data in a coarser form, and with it the culprits of old spikes, is planned for 0.3.
 

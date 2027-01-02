@@ -2,25 +2,25 @@
 
 This page is for people and for coding agents.
 
-**This is 0.1.1, a correction of the first version, and still an early one.** It has been tested by programs on all three systems, but hardly by people. The format of the history may still change, so that recordings made now become unreadable. Tell us [what goes wrong](https://github.com/keith-com-de/marrow/issues). Nothing else has to be installed, neither Blood nor a compiler.
+**This is 0.2.0, the first version with a window, and still an early one.** It has been tested by programs on all three systems, but hardly by people. The format of the history may still change, so that recordings made now become unreadable. Tell us [what goes wrong](https://github.com/keith-com-de/marrow/issues). Nothing else has to be installed, neither Blood nor a compiler.
 
 ## In one line
 
 Linux on x86-64 with glibc 2.34 or newer, and macOS 15 or newer on Apple silicon:
 
 ```sh
-curl -fsSL https://github.com/keith-com-de/marrow/releases/download/v0.1.1/install.sh | sh
+curl -fsSL https://github.com/keith-com-de/marrow/releases/download/v0.2.0/install.sh | sh
 ```
 
 Windows on x86-64, in an ordinary PowerShell window, **not** as administrator:
 
 ```powershell
-irm https://github.com/keith-com-de/marrow/releases/download/v0.1.1/install.ps1 | iex
+irm https://github.com/keith-com-de/marrow/releases/download/v0.2.0/install.ps1 | iex
 ```
 
 The script downloads one program, compares its SHA-256 and puts it into `~/.local/bin` or `%LOCALAPPDATA%\Programs\Marrow`. It needs no administrator rights. On Windows it adds that directory to your own `Path`. On Linux and macOS it changes no files of your shell, but says what to do if the directory is missing there. Then it runs `marrow setup`, which asks how much to keep and whether to record in the background. Nothing is recorded before you say yes.
 
-From 0.2 on Marrow comes in two sizes, and the script asks which one you want:
+Marrow comes in two sizes, and the script asks which one you want:
 
 - **Minimal** records in the background and shows everything in the terminal. This is the answer if you only press Enter, and on a computer without a screen nobody is asked.
 - **Full** adds a [window](../desktop/README.md) with the history and small [icons in the taskbar](../tray/README.md), as one more download. On KDE there is also a wider display for the panel. To see it, right-click the panel, add a widget and look for Marrow.
@@ -31,7 +31,7 @@ On Windows, in a window that runs as administrator, the icons wait for the next 
 
 To choose beforehand, or to change the size later, run the line with `| sh -s -- --full` or `| sh -s -- --minimal` at its end. On Windows run `$env:MARROW_SIZE = 'full'` or `'minimal'` first. Going back to Minimal removes the window and the icons. The recorder goes on, and the history and the settings stay. With `--full` the icons are installed but off, and the script says how to switch them on.
 
-To update, run the line of the newer version. It keeps the size you have. `marrow setup` then offers to restart the recorder with the new version.
+To update, run the line of the newer version. It keeps the size you have, and coming from 0.1, which had only one, it asks. `marrow setup` then offers to restart the recorder with the new version.
 
 ## Through a coding agent
 
@@ -45,11 +45,11 @@ Give it this sentence:
 2. Install without questions. If the download fails, say so and stop. Do not use `sudo` or an administrator's window.
 
    ```sh
-   curl -fsSL https://github.com/keith-com-de/marrow/releases/download/v0.1.1/install.sh | sh -s -- --no-setup
+   curl -fsSL https://github.com/keith-com-de/marrow/releases/download/v0.2.0/install.sh | sh -s -- --no-setup
    ```
 
    ```powershell
-   $env:MARROW_NO_SETUP = 1; irm https://github.com/keith-com-de/marrow/releases/download/v0.1.1/install.ps1 | iex
+   $env:MARROW_NO_SETUP = 1; irm https://github.com/keith-com-de/marrow/releases/download/v0.2.0/install.ps1 | iex
    ```
 
    From here on use the full path that the script prints.
@@ -73,7 +73,7 @@ Later questions such as "why was my computer slow at 3?" are answered by `marrow
 A script from the internet can do anything you can do. The checksum in it finds a damaged download, but not a script that somebody replaced. To check where the files come from, download them from the [release](https://github.com/keith-com-de/marrow/releases) and ask GitHub which workflow built them:
 
 ```sh
-gh release download v0.1.1 -R keith-com-de/marrow -p install.sh -p marrow-linux-x64
+gh release download v0.2.0 -R keith-com-de/marrow -p install.sh -p marrow-linux-x64
 gh attestation verify install.sh -R keith-com-de/marrow
 gh attestation verify marrow-linux-x64 -R keith-com-de/marrow
 ```
