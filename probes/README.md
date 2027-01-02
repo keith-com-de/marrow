@@ -101,6 +101,8 @@ Measured on 2026-12-30 with the two timelines. The view with a single one, run a
 
 `$env:CI = 'true'; probes\desk.ps1 MARROW.EXE` makes an ordinary account on a throwaway Windows machine, signs it in at a screen through remote desktop and installs there with and without "Run as administrator", with typed answers and the virus scanner on. Then it signs out and in again, and tries the account of somebody else, which has to fail with a reason. The machines of GitHub run everything as the built-in administrator, for whom Windows makes exceptions, so the other tests cannot see such problems. The first testers found three of them on 2026-12-30.
 
+With the archive of `packaging/desktop.py` as a second argument it tries the size Full instead: it types the answer `f` in an administrator's window and in an ordinary one, signs out and in again, and asks Windows which rights the icons got. They must never have those of an administrator.
+
 ## secrets.py
 
 `python3 secrets.py MARROW` starts one busy program per core with made-up secrets in its arguments and its environment, and records it for a good minute into a directory of its own. `history` has to name that program, and the secrets must not be in any answer, the log, or the files, also after decompressing them. Linux only. It runs in continuous integration.

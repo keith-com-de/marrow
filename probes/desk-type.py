@@ -1,4 +1,8 @@
-"""Types the line into a real PowerShell window and answers the questions. Part of desk.ps1."""
+"""Types the line into a real PowerShell window and answers the questions. Part of desk.ps1.
+
+    desk-type.py LINE [SIZE]
+
+With a size it only answers that question and quits at the first one of `marrow setup`."""
 import re, sys, threading, time
 import winpty
 
@@ -31,7 +35,8 @@ def wait(what, seconds=60):
 
 wait("PS ")
 # Another size than the suggested one, because `marrow setup` once compared with that.
-for answer, then in [(sys.argv[1], "[M/f]"), ("m", "500MB ["), ("2", "1 or 2 ["), ("2", "Go ahead?"), ("y", "then see `marrow`"), ("'here: ' + (marrow --version)", "here: marrow ")]:
+quits = [(sys.argv[1], "[M/f]"), (sys.argv[2], "500MB ["), ("q", "Cancelled")] if len(sys.argv) > 2 else None
+for answer, then in quits or [(sys.argv[1], "[M/f]"), ("m", "500MB ["), ("2", "1 or 2 ["), ("2", "Go ahead?"), ("y", "then see `marrow`"), ("'here: ' + (marrow --version)", "here: marrow ")]:
     window.write(answer + "\r\n")
     wait(then, 45)
 print(text())

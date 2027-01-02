@@ -107,6 +107,10 @@ jobs:
             x=; [ "$RUNNER_OS" != Windows ] || x=.exe
             "$py" probes/install.py "app/marrow$x" packed/*
           fi
+      - name: Install Full as an ordinary person at a screen
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        shell: powershell
+        run: .\probes\desk.ps1 app\marrow.exe packed\marrow-desktop-windows-x64.zip
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ !cancelled() }}
         with:

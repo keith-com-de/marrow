@@ -1,12 +1,15 @@
 # Installs Marrow the way a person at an ordinary Windows computer does. Only for throwaway machines:
 # it makes accounts, allows remote desktop and signs one of the accounts in at a screen.
 #
-#     $env:CI = 'true'; probes\desk.ps1 MARROW.EXE
+#     $env:CI = 'true'; probes\desk.ps1 MARROW.EXE [DESKTOP.ZIP]
 #
 # The machines of continuous integration run everything as the built-in administrator, for whom
 # Windows makes exceptions. Here an ordinary account installs, with and without "Run as
 # administrator", types the answers, signs out and in again. Somebody else's account has to fail.
-param($marrow, $python = 'python')
+#
+# With the archive of packaging/desktop.py it looks at the size Full instead: the answer f in both
+# kinds of windows, and which rights the icons get.
+param($marrow, $desktop, $python = 'python', $shots = 'shots')
 $ErrorActionPreference = 'Stop'
 if ($env:CI -ne 'true') { throw 'this makes accounts on this machine, see the first lines' }
 $lab = 'C:\marrow-desk'
@@ -33,12 +36,17 @@ function sign_in {
     for ($i = 0; $i -lt 60 -and -not (Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" | Where-Object { (Invoke-CimMethod $_ -MethodName GetOwner).User -eq 'tester' }); $i++) { Start-Sleep 1 }
     Start-Sleep 5
 }
+function sign_out {
+    logoff (Get-Process explorer -IncludeUserName | Where-Object { $_.UserName -like '*\tester' }).SessionId
+    Start-Sleep 8
+}
 
 New-Item -ItemType Directory -Force "$lab\files" | Out-Null
 icacls $lab /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null
 Copy-Item "$PSScriptRoot\desk-inside.ps1", "$PSScriptRoot\desk-type.py" $lab
 foreach ($n in 'marrow-linux-x64', 'marrow-macos-arm64', 'marrow-windows-x64.exe') { Copy-Item $marrow "$lab\files\$n" }
 foreach ($n in 'linux-x64.tar.gz', 'macos-arm64.tar.gz', 'windows-x64.zip') { Set-Content "$lab\files\marrow-desktop-$n" 'not in this test' }
+if ($desktop) { Copy-Item $desktop "$lab\files\marrow-desktop-windows-x64.zip" -Force }
 & $python "$PSScriptRoot\..\packaging\release.py" "$lab\files" test http://127.0.0.1:8123
 & $python -m venv "$lab\venv"
 & "$lab\venv\Scripts\python.exe" -m pip -q install pywinpty==3.1.2
@@ -59,6 +67,35 @@ cmdkey /generic:TERMSRV/127.0.0.2 /user:tester /pass:$word | Out-Null
 sign_in
 "virus scanner: $((Get-MpComputerStatus).RealTimeProtectionEnabled)"
 
+if ($desktop) {
+    $t = inside fullhigh Highest
+    show 'Run as administrator, and the answer f' $t
+    check 'this window has more rights' ($t -match 'this window: elevated True')
+    check 'the window is installed and the icons wait' ($t -match 'Installed the window' -and $t -match 'at your next sign-in' -and $t -match 'icons: none')
+    sign_out
+    Get-Process mstsc -ErrorAction SilentlyContinue | Stop-Process
+    sign_in
+    $t = inside fulllater Limited
+    show 'after signing in again' $t
+    check 'the icons run once, with ordinary rights' ($t -match 'icons: elevated False\s*$')
+    $t = inside fullback Limited
+    show 'back to Minimal' $t
+    check 'nothing of the desktop is left' ($t -match 'Minimal now' -and $t -match 'icons: none' -and $t -match 'left: marrow\.exe\s*$')
+    $t = inside fulllow Limited
+    show 'an ordinary window, and the answer f' $t
+    check 'this one has ordinary rights' ($t -match 'this window: elevated False')
+    check 'the icons start at once, with ordinary rights' ($t -match 'icons are in the taskbar' -and $t -match 'icons: elevated False\s*$')
+    $t = inside fullafter Limited
+    show 'after that window closed' $t
+    check 'the icons are still there, once' ($t -match 'icons: elevated False\s*$')
+    New-Item -ItemType Directory -Force $shots | Out-Null
+    Copy-Item "$lab\*.png" $shots
+    Stop-Process $server
+    if ($script:bad) { "$script:bad differences"; exit 1 }
+    'an ordinary user can install Marrow with the window and the icons'
+    exit 0
+}
+
 $t = inside high Highest
 show 'Run as administrator, the same account' $t
 check 'it really has more rights' ($t -match 'S-1-16-12288')
@@ -75,9 +112,7 @@ $t = inside again Limited
 show 'a new window' $t
 check 'the command is found and the recorder runs' ($t -match 'Recorder +running')
 
-$session = (Get-Process explorer -IncludeUserName | Where-Object { $_.UserName -like '*\tester' }).SessionId
-logoff $session
-Start-Sleep 8
+sign_out
 check 'the recorder ends at sign-out' (-not (Get-Process marrow -ErrorAction SilentlyContinue))
 Get-Process mstsc -ErrorAction SilentlyContinue | Stop-Process
 sign_in

@@ -4,6 +4,33 @@ $ErrorActionPreference = 'Continue'
 $lab = 'C:\marrow-desk'
 $line = 'irm http://127.0.0.1:8123/install.ps1 | iex'
 $m = "$env:LOCALAPPDATA\Programs\Marrow\marrow.exe"
+if ($part -like 'full*') {
+    Add-Type -TypeDefinition @'
+using System; using System.Diagnostics; using System.Runtime.InteropServices;
+public class Rights {
+    [DllImport("kernel32")] static extern IntPtr OpenProcess(uint want, bool inherit, int pid);
+    [DllImport("advapi32")] static extern bool OpenProcessToken(IntPtr process, uint want, out IntPtr token);
+    [DllImport("advapi32")] static extern bool GetTokenInformation(IntPtr token, int what, out int value, int size, out int got);
+    // 0x1000 only asks for facts about a process, 8 for reading its rights, 20 is TokenElevation.
+    public static string Of(int pid) {
+        IntPtr token; int value, got;
+        if (!OpenProcessToken(OpenProcess(0x1000, false, pid), 8, out token) || !GetTokenInformation(token, 20, out value, 4, out got)) return "unknown";
+        return "elevated " + (value != 0);
+    }
+}
+'@
+}
+function icons {
+    $all = @(Get-Process marrow-tray -ErrorAction SilentlyContinue | ForEach-Object { [Rights]::Of($_.Id) })
+    "icons: $(if ($all) { $all -join ', ' } else { 'none' })"
+}
+function picture($name) {
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+    [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $b.Size)
+    $i.Save("$lab\$name.png")
+}
 & {
     whoami /groups | Select-String 'S-1-16-'
     switch ($part) {
@@ -62,6 +89,26 @@ class Pass { static int Main(string[] a) {
         }
         'free' { & $m setup --mode manual --yes; & $m doctor }
         'low' { & "$lab\venv\Scripts\python.exe" "$lab\desk-type.py" $line }
+        { $_ -in 'fullhigh', 'fulllow' } {
+            "this window: $([Rights]::Of($PID))"
+            & "$lab\venv\Scripts\python.exe" "$lab\desk-type.py" $line f
+            Start-Sleep 3
+            icons
+        }
+        { $_ -in 'fulllater', 'fullafter' } {
+            # Windows holds back what starts at sign-in for some seconds.
+            for ($i = 0; $i -lt 60 -and -not (Get-Process marrow-tray -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
+            Start-Sleep 4
+            picture $part
+            icons
+        }
+        'fullback' {
+            $env:MARROW_NO_SETUP = 1
+            $env:MARROW_SIZE = 'minimal'
+            Invoke-Expression $line
+            icons
+            "left: $((Get-ChildItem (Split-Path $m)).Name -join ', ')"
+        }
         'other' {
             try { Invoke-Expression $line } catch { "$_" }
             "installed: $(Test-Path $m)"
