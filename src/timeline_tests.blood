@@ -105,6 +105,19 @@ test "a program is followed over time, and also found by its group" {
     }
 }
 
+test "a program that did nothing has no moment of most use" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        record_compile()?
+        let idle = marrow.inspect.follow("/raw", "cc", 10_000_000, 10_500_000, 300_000, 0)?
+        assert idle.title == "cc" && idle.all.cpu_most == 0
+        let said = marrow.inspect.text(idle, "cc", 300_000, 90_000_000_000)
+        assert said.contains("most 0.0%\n") && !said.contains("Thu 01 Jan 00:00")
+        let busy = marrow.inspect.follow("/raw", "cc", 10_000_000, 11_200_000, 300_000, 0)?
+        // The time with seconds leads back to it.
+        assert marrow.inspect.text(busy, "cc", 300_000, 90_000_000_000).contains("most 85.0% at Thu 01 Jan 03:01:50")
+    }
+}
+
 test "inspect needs at most about 24 lines" {
     assert marrow.inspect.step_for(86_400_000) == 3_600_000
     assert marrow.inspect.step_for(5_400_000) == 300_000
@@ -115,6 +128,12 @@ test "the JSON answers carry units and leave unknown values open" {
         record_compile()?
         let spikes = std.json.encode(marrow.export.history("/raw", 0, std.i64.MAX)?)
         assert spikes.contains("\"kind\":\"cpu\"") && spikes.contains("\"name\":\"cc\"") && spikes.contains("\"cpu_change_percent\":85")
+        assert spikes.contains("\"before_recorded\":true") && spikes.contains("\"snapshots\":120,\"interval_ms\":10000,\"gaps\":0")
+        // Quiet and not recorded are two different things.
+        let quiet = std.json.encode(marrow.export.history("/raw", 10_000_000, 10_500_000)?)
+        assert quiet.contains("\"spikes\":[]") && quiet.contains("\"snapshots\":")
+        let nothing = std.json.encode(marrow.export.history("/raw", 20_000_000, 21_000_000)?)
+        assert nothing.contains("\"spikes\":[]") && nothing.contains("\"recorded\":null")
         let m = frame_at("/raw", 11_200_000)?
         if m is .Some(x) {
             let text = std.json.encode(marrow.export.moment(x, .Cpu))

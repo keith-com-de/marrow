@@ -9,7 +9,22 @@
   Written in Blood.
 </p>
 
-> **Status: 0.1.0, the first version, and still early.** Recording, looking back in the terminal, `history` and `inspect` work on Linux, and in tests on macOS and Windows. In [ten test runs](docs/BENCHMARKS.md#five-incidents), five loads we wrote ourselves and ran twice on one Linux server, `history` named the right culprit first every time. Real slowdowns are messier: up to 0.1.0-alpha.4 it could blame the wrong program if a disk was slow for a moment while the processor was busy. See [where we are](docs/ROADMAP.md#where-we-are). Until 1.0 the format of the history may change, so recordings made now may become unreadable. [What 0.1.0 can and cannot do](https://github.com/keith-com-de/marrow/releases/tag/v0.1.0).
+Your computer was slow three hours ago. Every system monitor can tell you what it is doing now. Marrow tells you what it was doing then, and which program most likely caused it. Part of its answer for an invented day:
+
+```
+$ marrow history
+Fri 01 Jan 11:16:53   9 min   cpu 99%, waiting for disks 20%
+    rustc ×15                   +612% cpu   +8.7G memory   34M/s written
+
+Fri 01 Jan 13:20:53   40 s   cpu 99%, waiting for disks 96%
+    rg                          +490% cpu   +86M memory   212M/s read
+```
+
+The first line of each is the whole machine. Below it, 100% is one processor core, and + is more than in the ten minutes before.
+
+It records every ten seconds on your own machine, in files that never grow past the size you set, and nothing leaves it. You move back through that history with the arrow keys.
+
+> **0.1.0 is the first version, and still early.** It was tested mostly on Linux, and on macOS and Windows hardly by people. Recordings made now may become unreadable before 1.0. [How far it is](#how-far-it-is)
 
 ## Try it
 
@@ -26,7 +41,7 @@ To look around without waiting for something to go wrong, use an invented day. T
 
 ```sh
 python3 probes/demo.py /tmp/demo
-./marrow --dir /tmp/demo --at 'yesterday 13:21'
+./marrow --dir /tmp/demo --at 'yesterday 13:21:30'
 ```
 
 To choose how much to keep and to record in the background, put `marrow` where it can stay, such as `~/.local/bin`, and run
@@ -49,11 +64,7 @@ Press `o` for the overview of a day or a month, and Enter on a program to follow
 
 There is also a [prototype of a window](desktop/README.md), written in Blood as well.
 
-## The idea
-
-Your computer was slow three hours ago. Every system monitor can tell you what it is doing now. Marrow tells you what it was doing then, and which program was responsible.
-
-It records system and process activity on your own machine, in a file that never grows past the size you set. You move back through that history with the arrow keys.
+## Commands
 
 ```
 marrow                    live view, press ← to go back in time
@@ -66,9 +77,15 @@ marrow fetch              system summary with the bone        (planned)
 
 `--json` turns the answers of `--at`, `history` and `inspect` into JSON. The commands may change before 1.0.
 
+## How far it is
+
+Recording, looking back in the terminal, `history` and `inspect` work on Linux, and in tests on macOS and Windows. In [ten test runs](docs/BENCHMARKS.md#five-incidents), five loads we wrote ourselves and ran twice on one Linux server, `history` named the right culprit first every time. Real slowdowns are messier, and then it can be wrong. See [where we are](docs/ROADMAP.md#where-we-are) and [what 0.1.0 can and cannot do](https://github.com/keith-com-de/marrow/releases/tag/v0.1.0).
+
+When the history reaches its limit, 256 MB unless you choose another, Marrow deletes the oldest part. Keeping old data in a coarser form, and with it the culprits of old spikes, is planned for 0.3.
+
 ## What we want to get right
 
-- **The culprit survives.** Old data gets coarser, but a spike keeps the names of the programs that caused it.
+- **The culprit survives.** Old data should get coarser, while a spike keeps the names of the programs that caused it. Planned for 0.3.
 - **Private by default.** Command-line arguments and environment variables are never recorded. Nothing leaves your machine.
 - **A hard size limit.** Every file Marrow writes counts.
 - **Honest gaps.** If Marrow did not see something, it says so instead of showing zero.

@@ -44,9 +44,10 @@ pub fn time(ms: i64, format: str) -> str needs { std.sys.Clock } {
     std.time.format_civil(std.time.local(t) ?? std.time.utc(t), format)
 }
 
-/// Clock time, with the date in front if it is not today.
+/// Clock time, with the date in front if it is not today. Always with seconds, so that looking there
+/// finds the same moment again.
 pub fn moment(ms: i64, now_ms: i64) -> str needs { std.sys.Clock } {
-    if time(ms, "%Y%m%d") == time(now_ms, "%Y%m%d") { time(ms, "%H:%M:%S") } else { time(ms, "%a %d %b %H:%M") }
+    if time(ms, "%Y%m%d") == time(now_ms, "%Y%m%d") { time(ms, "%H:%M:%S") } else { time(ms, "%a %d %b %H:%M:%S") }
 }
 
 /// A name that is safe to print. Programs choose their names freely, control characters

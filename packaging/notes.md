@@ -1,4 +1,4 @@
-Your computer was slow three hours ago. Marrow shows what it was doing then, and which program was responsible. It records CPU, memory, disks, networks and programs every ten seconds, and lets you go back through them in the terminal. Nothing leaves your machine, and command-line arguments are never recorded.
+Your computer was slow three hours ago. Marrow shows what it was doing then, and which program most likely caused it. It records CPU, memory, disks, networks and programs every ten seconds, and lets you go back through them in the terminal. Nothing leaves your machine, and command-line arguments are never recorded.
 
 This is the first version. Nothing else has to be installed.
 
@@ -13,7 +13,7 @@ This is the first version. Nothing else has to be installed.
 
 Please tell us [what goes wrong](https://github.com/keith-com-de/marrow/issues), with the output of `marrow doctor`. Look through it first, it shows the path of your home directory.
 
-**If you have 0.1.0-alpha.5:** the recorder is the same. New is that an oddly named control group can no longer end the view, and that a manipulated recording can no longer use up the memory. To update, run the line below again. `marrow setup` then offers to restart the recorder, and the history stays.
+**If you have 0.1.0-alpha.5:** the recorder is the same. New is that an oddly named control group can no longer end the view, and that a manipulated recording can no longer use up the memory. Times now have seconds, and the answer of `history --json` is an object that also says what was recorded. To update, run the line below again. `marrow setup` then offers to restart the recorder, and the history stays.
 
 **Linux** on x86-64 with glibc 2.34 or newer, **macOS** 15 or newer on Apple silicon:
 

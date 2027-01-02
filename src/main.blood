@@ -194,6 +194,8 @@ priv fn look(v: View) -> u8 needs { marrow.collect.Kernel, marrow.collect.Window
     let sort: marrow.show.Sort = match v.sort { "cpu" => .Cpu, "mem" => .Memory, "disk" => .Disk, "name" => .Name, _ => return refuse("--sort takes cpu, mem, disk or name") }
     let now = wall_ms()
     let at = if v.at is .Some(t) { marrow.when.moment(t, now) ?? return refuse("--at takes a time such as 14:30, 3h, 'yesterday 9:15' or '2026-12-30 14:30'") } else { now }
+    // A time is typed in whole seconds, but snapshots lie between them. Take all of that second.
+    if v.at is .Some(_) { at = std.num.min(at + 999, now) }
     if !v.plain && !v.json && std.sys.Stdio.is_tty(1) {
         let home = (wanted(v.dir, .None, .None) catch { e => return stop(e) }).dir
         return marrow.view.run(home, if v.at is .Some(_) { .Some(at) } else { .None }, sort, marrow.view.Drawing { ascii: v.ascii || !is_utf8(std.os.target()), basic: marrow.collect.is_classic_console(), flat: v.flat })

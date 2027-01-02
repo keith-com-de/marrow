@@ -61,7 +61,7 @@ def main():
                 check(f"`{name}` names the program", NAME.encode() in text)
         if bad:
             print(answers["history"].decode(errors="replace"))
-        check("the spike is in `history --json`", bool(json.loads(answers["history --json"])))
+        check("the spike is in `history --json`", bool(json.loads(answers["history --json"])["spikes"]))
         places = {f"`{k}`": v for k, v in answers.items()} | {"the log": log.read_bytes()}
         blocks = b""
         for file in history.rglob("*"):
