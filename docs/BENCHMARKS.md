@@ -70,7 +70,14 @@ Both versions side by side on the same desktop for 30 minutes, 2027-01-01, ordin
 | 0.1.0-alpha.3 | 0.221 % | 55.1 MB |
 | commit with open files and fewer syncs (`probe/recorder-cost`) | **0.124 %, still missed** | 28.1 MB |
 
-After that the recorder also stopped reading what cannot have changed. On the server at 10 seconds that gave about 45 % less CPU than 0.1.0-alpha.3 instead of 42 %. **It is not measured on the desktop yet.**
+After that the recorder also stopped reading what cannot have changed. On the server at 10 seconds that gave about 45 % less CPU than 0.1.0-alpha.3 instead of 42 %. The same comparison on the desktop again, 30 minutes, 2027-01-01, ordinary use:
+
+| | CPU of one core | `write_bytes` a day |
+|---|---:|---:|
+| 0.1.0-alpha.3 | 0.224 % | 52.3 MB |
+| commit `6b48f1f` | **0.106 %, just missed** | 26.5 MB, **above the 20 MB** meant for a quiet desktop |
+
+Its peak resident memory (`VmHWM`) was 4.7 MB. The figures per day are projected from half an hour. 24 hours with this version are still missing.
 
 The process's own data grew from 0.93 to 1.03 MB after the first hour. That fits the list of names it has seen, which starts again after 4,096. It had seen at least 640. A longer run has to confirm that this stops.
 
