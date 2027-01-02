@@ -2,10 +2,11 @@ A system monitor that remembers. This is an early version for people who like to
 
 It was tested by programs on Windows Server 2025, macOS 15 and Ubuntu 24.04, but not yet on many real computers. Please tell us [what goes wrong](https://github.com/keith-com-de/marrow/issues), with the output of `marrow doctor`. Look through it first, it shows the path of your home directory.
 
-**New since 0.1.0-alpha.3**
+**New since 0.1.0-alpha.4**
 
-- On Windows the terminal view has the same colours and graphs as on Linux. Until now it fell back to plain ASCII there. The old console window gets slightly coarser graphs, because its fonts lack the finer characters. Windows Terminal shows everything.
-- `marrow doctor --json` for scripts and coding agents.
+- On Linux the recorder needs about half as much. On one desktop, half an hour side by side with 0.1.0-alpha.3, it took 0.106 % of one processor core instead of 0.224, and wrote 26.5 MB a day instead of 52.3. [The measurements](https://github.com/keith-com-de/marrow/blob/main/docs/BENCHMARKS.md#on-a-desktop)
+- `marrow history` no longer blames the programs that used a disk if it was slow for a moment while the processor was fully busy.
+- After a power failure up to ten minutes of history can be missing, until now it was about one. If only the recorder crashes, it is still a minute at most.
 
 **Linux** on x86-64 with glibc 2.34 or newer, **macOS** 15 or newer on Apple silicon:
 
