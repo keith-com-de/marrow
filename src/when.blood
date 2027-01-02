@@ -7,7 +7,7 @@ const DAY: i64 = 86_400_000
 /// `90s`, `45m`, `3h`, `2d` or `1w` in milliseconds.
 pub fn length(s: str) -> Option<i64> {
     let n = s.len()
-    if n < 2 { return .None }
+    if n < 2 || !s.is_char_boundary(n - 1) { return .None }
     let unit: i64 = match s[n - 1..n] { "s" => 1000, "m" => MINUTE, "h" => 60 * MINUTE, "d" => DAY, "w" => 7 * DAY, _ => return .None }
     let count = std.num.parse_u64(s[0..n - 1]) ?? return .None
     // More than a century is a typing mistake.
@@ -60,7 +60,7 @@ pub fn moment(s: str, now_ms: i64) -> Option<i64> needs { std.sys.Clock } {
         let t = clock(text[10..text.len()].trim()) ?? return .None
         return .Some(from_local(today - DAY + t))
     }
-    if text.len() < 16 || (text.byte(10) != ' ' && text.byte(10) != 'T') { return .None }
+    if text.len() < 16 || !text.is_char_boundary(10) || (text.byte(10) != ' ' && text.byte(10) != 'T') { return .None }
     let date = std.time.parse_date(text[0..10]) ?? return .None
     let t = clock(text[11..text.len()]) ?? return .None
     .Some(from_local(std.time.days_from_civil(date) * DAY + t))

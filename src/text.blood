@@ -100,7 +100,8 @@ priv fn unit(name: str) -> str {
     for end in [".service", ".scope", ".slice"] { if name[0..to].ends_with(end) { to -= end.len(); break } }
     for start in ["docker-", "libpod-", "crio-", "cri-containerd-"] {
         let id = start.len()
-        if name.starts_with(start) && to >= id + 64 { return "${start[0..id - 1]} ${name[id..id + 12]}" }
+        // Anybody may name a group like this, with letters that take several bytes.
+        if name.starts_with(start) && to >= id + 64 && name.is_char_boundary(id + 12) { return "${start[0..id - 1]} ${name[id..id + 12]}" }
     }
     let from: u64 = if name.starts_with("app-") && to > 4 { 4 } else { 0 }
     // systemd writes `-` inside names as `\x2d`.

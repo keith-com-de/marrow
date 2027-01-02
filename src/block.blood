@@ -9,6 +9,13 @@ namespace marrow.store
 const TIME_MAX: i64 = 9_000_000_000_000
 /// An exbibyte in KiB, or 35 years in microseconds.
 const VALUE_MAX: i64 = 1 << 50
+/// More rows than this in one list are damage. The recorder takes at most 50,000 processes, and a
+/// row can take a single byte in a file but takes about a hundred in memory.
+const ROWS_MAX: u64 = 65_536
+/// So many rows one block may go through in all its snapshots. A snapshot in which nothing changed
+/// takes a few bytes, so a small file could keep a reader busy for hours. The recorder stays far
+/// below: a minute of 60 snapshots with 50,000 processes and as many groups is 6 million.
+const WORK_MAX: u64 = 16_000_000
 
 /// The bytes are not a block this version can read.
 @derive(Copy, std.Show)
@@ -153,12 +160,14 @@ pub struct Decoder {
     priv system_values: u64,
     priv row_values: u64,
     priv local: Vec<u32>,
+    /// Rows gone through so far.
+    priv work: u64,
     pub now: marrow.model.Snapshot,
 }
 
 /// A decoder at the end of its block.
 pub fn Decoder.empty() -> Decoder {
-    Decoder { raw: [], at: 0, system_values: 0, row_values: 0, local: [], now: marrow.model.Snapshot {} }
+    Decoder { raw: [], at: 0, system_values: 0, row_values: 0, local: [], work: 0, now: marrow.model.Snapshot {} }
 }
 
 pub fn Decoder.new(move raw: Vec<u8>) -> Decoder fails { Damaged } {
@@ -182,6 +191,13 @@ priv fn Decoder.take(mut d: Decoder) -> u64 fails { Damaged } {
 priv fn Decoder.take_count(mut d: Decoder) -> u64 fails { Damaged } {
     let n = d.take()?
     if n > d.raw.len() - d.at { fail Damaged { at: d.at } }
+    n
+}
+
+/// The same for a list that can only have `most` entries.
+priv fn Decoder.take_at_most(mut d: Decoder, most: u64) -> u64 fails { Damaged } {
+    let n = d.take_count()?
+    if n > most { fail Damaged { at: d.at } }
     n
 }
 
@@ -222,13 +238,13 @@ pub fn Decoder.next(mut d: Decoder, mut names: marrow.model.Names) -> bool fails
 priv fn Decoder.take_rows(mut d: Decoder, move old: Vec<marrow.model.Row>, mut names: marrow.model.Names, processes: bool) -> Vec<marrow.model.Row> fails { Damaged } {
     let gone: Vec<bool> = Vec.filled(old.len(), false)
     let at: u64 = 0
-    for _ in 0..d.take_count()? {
+    for _ in 0..d.take_at_most(old.len())? {
         at = at.wrapping_add(d.take()?)
         if at >= old.len() { fail Damaged { at: d.at } }
         gone[at] = true
     }
     at = 0
-    for _ in 0..d.take_count()? {
+    for _ in 0..d.take_at_most(old.len())? {
         at = at.wrapping_add(d.take()?)
         if at >= old.len() { fail Damaged { at: d.at } }
         let mask = d.take()?
@@ -241,7 +257,10 @@ priv fn Decoder.take_rows(mut d: Decoder, move old: Vec<marrow.model.Row>, mut n
     let out: Vec<marrow.model.Row> = Vec.with_capacity(old.len())
     let next: u64 = 0
     let id: u64 = 0
-    for _ in 0..d.take_count()? {
+    let added = d.take_at_most(ROWS_MAX)?
+    d.work += old.len() + added
+    if d.work > WORK_MAX { fail Damaged { at: d.at } }
+    for _ in 0..added {
         let row = marrow.model.Row { id: 0, start: 0, name: 0, group: 0, v: [marrow.model.UNKNOWN; 8] }
         if processes {
             id = id.wrapping_add(d.take()?)
@@ -264,5 +283,6 @@ priv fn Decoder.take_rows(mut d: Decoder, move old: Vec<marrow.model.Row>, mut n
         if !gone[next] { out.push(old[next]) }
         next += 1
     }
+    if out.len() > ROWS_MAX { fail Damaged { at: d.at } }
     out
 }

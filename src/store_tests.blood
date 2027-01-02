@@ -207,6 +207,43 @@ test "hostile contents end in an error, not a trap" {
     assert refused > 100
 }
 
+/// A block without values: one snapshot with `rows` devices of the same name, then `still` more in
+/// which nothing changes. A device takes one byte.
+priv fn crowd(rows: u64, still: u64) -> Vec<u8> {
+    let out = std.bytes.Bytes.with_capacity(rows + still * 12 + 32)
+    for _ in 0..13u64 { put(mut out, 0) }
+    put(mut out, rows)
+    put(mut out, 0)
+    put(mut out, 1)
+    out.push_str("a")
+    for _ in 1..rows { put(mut out, 1) }
+    for _ in 0..still * 12 { put(mut out, 0) }
+    out.into_vec()
+}
+
+test "a small file cannot ask for much memory or time" {
+    for (rows, still, good) in [(1u64, 5u64, true), (ROWS_MAX, 1, true), (ROWS_MAX + 1, 0, false), (ROWS_MAX, WORK_MAX / ROWS_MAX + 1, false)] {
+        let names = marrow.model.Names.new()
+        let d = Decoder.new(crowd(rows, still))?
+        let n: u64 = 0
+        let ended = try { while d.next(mut names)? { n += 1 }; true } catch { Damaged { .. } => false }
+        assert ended == good
+        assert !good || n == still + 1
+    }
+    // A list that grows from one snapshot to the next.
+    let twice = crowd(ROWS_MAX, 0)
+    let more = std.bytes.Bytes.with_capacity(32)
+    for _ in 0..11u64 { put(mut more, 0) }
+    put(mut more, 1)
+    put(mut more, 1)
+    for b in more.into_vec() { twice.push(b) }
+    let names = marrow.model.Names.new()
+    let d = Decoder.new(twice)?
+    assert d.next(mut names)?
+    assert !(try { d.next(mut names)? } catch { Damaged { .. } => false })
+    assert d.at > ROWS_MAX + 20
+}
+
 test "values that cannot be real are damage" {
     let names = marrow.model.Names.new()
     for (wall, value, good) in [(5i64, 7i64, true), (5, VALUE_MAX, true), (5, VALUE_MAX + 1, false), (5, std.i64.MIN, false), (TIME_MAX + 1, 7, false), (-2, 7, false)] {
