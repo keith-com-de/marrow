@@ -64,12 +64,12 @@ marrow setup              how much to keep, and recording in the background
 marrow fetch              system summary with the bone        (planned)
 ```
 
-`--json` turns the answers of `--at`, `history` and `inspect` into JSON. The commands may change before the first release.
+`--json` turns the answers of `--at`, `history` and `inspect` into JSON. The commands may change before 1.0.
 
 ## What we want to get right
 
 - **The culprit survives.** Old data gets coarser, but a spike keeps the names of the programs that caused it.
-- **Private by default.** Command-line arguments and environment variables are never recorded unless you ask for it. Nothing leaves your machine.
+- **Private by default.** Command-line arguments and environment variables are never recorded. Nothing leaves your machine.
 - **A hard size limit.** Every file Marrow writes counts.
 - **Honest gaps.** If Marrow did not see something, it says so instead of showing zero.
 - **Small.** One native binary. No server, no browser, no account.

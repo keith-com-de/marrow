@@ -88,6 +88,13 @@ jobs:
               if grep -i 'vcruntime\|msvcp' needs.txt; then objdump -p "$at" | grep -i -A 20 'DLL Name: vcruntime'; exit 1; fi
               ;;
           esac
+      # Before anything from elsewhere runs here, so that nothing can change what a release will hold.
+      # A release still waits until everything below has passed.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: program-${{ matrix.program }}
+          path: program
+          if-no-files-found: error
       - name: Install it from a web server
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: python3 probes/install.py "program/${{ matrix.program }}"
@@ -104,8 +111,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/venv"
           py="$RUNNER_TEMP/venv/bin/python" program=marrow
           if [ "$RUNNER_OS" = Windows ]; then py="$RUNNER_TEMP/venv/Scripts/python.exe" program=marrow.exe; fi
-          "$py" -m pip -q install pyte==0.8.2
-          if [ "$RUNNER_OS" = Windows ]; then "$py" -m pip -q install pywinpty==3.1.2; fi
+          "$py" -m pip -q install --require-hashes --only-binary :all: -r probes/requirements.txt
           "$py" probes/screens.py "$program" shots --dir demo
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ !cancelled() }}
@@ -117,7 +123,6 @@ jobs:
         run: |
           py="$RUNNER_TEMP/venv/bin/python" program=marrow
           if [ "$RUNNER_OS" = Windows ]; then py="$RUNNER_TEMP/venv/Scripts/python.exe" program=marrow.exe; fi
-          "$py" -m pip -q install psutil==7.2.2
           "$py" probes/native.py "$program" history
       - name: Look for secrets in what was recorded
         if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.os == 'Linux' }}
@@ -143,11 +148,6 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.os == 'Windows' }}
         shell: powershell
         run: .\probes\desk.ps1 marrow.exe
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: program-${{ matrix.program }}
-          path: program
-          if-no-files-found: error
   draft:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: try
