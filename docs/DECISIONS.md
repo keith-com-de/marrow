@@ -88,6 +88,8 @@ Newest last. A decision can be changed by a new entry that says why.
 
 **D42. The icons show numbers, and KDE gets a wider display.** (2027-01-02) The first person with the icons on an ordinary desktop wanted numbers and percent instead of slices of bone with signs. So each icon is a number in the color of its value, with a line of marrow below it. Every size is drawn on its own, without a font. Disks and networks have no 100 %, so they show a rate, such as 12M or .3M. An icon is a small square everywhere, which leaves no room for names. KDE has widgets for that, so there is a small one in QML in [plasma](../plasma). It is the only part not written in Blood, because Plasma takes nothing else. It reads KDE's own ksystemstats and not ours, so that it needs no second process that measures, and its numbers can differ a little from the icons.
 
+**D44. 0.1 goes out although not every test passed.** (2027-01-02) On a desktop the recorder writes about 28 MB a day instead of 20. Writing less would mean writing less often, and then a crash costs more than a minute of history. Three people looking for an incident, test 6, is still postponed to 0.3, and the programs stay unsigned as in D23. All of this is said in the release. D41 to D43 belong to parts that are not merged yet.
+
 ## Provisional
 
 **P3. Commands.** Of the proposed list we would keep `record`, `history`, `inspect`, `compare`, `export`, `fetch` and `doctor`.

@@ -67,7 +67,7 @@ jobs:
         run: |
           blood build && ls -l marrow* && ./marrow --version
           mkdir program && cp "marrow${{ runner.os == 'Windows' && '.exe' || '' }}" "program/${{ matrix.program }}"
-      # Before the tests, which install packages of others.
+      # Before the tests, which install packages of others. Nothing can then change what a release holds.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: program-${{ matrix.program }}
@@ -110,8 +110,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/venv"
           py="$RUNNER_TEMP/venv/bin/python" program=marrow
           if [ "$RUNNER_OS" = Windows ]; then py="$RUNNER_TEMP/venv/Scripts/python.exe" program=marrow.exe; fi
-          "$py" -m pip -q install pyte==0.8.2
-          if [ "$RUNNER_OS" = Windows ]; then "$py" -m pip -q install pywinpty==3.1.2; fi
+          "$py" -m pip -q install --require-hashes --only-binary :all: -r probes/requirements.txt
           "$py" probes/screens.py "$program" shots --dir demo
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ !cancelled() }}
@@ -123,7 +122,6 @@ jobs:
         run: |
           py="$RUNNER_TEMP/venv/bin/python" program=marrow
           if [ "$RUNNER_OS" = Windows ]; then py="$RUNNER_TEMP/venv/Scripts/python.exe" program=marrow.exe; fi
-          "$py" -m pip -q install psutil==7.2.2
           "$py" probes/native.py "$program" history
       - name: Look for secrets in what was recorded
         if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.os == 'Linux' }}

@@ -134,8 +134,11 @@ const BAR: i64 = 20
 /// Seconds are left out, every line starts at a full minute.
 priv fn line_start(ms: i64, now_ms: i64) -> str needs { std.sys.Clock } {
     let t = marrow.text.moment(ms, now_ms)
-    marrow.show.left(if t.len() == 8 { t[0..5].clone() } else { t.clone() }, 17)
+    marrow.show.left(t[0..t.len() - 3], 17)
 }
+
+/// Where the highest value was. There is no such moment if it was always zero.
+priv fn peak(most: i64, at: i64, now_ms: i64) -> str needs { std.sys.Clock } { if most > 0 { " at ${marrow.text.moment(at, now_ms)}" } else { "" } }
 
 /// The answer as text.
 pub fn text(f: Found, name: str, step_ms: i64, now_ms: i64) -> str needs { std.sys.Clock } {
@@ -151,8 +154,8 @@ pub fn text(f: Found, name: str, step_ms: i64, now_ms: i64) -> str needs { std.s
     for x in f.places { if places.len() < 3 { places.push(marrow.text.group(x)) } }
     if places.len() > 0 { out.push("   in ${std.text.join(places, ", ")}") }
     if f.places.len() > 3 { out.push(" and ${f.places.len() - 3} more") }
-    out.push("\ncpu ${marrow.text.percent(a.mean(a.cpu))}% of a core on average, most ${marrow.text.percent(a.cpu_most)}% at ${marrow.text.moment(a.cpu_most_at, now_ms)}")
-    out.push("\nmemory at most ${marrow.text.size(a.memory_most)} at ${marrow.text.moment(a.memory_most_at, now_ms)}")
+    out.push("\ncpu ${marrow.text.percent(a.mean(a.cpu))}% of a core on average, most ${marrow.text.percent(a.cpu_most)}%${peak(a.cpu_most, a.cpu_most_at, now_ms)}")
+    out.push("\nmemory at most ${marrow.text.size(a.memory_most)}${peak(a.memory_most, a.memory_most_at, now_ms)}")
     out.push("\n${total(a.read)} read and ${total(a.write)} written in total\n\n")
     out.push("${marrow.show.left("from", 17)}${marrow.show.right("cpu%", 7)}${marrow.show.right("most", 7)}${marrow.show.right("mem", 7)}${marrow.show.right("read/s", 8)}${marrow.show.right("write/s", 8)}${if f.is_group { "" } else { marrow.show.right("count", 7) }}\n")
     let full = std.num.max(a.cpu_most, 100)

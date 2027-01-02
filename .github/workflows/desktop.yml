@@ -93,7 +93,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/venv"
           py="$RUNNER_TEMP/venv/bin/python"
           [ "$RUNNER_OS" != Windows ] || py="$RUNNER_TEMP/venv/Scripts/python.exe"
-          "$py" -m pip -q install psutil==7.2.2
+          "$py" -m pip -q install --require-hashes --only-binary :all: -r probes/requirements.txt
           if [ "$RUNNER_OS" = Linux ]; then
             # The recorder is a user service, which needs a session.
             sudo loginctl enable-linger "$USER"; sleep 2; export XDG_RUNTIME_DIR="/run/user/$(id -u)"

@@ -32,6 +32,10 @@ test "groups get short names" {
     assert group("/system.slice/systemd-udevd.service/udev") == "systemd-udevd/udev"
     assert group("/user.slice/app.slice/app-org\\x2dfoo.scope") == "org-foo"
     assert group("/") == "kernel"
+    // Another user may name a group like this, and it must not end the program.
+    let odd = "docker-a"
+    for _ in 0..40u64 { odd.push("é") }
+    assert group("/$odd.scope") == odd
     assert group("") == "·"
 }
 

@@ -77,7 +77,18 @@ After that the recorder also stopped reading what cannot have changed. On the se
 | 0.1.0-alpha.3 | 0.224 % | 52.3 MB |
 | commit `6b48f1f` | **0.106 %, just missed** | 26.5 MB, **above the 20 MB** meant for a quiet desktop |
 
-Its peak resident memory (`VmHWM`) was 4.7 MB. The figures per day are projected from half an hour. 24 hours with this version are still missing.
+Its peak resident memory (`VmHWM`) was 4.7 MB. The figures per day are projected from half an hour.
+
+0.1.0-alpha.5 in ordinary use on the same desktop, read once after 2 hours 20 minutes, 2027-01-02, 514 processes and 113 control groups, the numbers of the system for the whole time:
+
+| | Measured | Goal |
+|---|---:|---:|
+| CPU | 8 s, counted in whole seconds, so **0.095 to 0.107 % of a core** | < 0.1 %, met or just missed |
+| Peak resident memory | 4.9 MB | < 10 MB |
+| `write_bytes`, projected to a day | **27.8 MB** | < 20 MB, for a quiet desktop, **missed** |
+| Gaps | none, also none since 2026-12-31 with the version before | |
+
+Nobody waited for a full day with this version. Whether memory keeps growing was tried with a clock that runs ahead instead, see below.
 
 The process's own data grew from 0.93 to 1.03 MB after the first hour. That fits the list of names it has seen, which starts again after 4,096. It had seen at least 640. A longer run has to confirm that this stops.
 

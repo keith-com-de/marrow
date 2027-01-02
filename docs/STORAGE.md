@@ -85,7 +85,7 @@ This part exists. `src/store.blood` describes the bytes, `src/block.blood` the p
 **Readers need no lock,** under these rules:
 
 - A block counts only if it is complete and its checksum matches. A bad or half-written end means "end of file".
-- Values below -1 (unknown) or above 2^50, and times after the year 2255, are damage. So are files above 64 MiB. File numbers have at most ten digits.
+- Values below -1 (unknown) or above 2^50, and times after the year 2255, are damage. So are files above 64 MiB, lists with more than 65,536 rows, and blocks whose snapshots together have more than 16 million rows, or a small file could use up memory and time. File numbers have at most ten digits.
 - A file that disappears while listing has expired. A file already open stays readable.
 - Where several series cover the same time, the finest one wins. Totals never add two series.
 

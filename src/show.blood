@@ -82,6 +82,7 @@ pub fn history(dir: str, from_ms: i64, now_ms: i64) -> str needs { std.sys.Fs, s
         if list.len() == 0 && more < 200 { out.push("    no program stands out\n") }
         if !c.has_before { out.push("    nothing was recorded just before, so all of this looks new\n") }
     }
+    if spikes.len() > 0 { out.push("\nAt the top, cpu is the share of the whole machine. Below, 100% is one core, and + is more than in the ten minutes before.\n") }
     out
 }
 
