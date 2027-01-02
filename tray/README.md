@@ -43,9 +43,11 @@ all icons together and refreshes only the parts that changed.
 
 ## Light and dark
 
-On a light bar the numbers have darker colours than on a dark one. The window can fix one of them, otherwise the icons follow the system: the taskbar setting on Windows, the look of the menu bar on macOS, and on Linux the preference the desktop reports through its portal. The panel of KDE can have a look of its own, as in Breeze Twilight and the usual look of Fedora, where it is dark and the programs are light. There the colors of the panel's theme decide. A desktop that reports nothing gets dark icons, and so does GNOME, whose bar is dark whatever the programs look like.
+On a light bar the numbers have darker colours than on a dark one. The window can fix one of them, otherwise the icons follow the system: the taskbar setting on Windows, the look of the menu bar on macOS, and on Linux the preference the desktop reports through its portal. The panel of KDE can have a look of its own, as in Breeze Twilight and the usual look of Fedora, where it is dark and the programs are light. There the colors of the panel's theme decide. A desktop that reports nothing gets icons for a dark bar, and so does Ubuntu, whose bar is dark whatever the programs look like.
 
 ## A wider display for KDE
+
+![The panel of KDE in the usual look of Fedora: on the left the widget, on the right the icons. The computer had no network card.](../docs/images/panel.png)
 
 An icon is a small square, without room for names. [plasma](../plasma) is a widget
 for the panel of KDE Plasma 6 with `CPU 23 %`, `RAM 61 %` and the rates of disks
@@ -57,6 +59,15 @@ ksystemstats, which it starts if nothing else did, and which took about 35 MB he
 Tried on 2027-01-02 with Plasma 6.7.6 of Fedora 43 in a container, in a dark, a
 light and an upright panel, next to the icons. The container had neither real
 disks nor network cards, so those two figures were not seen with real values.
+
+## On GNOME
+
+Tried on 2027-01-02 with GNOME Shell 49 of Fedora 43 in a container without a screen,
+with the extension AppIndicator. The four icons appear, a click on one opens its
+menu, and Open Marrow starts the window. Without the extension there are no icons.
+They come by themselves when it is switched on. The bar is light only if the system
+prefers light, and the icons follow that. The rule for Ubuntu comes from reading its
+theme. It was tried by telling the icons that this was Ubuntu, not on Ubuntu.
 
 ## On an ordinary computer
 
@@ -102,4 +113,4 @@ excludes the initial history read and the next five-minute history refresh.
 
 Each over 20 seconds with an empty history. On a server with a day of history it was 0.21 % and 21.6 MB, above the goal of 20 MB. Reading that day is most likely what costs the memory.
 
-Not tested: KDE, GNOME, ordinary computers, a real login, days of running.
+Not tested here: ordinary computers, a real login, days of running.

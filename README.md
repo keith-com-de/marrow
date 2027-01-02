@@ -49,6 +49,10 @@ Press `o` for the overview of a day or a month, and Enter on a program to follow
 
 Marrow comes in two sizes. **Minimal** is the recorder and the terminal view above. **Full** adds a [window](desktop/README.md) with the history and the settings, [icons with numbers in the taskbar](tray/README.md), and a wider display for the panel of KDE. Full is planned for 0.2 and in no release yet.
 
+![The window of Full: nine hours as graphs, looking back at a load spike, with invented data](docs/images/window.png)
+
+![Its settings: recording in the background, the space for the history and the interval](docs/images/settings.png)
+
 ## The idea
 
 Your computer was slow three hours ago. Every system monitor can tell you what it is doing now. Marrow tells you what it was doing then, and which program was responsible.
