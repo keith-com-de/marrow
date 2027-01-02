@@ -257,8 +257,8 @@ fn prefers_light(b: Vec<u8>, mut at: u64) -> bool fails { std.Malformed } {
 
 /// Asks once, and hears about changes from then on.
 priv fn ask_light(mut t: Desktop) needs { Linux } {
-    // The bar of GNOME is dark whatever the programs look like.
-    if setting(c"XDG_CURRENT_DESKTOP").contains("GNOME") { return }
+    // The bar of Ubuntu is dark whatever the programs look like. The one of GNOME itself follows them.
+    if setting(c"XDG_CURRENT_DESKTOP").contains("ubuntu") { return }
     let rule: Vec<u8> = []
     put_str(mut rule, "type='signal',interface='$LOOKS',member='SettingChanged',arg0='$LOOK'")
     post(mut t, Head { to: BUS, path: "/org/freedesktop/DBus", of: BUS, member: "AddMatch", sig: "s" }, rule)
