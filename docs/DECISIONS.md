@@ -70,6 +70,8 @@ Newest last. A decision can be changed by a new entry that says why.
 
 **D39. A CPU goal missed by hundredths does not hold 0.1 back.** (2027-01-01) The goal stays 0.1 % of a core and the number is published as missed. Going further would mean reading less or less often, which costs answers.
 
+**D40. The cheaper recorder gets no 24-hour test of its own.** (2027-01-02) 0.1.0-alpha.3 already ran 25 hours on a desktop without a gap, and what the new one saves was measured side by side. Open is only whether it stays stable over many hours, because it keeps files open now. Ordinary use for a day or two shows that, and the numbers are published too.
+
 ## Provisional
 
 **P3. Commands.** Of the proposed list we would keep `record`, `history`, `inspect`, `compare`, `export`, `fetch` and `doctor`.
