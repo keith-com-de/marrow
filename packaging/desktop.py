@@ -119,6 +119,7 @@ def pack(source, out, version):
             to = out / "marrow-desktop-linux-x64.tar.gz"
             shutil.copy(source / "marrow-window", t)
             (t / "marrow.png").write_bytes(png(256))
+            shutil.copytree(ROOT / "plasma", t / "plasma")
         for name in ("marrow-tray", "marrow-window"):
             if (t / name).exists():
                 (t / name).chmod(0o755)

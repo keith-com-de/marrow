@@ -45,7 +45,8 @@ fn tiles(mut a: App, mut sh: ui.Window) needs { ui.WindowHost } {
     for i in 0..4u64 {
         let k = marrow.icons.KINDS[i]
         let n = if a.points.len() == 0 { 0 } else { marrow.icons.level(k, a.points[0]) }
-        let pixels = marrow.icons.picture(k, n, 64, a.manage.light)
+        let label = if a.points.len() == 0 { "" } else { marrow.icons.label(k, a.points[0]) }
+        let pixels = marrow.icons.picture(k, n, label, 64, a.manage.light)
         if i >= a.manage.tiles.len() { a.manage.tiles.push(sh.upload_image(pixels.view_of(), 64, 64)) }
         else { a.manage.tiles[i] = sh.replace_image(a.manage.tiles[i], pixels.view_of(), 64, 64) }
     }

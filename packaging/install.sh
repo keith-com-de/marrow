@@ -14,6 +14,7 @@ base=@BASE@
 dir=$HOME/.local/bin
 data=${XDG_DATA_HOME:-$HOME/.local/share}
 app=$HOME/Applications/Marrow.app
+plasma=$data/plasma/plasmoids/io.github.keith-com-de.marrow
 
 die() { echo "marrow: $1" >&2; exit 1; }
 
@@ -77,6 +78,14 @@ desktop() {
                 '[Desktop Action settings]' 'Name=Settings' 'Name[de]=Einstellungen' "Exec=\"$dir/marrow-window\" --settings" > "$entry"
         fi
         echo "Installed the window as $dir/marrow-window, it is in the menu of your programs"
+        # Only KDE can use this, and an update brings it along.
+        case "${XDG_CURRENT_DESKTOP:-}" in *KDE*) kde=yes ;; *) kde= ;; esac
+        if [ -n "$kde" ] || [ -e "$plasma" ]; then
+            mkdir -p "${plasma%/*}"
+            rm -rf "$plasma"
+            mv "$parts/plasma" "$plasma"
+            echo "Installed a wider display for the panel of KDE. Right-click the panel, choose to add widgets and look for Marrow"
+        fi
     fi
     mv -f "$parts/marrow-tray" "$dir/marrow-tray"
     added=yes
@@ -96,6 +105,7 @@ minimal() {
     # A window that misses a library today cannot tell its name, but its entry in the menu can.
     if [ -e "$dir/marrow-window" ] && { ours "$entry" || free "$dir/marrow-window"; }; then rm -f "$dir/marrow-window"; found=yes; fi
     if ours "$entry"; then rm -f "$entry" "$data/icons/hicolor/256x256/apps/marrow.png"; found=yes; fi
+    if [ -e "$plasma" ]; then rm -rf "$plasma"; found=yes; fi
     if [ "$(uname -s)" = Darwin ] && grep -q io.github.keith-com-de.marrow "$app/Contents/Info.plist" 2> /dev/null; then rm -rf "$app"; found=yes; fi
     [ -z "$found" ] || echo "Removed the window and the icons. This is Marrow Minimal now, the history and the settings stay"
 }

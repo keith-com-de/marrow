@@ -14,6 +14,8 @@ pub struct Row {
 pub struct Bar {
     pub kind: marrow.icons.Kind
     pub level: i64 = 0
+    /// The number in the picture, see [[marrow.icons.label]].
+    pub label: str = ""
     pub title: str = ""
     pub light: bool = false
     pub rows: Vec<Row> = []
@@ -55,7 +57,7 @@ pub fn Tray.close(mut t: Tray) needs { Host } {
 pub fn Tray.show(mut t: Tray, move bar: Bar) needs { Host } {
     let first = t.bar.rows.is_empty()
     let side = match std.os.target() { .Windows => Win.metric(49).to_u64(), _ => 36u64 }
-    let picture = first || bar.light != t.bar.light || marrow.icons.lit(bar.level, side) != marrow.icons.lit(t.bar.level, side)
+    let picture = first || bar.light != t.bar.light || bar.label != t.bar.label || marrow.icons.lit(bar.level, side) != marrow.icons.lit(t.bar.level, side)
     let title = bar.title != t.bar.title
     let menu = bar.rows != t.bar.rows
     if !picture && !title && !menu { return }

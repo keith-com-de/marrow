@@ -63,7 +63,7 @@ priv fn wide(s: str) -> Vec<u16> { std.sys.utf8_to_utf16_nul(s.replace("\0", "")
 
 priv fn icon_of(bar: Bar) -> u64 needs { Win } {
     let side = Win.metric(49).to_u64()
-    let pixels = marrow.icons.picture(bar.kind, bar.level, side, bar.light)
+    let pixels = marrow.icons.picture(bar.kind, bar.level, bar.label, side, bar.light)
     // CreateIcon takes BGRA, with each scan line in the same order as our picture.
     for i in 0..side * side {
         let r = pixels[i * 4]

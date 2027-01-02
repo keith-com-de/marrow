@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "Marrow" }],
+        "Category": "System Information",
+        "Description": "Processor, memory, disk and network as numbers",
+        "Description[de]": "Prozessor, Arbeitsspeicher, Datenträger und Netzwerk als Zahlen",
+        "Icon": "utilities-system-monitor",
+        "Id": "io.github.keith-com-de.marrow",
+        "License": "Apache-2.0",
+        "Name": "Marrow",
+        "Website": "https://github.com/keith-com-de/marrow"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

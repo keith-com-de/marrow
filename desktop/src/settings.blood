@@ -101,7 +101,7 @@ priv fn toggle(mut v: ui.View<Msg>, name: str, on: bool, wish: Wish) {
     }
 }
 
-/// Dark bones need a light ground, which the list of the window does not have.
+/// Dark numbers need a light ground, which the list of the window does not have.
 priv fn tile(m: Manage, i: u64, ground: bool, mut v: ui.View<Msg>) {
     let frame = v.style(if ground { ui.Style { bg: .Some(rgb(0xeeeeee)), radius: 5.0 } } else { ui.Style {} })
     v.row_ix(i, ui.Box.fixed(38.0, 38.0).with_pad_all(3.0).with_style(frame)) { mut v =>

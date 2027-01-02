@@ -86,6 +86,8 @@ Newest last. A decision can be changed by a new entry that says why.
 
 **D41. The installer asks for Minimal or Full, and `--minimal` takes the desktop part away again.** (2027-01-02) This carries out D38. Only Enter means Minimal, as the answer no did in D35. An update keeps the size and does not ask again. Going back removes only files that Marrow wrote, and never the history or the settings. There is no uninstaller for the command itself, [INSTALL.md](INSTALL.md#removing-it) says what to delete.
 
+**D42. The icons show numbers, and KDE gets a wider display.** (2027-01-02) The first person with the icons on an ordinary desktop wanted numbers and percent instead of slices of bone with signs. So each icon is a number in the color of its value, with a line of marrow below it. Every size is drawn on its own, without a font. Disks and networks have no 100 %, so they show a rate, such as 12M or .3M. An icon is a small square everywhere, which leaves no room for names. KDE has widgets for that, so there is a small one in QML in [plasma](../plasma). It is the only part not written in Blood, because Plasma takes nothing else. It reads KDE's own ksystemstats and not ours, so that it needs no second process that measures, and its numbers can differ a little from the icons.
+
 ## Provisional
 
 **P3. Commands.** Of the proposed list we would keep `record`, `history`, `inspect`, `compare`, `export`, `fetch` and `doctor`.

@@ -57,15 +57,15 @@ fn argb(move rgba: Vec<u8>) -> Vec<u8> {
     move rgba
 }
 
-// Hosts may ask for all properties when just the tooltip changed. Keep the two
+// Hosts may ask for all properties when just the tooltip changed. Keep the
 // pixmaps packed, starting at an eight-byte boundary inside the array.
 priv fn pictures(bar: Bar) -> Vec<u8> {
     let b: Vec<u8> = []
-    for side in [18u64, 36] {
+    for side in [22u64, 32, 44] {
         pad(mut b, 8)
         put_u32(mut b, side.to_u32())
         put_u32(mut b, side.to_u32())
-        let px = argb(marrow.icons.picture(bar.kind, bar.level, side, bar.light))
+        let px = argb(marrow.icons.picture(bar.kind, bar.level, bar.label, side, bar.light))
         put_u32(mut b, px.len().to_u32())
         b.append_copy(px)
     }

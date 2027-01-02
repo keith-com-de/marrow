@@ -1,8 +1,11 @@
 # Marrow in the taskbar
 
-One program shows up to four icons next to the clock. Each is a slice of bone,
-and its marrow rises with processor load, memory use, disk traffic or network
-traffic. For the network it follows the two arrows.
+One program shows up to four icons next to the clock. Each is a number
+for processor load, memory use, disk traffic or network traffic, with a line of
+marrow below it that fills up. `23%` is a share, `85K`, `.3M` and `12M` are bytes
+per second. 100 stands alone, and a dash means that nothing was measured yet.
+Each size is drawn on its own, so the numbers stay sharp. At 16 pixels the sign
+of the percent is left out.
 Point at an icon for its value. Open its menu to see the busiest programs for
 that measure, the last load spike and whether history is being recorded.
 Network traffic is available only for the whole machine.
@@ -40,9 +43,25 @@ all icons together and refreshes only the parts that changed.
 
 ## Light and dark
 
-On a light bar the bone is dark, on a dark one it is light. The marrow keeps its colour. The window can fix one of them, otherwise the icons follow the system: the taskbar setting on Windows, the look of the menu bar on macOS, and on Linux the preference the desktop reports through its portal. A desktop that reports nothing gets dark icons, and so does GNOME, whose bar is dark whatever the programs look like.
+On a light bar the numbers have darker colours than on a dark one. The window can fix one of them, otherwise the icons follow the system: the taskbar setting on Windows, the look of the menu bar on macOS, and on Linux the preference the desktop reports through its portal. A desktop that reports nothing gets dark icons, and so does GNOME, whose bar is dark whatever the programs look like.
+
+## A wider display for KDE
+
+An icon is a small square, without room for names. [plasma](../plasma) is a widget
+for the panel of KDE Plasma 6 with `CPU 23 %`, `RAM 61 %` and the rates of disks
+and network. A click opens the window, and its settings choose what it shows. The
+installer adds it on KDE. By hand it is
+`kpackagetool6 -t Plasma/Applet -i plasma`. Its numbers come from KDE's own
+ksystemstats, which it starts if nothing else did, and which took about 35 MB here.
+
+Tried on 2027-01-02 with Plasma 6.7.6 of Fedora 43 in a container, in a dark, a
+light and an upright panel, next to the icons. The container had neither real
+disks nor network cards, so those two figures were not seen with real values.
 
 ## Four icons on Linux
+
+These measurements are older than the numbers in the icons.
+
 
 Tested with Xfce on Xvfb and a private session bus. The four icons appeared
 on a fresh panel. Changing the settings file while the program was running

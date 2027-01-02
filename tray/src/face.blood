@@ -56,6 +56,7 @@ fn draw(kind: marrow.icons.Kind, f: Face, names: marrow.model.Names, language: m
     let figure = if de { "Wird gemessen…" } else { "Measuring…" }
     if f.point is .Some(p) {
         bar.level = marrow.icons.level(kind, p)
+        bar.label = marrow.icons.label(kind, p)
         figure = match kind {
             .Cpu => marrow.text.whole_percent(p.cpu),
             .Memory => marrow.text.whole_percent(p.memory),

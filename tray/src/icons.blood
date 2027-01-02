@@ -1,4 +1,5 @@
-/// The four small pictures of the taskbar. The window shows the same ones.
+/// The four small pictures of the taskbar: a number, and below it a line of marrow that fills up.
+/// The window shows the same ones.
 namespace marrow.icons
 
 @derive(Copy, std.Eq)
@@ -9,11 +10,16 @@ pub const KINDS: [Kind; 4] = [.Cpu, .Memory, .Disk, .Network]
 /// Red, green and blue in one number.
 pub fn color(k: Kind) -> u32 { match k { .Cpu => 0xff2f2f, .Memory => 0x6fe3a5, .Disk => 0xfbb724, .Network => 0x4aa8f0 } }
 
-/// Bone and ground, for a dark bar and turned around for a light one.
-const DARK: [u32; 2] = [0xfff3e0, 0x100c0c]
-const LIGHT: [u32; 2] = [0x1a1210, 0xffffff]
+/// The same on a light bar, where the bright ones cannot be read.
+fn ink(k: Kind, light: bool) -> u32 {
+    if light { match k { .Cpu => 0xc41e10, .Memory => 0x0b7a45, .Disk => 0x8f5f00, .Network => 0x1263a8 } }
+    else if k == .Cpu { 0xff5a4d } else { color(k) }
+}
 
-/// How full of marrow a slice is, in thousandths. Disks and networks have no 100 %, so each
+/// What a dark and a light bar look like, roughly. The empty part of the marrow is mixed with it.
+const GROUND: [u32; 2] = [0x2a2e32, 0xeff0f1]
+
+/// How full of marrow the line is, in thousandths. Disks and networks have no 100 %, so each
 /// doubling between 16 KiB and 256 MiB per second counts the same.
 pub fn level(k: Kind, p: marrow.model.Point) -> i64 {
     match k {
@@ -33,81 +39,130 @@ priv fn of_rate(kib: i64) -> i64 {
     n * 1000 / 14
 }
 
-/// A slice of bone, seen from above. `m` is the space for the marrow.
-const SLICE: [str; 16] = [
-    "....########....",
-    "..############..",
-    ".####mmmmmm####.",
-    ".##mmmmmmmmmm##.",
-    "###mmmmmmmmmm###",
-    "##mmmmmmmmmmmm##",
-    "##mmmmmmmmmmmm##",
-    "##mmmmmmmmmmmm##",
-    "##mmmmmmmmmmmm##",
-    "##mmmmmmmmmmmm##",
-    "##mmmmmmmmmmmm##",
-    "###mmmmmmmmmm###",
-    ".##mmmmmmmmmm##.",
-    ".####mmmmmm####.",
-    "..############..",
-    "....########....",
-]
+/// The number, with a unit of one letter: 23%, 85K, .3M, 12M. There is room for two
+/// figures and a letter, so 100 stands alone. Empty if nothing was measured.
+pub fn label(k: Kind, p: marrow.model.Point) -> str {
+    if k == .Cpu || k == .Memory {
+        let n = if k == .Cpu { p.cpu } else { p.memory }
+        if n < 0 || (k == .Cpu && p.span_ms == 0) { return "" }
+        let whole = (clamp(n) + 5) / 10
+        return if whole == 100 { "100" } else { "$whole%" }
+    }
+    let kib = if k == .Disk { p.disk } else { p.net }
+    if kib < 0 || p.span_ms == 0 { return "" }
+    if kib == 0 { return "0" }
+    let (n, letter) = (kib, "K")
+    for next in ["M", "G"] {
+        if n < 100 { break }
+        let tenths = (n * 10 + 512) / 1024
+        if tenths < 10 { return ".$tenths$next" }
+        n = (n + 512) / 1024
+        letter = next.clone()
+    }
+    "${std.num.min(n, 99)}$letter"
+}
 
-/// The sign in the middle of a slice: a chip, a memory module, a drive, two directions.
-priv fn sign(k: Kind) -> [str; 8] {
-    match k {
-        .Cpu => ["..#..#..", ".######.", "##....##", ".#.##.#.", ".#.##.#.", "##....##", ".######.", "..#..#.."],
-        .Memory => ["........", "########", "#.#..#.#", "#.#..#.#", "########", "#.#..#.#", "........", "........"],
-        .Disk => ["........", ".######.", ".#....#.", "########", "#....#.#", "########", "........", "........"],
-        .Network => [".....#..", "......#.", "########", "........", "........", "########", ".#......", "..#....."],
+/// Which strokes a figure has: above, right above, right below, below, left below, left above, middle.
+const STROKES: [str; 10] = ["abcdef", "bc", "abged", "abgcd", "fgbc", "afgcd", "afgedc", "abc", "abcdefg", "abcdfg"]
+
+priv fn unit(c: u8) -> [str; 5] {
+    match c {
+        '%' => ["#.#", "..#", ".#.", "#..", "#.#"],
+        'K' => ["#..#", "#.#.", "##..", "#.#.", "#..#"],
+        'M' => ["#...#", "##.##", "#.#.#", "#...#", "#...#"],
+        _ => ["####", "#...", "#.##", "#..#", "####"],
     }
 }
 
-priv fn signed(art: [str; 8], x: u64, y: u64) -> bool {
-    x >= 4 && x < 12 && y >= 4 && y < 12 && art[y - 4].byte(x - 4) == '#'
+priv struct Sheet { side: u64, pixels: Vec<u8> }
+
+priv fn Sheet.fill(mut s: Sheet, x: u64, y: u64, w: u64, h: u64, c: u32) {
+    for j in y..std.num.min(y + h, s.side) {
+        for i in x..std.num.min(x + w, s.side) {
+            let at = (j * s.side + i) * 4
+            s.pixels[at] = (c >> 16 & 255).to_u8()
+            s.pixels[at + 1] = (c >> 8 & 255).to_u8()
+            s.pixels[at + 2] = (c & 255).to_u8()
+            s.pixels[at + 3] = 255
+        }
+    }
+}
+
+/// One figure of `w` times `h` pixels with strokes of `t`.
+priv fn Sheet.figure(mut s: Sheet, n: u64, x: u64, w: u64, h: u64, t: u64, c: u32) {
+    let middle = (h - t) / 2
+    for stroke in std.bytes.of_str(STROKES[n]) {
+        match stroke {
+            'a' => s.fill(x, 0, w, t, c),
+            'b' => s.fill(x + w - t, 0, t, middle + t, c),
+            'c' => s.fill(x + w - t, middle, t, h - middle, c),
+            'd' => s.fill(x, h - t, w, t, c),
+            'e' => s.fill(x, middle, t, h - middle, c),
+            'f' => s.fill(x, 0, t, middle + t, c),
+            _ => s.fill(x, middle, w, t, c),
+        }
+    }
+}
+
+/// The height of the line of marrow.
+priv fn line(side: u64) -> u64 { std.num.max((side * 3 + 11) / 22, 2) }
+
+/// How many pixels of the line are lit. At least one, to show its color.
+pub fn lit(level: i64, side: u64) -> u64 { std.num.max((clamp(level).to_u64() * side + 500) / 1000, 1) }
+
+/// `side` times `side` points, red, green, blue and opacity in one byte each, from the top left.
+pub fn picture(k: Kind, level: i64, label: str, side: u64, light: bool) -> Vec<u8> {
+    let s = Sheet { side, pixels: Vec.filled(side * side * 4, 0) }
+    let c = ink(k, light)
+    let below = line(side)
+    s.fill(0, side - below, side, below, mix(GROUND[if light { 1 } else { 0 }], c, 30))
+    s.fill(0, side - below, lit(level, side), below, c)
+    let h = side - below - std.num.max(side / 20, 1)
+    let gap = std.num.max(side / 22, 1)
+    // At 16 pixels there is no room for the sign of the percent.
+    let dots = (side + 10) / 20
+    let figures: Vec<u8> = []
+    let letter: u8 = 0
+    for b in std.bytes.of_str(label) { if (b >= '0' && b <= '9') || b == '.' { figures.push(b) } else if b != '%' || side >= 20 { letter = b } }
+    if figures.is_empty() { s.fill(side / 4, (h - below) / 2, side - side / 4 * 2, below, c); return s.pixels }
+    let room = if letter == 0 { side } else { side - unit(letter)[0].len() * dots - gap }
+    // As wide as fits. A 1 and a point are narrower than the other figures.
+    let w = side * 10 / 22
+    loop {
+        let t = thick(w, side)
+        if w <= 3 || wide(figures, w, t, gap) <= room { break }
+        w -= 1
+    }
+    let t = thick(w, side)
+    let whole = wide(figures, w, t, gap) + side - room
+    let x = (side - std.num.min(whole, side)) / 2
+    for b in figures {
+        match b {
+            '.' => s.fill(x, h - t, t, t, c),
+            '1' => { s.fill(x + gap, 0, t, h, c); s.fill(x, gap, gap, t, c) },
+            _ => s.figure((b - '0').to_u64(), x, w, h, t, c),
+        }
+        x += one(b, w, t, gap) + gap
+    }
+    if letter != 0 {
+        let art = unit(letter)
+        for j in 0..5u64 { for i in 0..art[j].len() { if art[j].byte(i) == '#' { s.fill(x + i * dots, h - (5 - j) * dots, dots, dots, c) } } }
+    }
+    s.pixels
+}
+
+priv fn thick(w: u64, side: u64) -> u64 { std.num.max(std.num.min((side * 3 + 11) / 22, (w - 2) / 2), 1) }
+
+priv fn one(b: u8, w: u64, t: u64, gap: u64) -> u64 { if b == '.' { t } else if b == '1' { t + gap } else { w } }
+
+priv fn wide(figures: Vec<u8>, w: u64, t: u64, gap: u64) -> u64 {
+    let n: u64 = 0
+    for b in figures { n += one(b, w, t, gap) + gap }
+    n - gap
 }
 
 priv fn mix(ground: u32, c: u32, percent: u32) -> u32 {
     let out: u32 = 0
     for shift in [16u32, 8, 0] { out = out << 8 | ((ground >> shift & 255) * (100 - percent) + (c >> shift & 255) * percent) / 100 }
-    out
-}
-
-/// The free edge that lets each point of the drawing have the same whole number of pixels, where it is narrow.
-priv fn edge(side: u64) -> u64 { if side % 16 <= side / 8 { side % 16 / 2 } else { 0 } }
-
-/// How many pixels of the marrow are lit. At least one point of the drawing, to show its color.
-pub fn lit(level: i64, side: u64) -> u64 {
-    let drawn = side - edge(side) * 2
-    std.num.max((clamp(level).to_u64() * (drawn * 12 / 16) + 999) / 1000, std.num.max(drawn / 16, 1))
-}
-
-/// `side` times `side` points, red, green, blue and opacity in one byte each, from the top left.
-/// The marrow rises from below. For the network it follows the two arrows.
-pub fn picture(k: Kind, level: i64, side: u64, light: bool) -> Vec<u8> {
-    let look = if light { LIGHT } else { DARK }
-    let out: Vec<u8> = Vec.with_capacity(side * side * 4)
-    let art = sign(k)
-    let free = edge(side)
-    let drawn = side - free * 2
-    let full = lit(level, side)
-    let empty = mix(look[1], color(k), if light { 24 } else { 20 })
-    // Where the space for the marrow starts and ends, in pixels.
-    let (start, end) = (drawn * 2 / 16, drawn * 14 / 16)
-    for j in 0..side {
-        for i in 0..side {
-            if i < free || j < free || i >= side - free || j >= side - free { for _ in 0..4 { out.push(0) }; continue }
-            let (px, py) = (i - free, j - free)
-            let (x, y) = (px * 16 / drawn, py * 16 / drawn)
-            let kind = SLICE[y].byte(x)
-            let from = if k != .Network { py + full >= end } else if y < 8 { px < start + full } else { px + full >= end }
-            let c = if kind != 'm' || signed(art, x, y) { look[0] }
-                // Bright signs on bright marrow need an outline.
-                else if !light && (signed(art, x - 1, y) || signed(art, x + 1, y) || signed(art, x, y - 1) || signed(art, x, y + 1)) { look[1] }
-                else if from { color(k) } else { empty }
-            for shift in [16u32, 8, 0] { out.push((c >> shift & 255).to_u8()) }
-            out.push(if kind == '.' { 0 } else { 255 })
-        }
-    }
     out
 }

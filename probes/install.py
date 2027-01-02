@@ -138,6 +138,15 @@ if desktop:
             check("the entry in the menu is valid", r.returncode == 0 and not r.stdout.strip())
         else:
             print("     desktop-file-validate is missing, the entry in the menu was not checked")
+        widget = home / ".local/share/plasma/plasmoids/io.github.keith-com-de.marrow"
+        check("without KDE there is no widget for it", not widget.exists())
+        env["XDG_CURRENT_DESKTOP"] = "KDE"
+        r = install(more=more)
+        check("with KDE there is", (widget / "contents/ui/main.qml").exists() and (widget / "metadata.json").exists() and "widgets" in r.stdout)
+        del env["XDG_CURRENT_DESKTOP"]
+        (widget / "old").touch()
+        install(more=more)
+        check("an update replaces it", (widget / "metadata.json").exists() and not (widget / "old").exists())
         check("it has an icon", (home / ".local/share/icons/hicolor/256x256/apps/marrow.png").exists())
     switch("--on")
     time.sleep(3)
@@ -171,7 +180,7 @@ if desktop:
         """What belongs to the window and the icons, wherever it is."""
         places = [tray, window, home / "Applications/Marrow.app", home / "roaming/Microsoft/Windows/Start Menu/Programs/Marrow.lnk",
                   home / ".local/share/applications/marrow.desktop", home / ".local/share/icons/hicolor/256x256/apps/marrow.png",
-                  home / ".config/autostart/marrow-tray.desktop", home / "Library/LaunchAgents/io.github.keith-com-de.marrow-tray.plist",
+                  home / ".local/share/plasma/plasmoids/io.github.keith-com-de.marrow", home / ".config/autostart/marrow-tray.desktop", home / "Library/LaunchAgents/io.github.keith-com-de.marrow-tray.plist",
                   home / ("roaming" if windows else ".config") / "marrow/taskbar"]
         found = [str(p) for p in places if p.exists()]
         if windows:

@@ -90,7 +90,7 @@ fn tiff(bar: Bar) -> Vec<u8> {
         for n in [tag | kind << 16, count, value] { for i in 0..4u32 { b.push((n >> i * 8).to_u8()) } }
     }
     for n in [0u8, 0, 0, 0, 8, 0, 8, 0, 8, 0, 8, 0] { b.push(n) }
-    b.append_copy(marrow.icons.picture(bar.kind, bar.level, 36, bar.light))
+    b.append_copy(marrow.icons.picture(bar.kind, bar.level, bar.label, 36, bar.light))
     b
 }
 

@@ -15,11 +15,11 @@ test "the menu action keeps its number when a program disappears" {
     assert number(quit, 8) != number(Row { text: "Open", action: .Open }, 8)
 }
 
-test "the Retina picture starts after its header and has clear corners" {
+test "the Retina picture starts after its header and ends with the marrow" {
     let bytes = tiff(Bar { kind: .Network, level: 1000 })
-    assert bytes.len() == 154 + 36 * 36 * 4 && bytes[146] == 8 && bytes[157] == 0
-    // The lowest row of marrow, in the middle.
-    let i: u64 = 154 + (29 * 36 + 17) * 4
+    assert bytes.len() == 154 + 36 * 36 * 4 && bytes[146] == 8
+    // The lowest row is the line, which is full.
+    let i: u64 = 154 + (35 * 36 + 17) * 4
     assert bytes[i] == 0x4a && bytes[i + 1] == 0xa8 && bytes[i + 2] == 0xf0 && bytes[i + 3] == 255
 }
 

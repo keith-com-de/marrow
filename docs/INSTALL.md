@@ -23,7 +23,7 @@ The script downloads one program, compares its SHA-256 and puts it into `~/.loca
 From 0.2 on Marrow comes in two sizes, and the script asks which one you want:
 
 - **Minimal** records in the background and shows everything in the terminal. This is the answer if you only press Enter, and on a computer without a screen nobody is asked.
-- **Full** adds a [window](../desktop/README.md) with the history and small [icons in the taskbar](../tray/README.md), as one more download.
+- **Full** adds a [window](../desktop/README.md) with the history and small [icons in the taskbar](../tray/README.md), as one more download. On KDE there is also a wider display for the panel. To see it, right-click the panel, add a widget and look for Marrow.
 
 On Linux the window needs glibc 2.38, which means Ubuntu 24.04, Fedora 39, Debian 13 or newer, a Vulkan driver, and the usual libraries of a desktop. Without them the script says so and installs Minimal. GNOME shows such icons only with the extension AppIndicator, which Ubuntu brings along.
 
