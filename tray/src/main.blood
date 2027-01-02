@@ -65,6 +65,8 @@ priv fn follow(dir: str, stays: bool) needs { std.sys.Fs, std.sys.Clock, std.sys
         if stays && !marrow.startup.is_wanted() { return }
         let look = marrow.look.load(first)
         if !look.any() { return }
+        // Read again every time, like the settings, so that a new look of the panel arrives by itself.
+        if look.shade == .Auto && marrow.panel.light() is .Some(l) { look.shade = if l { .Light } else { .Dark } }
         let next = std.perf.now_ns() + look.every_s * 1_000_000_000
         s.sample()
         // New status items usually appear on the left. The host can reorder them.
@@ -139,7 +141,7 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Proc
         // For installers: the same as the switch in the window. With --later the icons wait for the next login.
         if args.contains("--on") || args.contains("--off") { return switch(args.contains("--on"), !args.contains("--later")) }
         // For the window, which draws the same icons: 10 is light, 0 is dark.
-        if args.contains("--shade") { return if marrow.bar.on_light() { 10 } else { 0 } }
+        if args.contains("--shade") { return if marrow.panel.light() ?? marrow.bar.on_light() { 10 } else { 0 } }
         let set = marrow.setup.settings(dir, .None, .None) catch { e => { std.sys.Stdio.eprintln("marrow-tray: ${e.why}"); return e.code } }
         if !marrow.startup.is_wanted() { follow(set.dir, false); return 0 }
         // Started twice, by a login and by hand, there would be two sets of icons.

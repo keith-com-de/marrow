@@ -43,7 +43,7 @@ all icons together and refreshes only the parts that changed.
 
 ## Light and dark
 
-On a light bar the numbers have darker colours than on a dark one. The window can fix one of them, otherwise the icons follow the system: the taskbar setting on Windows, the look of the menu bar on macOS, and on Linux the preference the desktop reports through its portal. A desktop that reports nothing gets dark icons, and so does GNOME, whose bar is dark whatever the programs look like.
+On a light bar the numbers have darker colours than on a dark one. The window can fix one of them, otherwise the icons follow the system: the taskbar setting on Windows, the look of the menu bar on macOS, and on Linux the preference the desktop reports through its portal. The panel of KDE can have a look of its own, as in Breeze Twilight and the usual look of Fedora, where it is dark and the programs are light. There the colors of the panel's theme decide. A desktop that reports nothing gets dark icons, and so does GNOME, whose bar is dark whatever the programs look like.
 
 ## A wider display for KDE
 

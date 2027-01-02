@@ -1,0 +1,56 @@
+/// Whether the panel of KDE is light. It can have a look of its own, apart from the programs: the usual
+/// one of Fedora is a dark panel with light programs. The portal only knows about the programs.
+namespace marrow.panel
+
+/// The value of a key in one section of a KDE settings file.
+fn value(text: str, section: str, key: str) -> Option<str> {
+    let here = false
+    for raw in text.split("\n") {
+        let line = raw.trim()
+        if line.starts_with("[") { here = line == "[$section]"; continue }
+        if !here { continue }
+        let at = std.text.find_byte_in(line, 0, line.len(), '=')
+        if at < line.len() && line[0..at].trim() == key { return .Some(line[at + 1..line.len()].trim().clone()) }
+    }
+    .None
+}
+
+/// Whether a color written as `32,35,38` is light.
+fn is_light(color: str) -> Option<bool> {
+    let parts = color.split(",")
+    if parts.len() < 3 { return .None }
+    let sum: u64 = 0
+    for i in 0..3u64 {
+        let n = std.num.parse_u64(parts[i].trim()) ?? return .None
+        if n > 255 { return .None }
+        sum += n * [299u64, 587, 114][i]
+    }
+    .Some(sum >= 128_000)
+}
+
+priv fn content(path: str) -> Option<str> needs { std.sys.Fs } {
+    let raw = std.sys.Fs.read(path) catch { std.sys.IoError { .. } => return .None }
+    .Some(std.text.from_utf8_lossy(raw.view_of()))
+}
+
+/// Nothing on other desktops, and when the panel has the colors of the programs.
+pub fn light() -> Option<bool> needs { std.sys.Fs, std.sys.Env } {
+    if !(std.sys.Env.var("XDG_CURRENT_DESKTOP") ?? "").contains("KDE") { return .None }
+    let home = std.sys.Env.var_non_empty("HOME") ?? return .None
+    let config = std.sys.config_dir() ?? return .None
+    // A global theme leaves its choice in kdedefaults, below what the user chose alone.
+    let name = ""
+    for dir in [config.clone(), "$config/kdedefaults", "/etc/xdg"] {
+        let text = content("$dir/plasmarc") ?? continue
+        if value(text, "Theme", "name") is .Some(n) { name = n; break }
+    }
+    if name.is_empty() { return .None }
+    let data: Vec<str> = [std.sys.Env.var_non_empty("XDG_DATA_HOME") ?? "$home/.local/share"]
+    for dir in (std.sys.Env.var_non_empty("XDG_DATA_DIRS") ?? "/usr/local/share:/usr/share").split(":") { data.push(dir.clone()) }
+    for dir in data {
+        // Without this file a theme follows the programs.
+        let text = content("$dir/plasma/desktoptheme/$name/colors") ?? continue
+        return is_light(value(text, "Colors:Window", "BackgroundNormal") ?? return .None)
+    }
+    .None
+}

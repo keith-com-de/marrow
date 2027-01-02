@@ -1,0 +1,41 @@
+namespace marrow.panel
+
+priv const COLORS: str = "[Colors:Button]\nBackgroundNormal=1,1,1\n\n[Colors:Window]\nBackgroundAlternate=9,9,9\nBackgroundNormal="
+
+priv fn put(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(std.path.parent(path) ?? "/")?
+    std.sys.Fs.write(path, std.bytes.of_str(text))?
+}
+
+test "a color is light or dark, and nothing when it cannot be read" {
+    assert is_light("239,240,241") == .Some(true)
+    assert is_light("32, 35, 38") == .Some(false)
+    for bad in ["", "1,2", "#202326", "300,0,0", "a,b,c"] { assert is_light(bad) == .None }
+}
+
+test "a panel of KDE with its own look is not judged by the programs" {
+    if std.os.target() is .Windows { return }
+    provide { std.sys.MemFs, std.sys.Env.Fixed(std.sys.EnvMap.from([("HOME", "/home/me"), ("XDG_CURRENT_DESKTOP", "KDE")])?) } {
+        assert light() == .None
+        put("/usr/share/plasma/desktoptheme/breeze-dark/colors", "${COLORS}32,35,38\n")?
+        put("/usr/share/plasma/desktoptheme/breeze-light/colors", "${COLORS}239,240,241\n")?
+        // What a global theme chose.
+        put("/home/me/.config/kdedefaults/plasmarc", "[Theme]\nname=breeze-dark\n")?
+        assert light() == .Some(false)
+        // What the user chose wins.
+        put("/home/me/.config/plasmarc", "[Theme]\nname=breeze-light\n")?
+        assert light() == .Some(true)
+        // This one has no colors of its own.
+        put("/home/me/.config/plasmarc", "[Theme]\nname=default\n")?
+        assert light() == .None
+    }
+}
+
+test "other desktops are left alone" {
+    if std.os.target() is .Windows { return }
+    provide { std.sys.MemFs, std.sys.Env.Fixed(std.sys.EnvMap.from([("HOME", "/home/me"), ("XDG_CURRENT_DESKTOP", "XFCE")])?) } {
+        put("/home/me/.config/plasmarc", "[Theme]\nname=breeze-light\n")?
+        put("/usr/share/plasma/desktoptheme/breeze-light/colors", "${COLORS}239,240,241\n")?
+        assert light() == .None
+    }
+}
