@@ -36,7 +36,7 @@ The six tests of [MVP.md](MVP.md#it-works-when):
 | | Test | State |
 |---|---|---|
 | 1 | Five scripted incidents | [passed](BENCHMARKS.md#five-incidents) twice, with the right culprit first in all ten runs. atop and below ran next to it as root |
-| 2 | 24 hours of recording | [done on a server](BENCHMARKS.md#first-24-hours): CPU and the memory of the process are within the goal, the memory systemd counts is not. [On a desktop](BENCHMARKS.md#on-a-desktop) there were no gaps and the memory fits, but CPU and written data missed their goals by a factor of two and three. Both were worked on since. Half an hour next to the old version showed 0.106 % of a core instead of 0.224, and 26.5 MB written a day instead of 52.3. That is close to the goal for CPU, and still above the 20 MB. How it does over many hours is watched in ordinary use |
+| 2 | 24 hours of recording | [done on a server](BENCHMARKS.md#first-24-hours): CPU and the memory of the process are within the goal, the memory systemd counts is not. [On a desktop](BENCHMARKS.md#on-a-desktop) there were no gaps and the memory fits, but CPU and written data missed their goals by a factor of two and three. Both were worked on since. Half an hour next to the old version showed 0.106 % of a core instead of 0.224, and 26.5 MB written a day instead of 52.3. In ordinary use after that it took 0.095 to 0.107 %, and 27.8 MB a day, above the 20 MB. [48 hours with a clock that runs ahead](BENCHMARKS.md#two-days-in-a-few-minutes) showed no growing memory and no gaps |
 | 3 | Size limit | passed on Linux, in memory after every write and in a [real storm](../probes/README.md#endurepy) of 600 processes that change their names and about 200 programs per second. The size was looked at every few milliseconds there, not after every write |
 | 4 | `kill -9`, full disk, cut-off file | passed on Linux with [real processes](../probes/README.md#endurepy) and a small file system. A power failure was not tried |
 | 5 | Secrets | passed on Linux with [real processes](../probes/README.md#secretspy), for the recording, the log and all answers. On macOS and Windows not tested |
@@ -44,7 +44,7 @@ The six tests of [MVP.md](MVP.md#it-works-when):
 
 **Next, in this order:**
 
-1. Watch 0.1.0-alpha.5, which has the cheaper recorder, in ordinary use on a desktop for a day or two: gaps, memory that grows, CPU and written data. There is no separate 24-hour test again, see D40 in [DECISIONS.md](DECISIONS.md).
+1. Done on 2027-01-02: 0.1.0-alpha.5 was looked at in ordinary use on a desktop, and [two days were recorded with a clock that runs ahead](BENCHMARKS.md#two-days-in-a-few-minutes).
 2. Collect what testers of 0.1.0-alpha.5 report. This can be done next to step 1.
 3. Decide with the results, and without test 6 for now: release 0.1 as the minimal version, or change course as described in [MVP.md](MVP.md#when-we-stop-or-change-course). A CPU goal missed by a few hundredths is published as missed, but does not hold 0.1 back.
 4. Merge Blood 0.0.28 and the desktop part, and try both on ordinary computers with Linux, macOS and Windows. That becomes 0.2.
