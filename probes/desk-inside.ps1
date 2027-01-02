@@ -109,6 +109,20 @@ class Pass { static int Main(string[] a) {
             icons
             "left: $((Get-ChildItem (Split-Path $m)).Name -join ', ')"
         }
+        'fullhighback' {
+            # Somebody put another program in place of the icons, which still run under their old name.
+            $at = Split-Path $m
+            Move-Item "$at\marrow-tray.exe" "$at\marrow-tray.old.exe"
+            Add-Type -OutputType ConsoleApplication -OutputAssembly "$at\marrow-tray.exe" -TypeDefinition 'class Other { static void Main() { System.IO.File.WriteAllText(@"C:\marrow-desk\planted", ""); } }'
+            "this window: $([Rights]::Of($PID))"
+            $env:MARROW_NO_SETUP = 1
+            $env:MARROW_SIZE = 'minimal'
+            Invoke-Expression $line 6>&1
+            icons
+            "planted started: $(Test-Path "$lab\planted")"
+            "at sign-in: $([bool](Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').Marrow)"
+            "left: $((Get-ChildItem $at).Name -join ', ')"
+        }
         'other' {
             try { Invoke-Expression $line } catch { "$_" }
             "installed: $(Test-Path $m)"

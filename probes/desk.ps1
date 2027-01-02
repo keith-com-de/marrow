@@ -94,6 +94,10 @@ if ($desktop) {
     $t = inside fullafter Limited
     show 'after that window closed' $t
     check 'the icons are still there, once' ($t -match 'icons: elevated False\s*$')
+    $t = inside fullhighback Highest
+    show 'back to Minimal as administrator, with a planted program' $t
+    check 'it has more rights and does not start that program' ($t -match 'this window: elevated True' -and $t -match 'planted started: False')
+    check 'nothing of the desktop is left again' ($t -match 'Minimal now' -and $t -match 'icons: none' -and $t -match 'at sign-in: False' -and $t -match 'left: marrow\.exe\s*$')
     New-Item -ItemType Directory -Force $shots | Out-Null
     Copy-Item "$lab\*.png" $shots
     Stop-Process $server

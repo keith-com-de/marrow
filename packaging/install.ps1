@@ -77,7 +77,7 @@ function Install-Marrow {
         # Files of a program that just ended can stay locked for a moment.
         $remove = {
             param($path)
-            foreach ($i in 1..10) {
+            foreach ($i in 1..30) {
                 if (-not (Test-Path $path)) { return $true }
                 Remove-Item $path -Force -ErrorAction SilentlyContinue
                 if (Test-Path $path) { Start-Sleep -Milliseconds 500 }
@@ -87,8 +87,16 @@ function Install-Marrow {
         $window = Join-Path $dir 'marrow-window.exe'
         $found = (Test-Path $tray) -or (Test-Path $window)
         if (-not (& $remove $window)) { throw 'marrow: the window of Marrow is open. Close it and run the same line again. The window and the icons were not removed' }
-        # This also takes them out of the programs that start at sign-in.
-        if ((Test-Path $tray) -and -not (& $run '--off')) { throw 'marrow: the icons in the taskbar could not be switched off, so they were not removed' }
+        # What `marrow-tray --off` does. That program is not started here, because this window may have
+        # the rights of an administrator, and any program of this user could have replaced it. The
+        # icons end by themselves within seconds when this file is gone.
+        $mark = Join-Path $env:APPDATA 'marrow\taskbar'
+        if (-not (& $remove $mark)) { throw 'marrow: the icons in the taskbar could not be switched off, so they were not removed' }
+        $start = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\Run', $true)
+        if ($start) {
+            if ([string]$start.GetValue('Marrow') -like '*\marrow-tray.exe"') { $start.DeleteValue('Marrow') }
+            $start.Close()
+        }
         foreach ($path in $tray, (Join-Path $dir 'marrow-tray.old.exe'), (Join-Path $dir 'marrow-window.old.exe')) {
             if (-not (& $remove $path)) { throw "marrow: $path could not be removed" }
         }
