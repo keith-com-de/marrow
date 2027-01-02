@@ -4,8 +4,9 @@
 #
 # It puts one program into %LOCALAPPDATA%\Programs\Marrow and then runs `marrow setup`, which asks
 # before anything is recorded. With $env:MARROW_NO_SETUP = 1 it stops after the first part.
-# With $env:MARROW_DESKTOP = 1 it adds the window and the icons in the taskbar, with 0 it does not,
-# otherwise it asks.
+# Marrow comes in two sizes. $env:MARROW_SIZE = 'full' adds the window and the icons in the taskbar,
+# 'minimal' leaves them out and removes them if they are there. Without it an update keeps the size,
+# and a first installation asks.
 # Everything is inside of a function, so a download that breaks off does nothing, and no `exit`
 # closes the window of the person who runs this.
 function Install-Marrow {
@@ -18,6 +19,9 @@ function Install-Marrow {
     $new = Join-Path $dir 'marrow.new.exe'
     $tray = Join-Path $dir 'marrow-tray.exe'
     $parts = Join-Path $dir 'desktop.new'
+    $menu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Marrow.lnk'
+    $size = $env:MARROW_SIZE
+    if ($size -and $size -notin 'minimal', 'full') { throw "marrow: MARROW_SIZE is '$size', but there are only minimal and full. Nothing was installed" }
     # A program that runs cannot be replaced, but it can be renamed.
     $replace = {
         param($from, $name)
@@ -62,10 +66,34 @@ function Install-Marrow {
     $asks = -not $env:MARROW_NO_SETUP -and -not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected
     # An update brings along what is there, and icons that are already on start again.
     $on = Test-Path (Join-Path $env:APPDATA 'marrow\taskbar')
-    $want = if ($env:MARROW_DESKTOP) { $env:MARROW_DESKTOP -ne '0' } else { Test-Path $tray }
-    if (-not $want -and -not $env:MARROW_DESKTOP -and $asks) {
-        Write-Host ''
-        $want = $on = (Read-Host 'Also install a window with the history, and small icons in the taskbar that show the load? [y/N]') -match '^[yY]'
+    $want = if ($size) { $size -eq 'full' } else { Test-Path $tray }
+    if (-not $want -and -not $size -and $asks) {
+        Write-Host "`nMarrow comes in two sizes. You can change this later."
+        Write-Host '  Minimal  records in the background and shows everything in the terminal'
+        Write-Host '  Full     also a window with the history, and small icons in the taskbar that show the load'
+        $want = $on = (Read-Host 'Minimal or Full? [M/f]') -match '^f'
+    }
+    if ($size -eq 'minimal') {
+        # Files of a program that just ended can stay locked for a moment.
+        $remove = {
+            param($path)
+            foreach ($i in 1..10) {
+                if (-not (Test-Path $path)) { return $true }
+                Remove-Item $path -Force -ErrorAction SilentlyContinue
+                if (Test-Path $path) { Start-Sleep -Milliseconds 500 }
+            }
+            -not (Test-Path $path)
+        }
+        $window = Join-Path $dir 'marrow-window.exe'
+        $found = (Test-Path $tray) -or (Test-Path $window)
+        if (-not (& $remove $window)) { throw 'marrow: the window of Marrow is open. Close it and run the same line again. The window and the icons were not removed' }
+        # This also takes them out of the programs that start at sign-in.
+        if ((Test-Path $tray) -and -not (& $run '--off')) { throw 'marrow: the icons in the taskbar could not be switched off, so they were not removed' }
+        foreach ($path in $tray, (Join-Path $dir 'marrow-tray.old.exe'), (Join-Path $dir 'marrow-window.old.exe')) {
+            if (-not (& $remove $path)) { throw "marrow: $path could not be removed" }
+        }
+        if ((Test-Path $menu) -and (New-Object -ComObject WScript.Shell).CreateShortcut($menu).TargetPath -like '*\marrow-window.exe') { Remove-Item $menu }
+        if ($found) { Write-Host 'Removed the window and the icons. This is Marrow Minimal now, the history and the settings stay' }
     }
     if ($want) {
         try {
@@ -79,7 +107,7 @@ function Install-Marrow {
         } finally {
             if (Test-Path $parts) { Remove-Item $parts -Recurse }
         }
-        $link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Marrow.lnk'))
+        $link = (New-Object -ComObject WScript.Shell).CreateShortcut($menu)
         $link.TargetPath = Join-Path $dir 'marrow-window.exe'
         $link.Description = 'System monitor that remembers'
         New-Item -ItemType Directory -Force (Split-Path $link.FullName) | Out-Null

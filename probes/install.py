@@ -115,7 +115,7 @@ if desktop:
     bin = to.parent
     window = home / "Applications/Marrow.app/Contents/MacOS/marrow-window" if sys.platform == "darwin" else bin / ("marrow-window.exe" if windows else "marrow-window")
     tray = bin / ("marrow-tray.exe" if windows else "marrow-tray")
-    more = "-s -- --no-setup --desktop"
+    more = "-s -- --no-setup --full"
 
     def icons():
         # Windows has short names for directories, too. A replaced program is called deleted on Linux.
@@ -124,7 +124,7 @@ if desktop:
     def switch(word):
         return subprocess.run([tray, word], env=env, timeout=60).returncode == 0
 
-    env["MARROW_DESKTOP"] = "1"
+    env["MARROW_SIZE"] = "full"
     r = install(more=more)
     check("the window and the icons are added", window.exists() and tray.exists() and "are off" in r.stdout and not icons())
     said = subprocess.run([window, "--version"], env=env, capture_output=True, text=True, timeout=30).stdout
@@ -152,7 +152,7 @@ if desktop:
     switch("--on")
     time.sleep(3)
     first = icons()
-    del env["MARROW_DESKTOP"]
+    del env["MARROW_SIZE"]
     r = install()
     time.sleep(3)
     check("an update without options starts them again", "are in the taskbar" in r.stdout and len(icons()) == 1 and icons() != first)
@@ -166,9 +166,68 @@ if desktop:
     names = {to.name, tray.name} | ({window.name} if window.parent == bin else set())
     install()
     check("nothing else is left there", set(left()) == names)
+
+    def traces():
+        """What belongs to the window and the icons, wherever it is."""
+        places = [tray, window, home / "Applications/Marrow.app", home / "roaming/Microsoft/Windows/Start Menu/Programs/Marrow.lnk",
+                  home / ".local/share/applications/marrow.desktop", home / ".local/share/icons/hicolor/256x256/apps/marrow.png",
+                  home / ".config/autostart/marrow-tray.desktop", home / "Library/LaunchAgents/io.github.keith-com-de.marrow-tray.plist",
+                  home / ("roaming" if windows else ".config") / "marrow/taskbar"]
+        found = [str(p) for p in places if p.exists()]
+        if windows:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run") as key:
+                try:
+                    found.append(winreg.QueryValueEx(key, "Marrow")[0])
+                except FileNotFoundError:
+                    pass
+        return found
+
+    def minimal():
+        env["MARROW_SIZE"] = "minimal"
+        r = install(more="-s -- --no-setup --minimal")
+        del env["MARROW_SIZE"]
+        return r
+
+    def kept():
+        return {str(p.relative_to(home)): p.read_bytes() for p in (home / "history").rglob("*") if p.is_file()}
+
+    # From Full to Minimal while everything runs, and back.
+    switch("--on")
+    time.sleep(3)
+    history = kept()
+    recorder = subprocess.Popen([to, "record", "--dir", str(home / "history2")], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(2)
+    check("before the change the icons run", len(icons()) == 1)
+    r = minimal()
+    check("from Full to Minimal: no icon runs and nothing of the desktop is left", r.returncode == 0 and "Minimal now" in r.stdout and not icons() and not traces())
+    print("     left:", traces())
+    check("the recorder went on and the history is the same", recorder.poll() is None and history and kept() == history)
+    recorder.terminate()
+    recorder.wait(20)
+    r = minimal()
+    check("Minimal once more changes nothing", r.returncode == 0 and "Removed" not in r.stdout and left() == [to.name])
+    r = install()
+    check("an update of Minimal stays Minimal", r.returncode == 0 and left() == [to.name] and not traces())
+    env["MARROW_SIZE"] = "full"
+    install(more=more)
+    del env["MARROW_SIZE"]
+    check("from Minimal to Full again", window.exists() and tray.exists() and kept() == history)
+    if windows:
+        env["MARROW_SIZE"] = "both"
+        r = install()
+        del env["MARROW_SIZE"]
+        check("an unknown size is refused", "only minimal and full" in r.stdout + r.stderr)
+        # An open window keeps its program locked.
+        opened = subprocess.Popen([window, "--settings"], env=env)
+        time.sleep(5)
+        r = minimal()
+        check("an open window is not taken away", opened.poll() is None and "Close it" in r.stdout + r.stderr and window.exists() and tray.exists())
+        opened.kill()
+        opened.wait(20)
+    minimal()
+    check("and back to Minimal", left() == [to.name] and not traces())
     if not windows:
-        (bin / "marrow-window").unlink(missing_ok=True)
-        shutil.rmtree(home / ".config")
+        shutil.rmtree(home / ".config", ignore_errors=True)
 
 # Cut inside of the function, where a script without one would already have done half of its work.
 end = ".ps1" if windows else ".sh"
@@ -188,30 +247,43 @@ if not windows:
     to.unlink()
 
     import pty, select
-    pid, fd = pty.fork()
-    if pid == 0:
-        os.execvpe("sh", ["sh", "-c", f"curl -fsSL {base}/install.sh | sh"], env)
-    seen, sent, refused, until = b"", False, False, time.monotonic() + 40
-    while time.monotonic() < until:
-        if select.select([fd], [], [], 1)[0]:
-            try:
-                got = os.read(fd, 4096)
-            except OSError:
-                break
-            if not got:
-                break
-            seen += got
-        if not refused and b"[y/N]" in seen:
-            os.write(fd, b"n\n")
-            refused = True
-        if not sent and b"such as 500MB" in seen:
-            os.write(fd, b"q\n")
-            sent = True
-    os.waitpid(pid, 0)
-    seen = seen.decode(errors="replace")
-    print("   | " + seen.strip().replace("\r\n", "\n   | "))
-    check("in a terminal the questions follow", sent and "Cancelled. Nothing was changed." in seen)
-    check("and quitting leaves only the program", not (home / ".config").exists() and left() == ["marrow"])
+
+    def ask(size):
+        """Runs the line in a terminal, chooses a size and quits at the first question of setup."""
+        pid, fd = pty.fork()
+        if pid == 0:
+            os.execvpe("sh", ["sh", "-c", f"curl -fsSL {base}/install.sh | sh"], env)
+        seen, sent, chosen, until = b"", False, False, time.monotonic() + 40
+        while time.monotonic() < until:
+            if select.select([fd], [], [], 1)[0]:
+                try:
+                    got = os.read(fd, 4096)
+                except OSError:
+                    break
+                if not got:
+                    break
+                seen += got
+            if not chosen and b"[M/f]" in seen:
+                os.write(fd, size + b"\n")
+                chosen = True
+            if not sent and b"such as 500MB" in seen:
+                os.write(fd, b"q\n")
+                sent = True
+        os.waitpid(pid, 0)
+        seen = seen.decode(errors="replace")
+        print("   | " + seen.strip().replace("\r\n", "\n   | "))
+        check("in a terminal the questions follow", sent and "Cancelled. Nothing was changed." in seen)
+        return chosen
+
+    ask(b"")
+    check("only Enter means Minimal, and quitting leaves only the program", not (home / ".config").exists() and left() == ["marrow"])
+    if desktop:
+        check("the size is asked at a screen", ask(b"f"))
+        time.sleep(3)
+        check("Full starts the icons", window.exists() and len(icons()) == 1)
+        check("with Full it does not ask again", not ask(b"") and len(icons()) == 1)
+        minimal()
+        check("and Minimal removes them", not icons() and not traces() and left() == ["marrow"])
 
 server.shutdown()
 shutil.rmtree(root, ignore_errors=True)

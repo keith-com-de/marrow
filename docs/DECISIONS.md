@@ -84,6 +84,8 @@ Newest last. A decision can be changed by a new entry that says why.
 
 **D40. The cheaper recorder gets no 24-hour test of its own.** (2027-01-02) 0.1.0-alpha.3 already ran 25 hours on a desktop without a gap, and what the new one saves was measured side by side. Open is only whether it stays stable over many hours, because it keeps files open now. Ordinary use for a day or two shows that, and the numbers are published too.
 
+**D41. The installer asks for Minimal or Full, and `--minimal` takes the desktop part away again.** (2027-01-02) This carries out D38. Only Enter means Minimal, as the answer no did in D35. An update keeps the size and does not ask again. Going back removes only files that Marrow wrote, and never the history or the settings. There is no uninstaller for the command itself, [INSTALL.md](INSTALL.md#removing-it) says what to delete.
+
 ## Provisional
 
 **P3. Commands.** Of the proposed list we would keep `record`, `history`, `inspect`, `compare`, `export`, `fetch` and `doctor`.

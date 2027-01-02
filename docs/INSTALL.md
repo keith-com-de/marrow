@@ -20,13 +20,18 @@ irm https://github.com/keith-com-de/marrow/releases/download/v0.1.0-alpha.5/inst
 
 The script downloads one program, compares its SHA-256 and puts it into `~/.local/bin` or `%LOCALAPPDATA%\Programs\Marrow`. It needs no administrator rights. On Windows it adds that directory to your own `Path`. On Linux and macOS it changes no files of your shell, but says what to do if the directory is missing there. Then it runs `marrow setup`, which asks how much to keep and whether to record in the background. Nothing is recorded before you say yes.
 
-From 0.2 on it also asks whether to add a [window](../desktop/README.md) with the history and small [icons in the taskbar](../tray/README.md). Both come as one more download, and icons start only if you say yes. On Linux the window needs glibc 2.38, which means Ubuntu 24.04, Fedora 39, Debian 13 or newer, a Vulkan driver, and the usual libraries of a desktop. Without them the script says so and installs the command only. GNOME shows such icons only with the extension AppIndicator, which Ubuntu brings along.
+From 0.2 on Marrow comes in two sizes, and the script asks which one you want:
+
+- **Minimal** records in the background and shows everything in the terminal. This is the answer if you only press Enter, and on a computer without a screen nobody is asked.
+- **Full** adds a [window](../desktop/README.md) with the history and small [icons in the taskbar](../tray/README.md), as one more download.
+
+On Linux the window needs glibc 2.38, which means Ubuntu 24.04, Fedora 39, Debian 13 or newer, a Vulkan driver, and the usual libraries of a desktop. Without them the script says so and installs Minimal. GNOME shows such icons only with the extension AppIndicator, which Ubuntu brings along.
 
 On Windows, in a window that runs as administrator, the icons wait for the next sign-in, so that they do not get those rights.
 
-To answer beforehand, add `| sh -s -- --desktop` or `--no-desktop`, or set `$env:MARROW_DESKTOP` to 1 or 0.
+To choose beforehand, or to change the size later, run the line with `| sh -s -- --full` or `| sh -s -- --minimal` at its end. On Windows run `$env:MARROW_SIZE = 'full'` or `'minimal'` first. Going back to Minimal removes the window and the icons. The recorder goes on, and the history and the settings stay. With `--full` the icons are installed but off, and the script says how to switch them on.
 
-To update, run the line of the newer version. It brings along the window and the icons if they are there. `marrow setup` then offers to restart the recorder with the new version.
+To update, run the line of the newer version. It keeps the size you have. `marrow setup` then offers to restart the recorder with the new version.
 
 ## Through a coding agent
 
@@ -89,19 +94,13 @@ First stop the recorder and remove its job:
 marrow setup --mode manual --yes
 ```
 
-If you added the icons in the taskbar, switch them off, which also removes them from the programs that start at login. On Windows the program is in the directory below:
-
-```sh
-~/.local/bin/marrow-tray --off
-```
+If you have Full, go back to Minimal first, as described [above](#in-one-line). That also takes the icons out of the programs that start at login.
 
 Then delete the program and the settings, and the history if you no longer want it:
 
 | | Linux and macOS | Windows |
 |---|---|---|
 | Program | `~/.local/bin/marrow` | `%LOCALAPPDATA%\Programs\Marrow` |
-| Window and icons on Linux | `~/.local/bin/marrow-window`, `~/.local/bin/marrow-tray`, `~/.local/share/applications/marrow.desktop`, `~/.local/share/icons/hicolor/256x256/apps/marrow.png` | |
-| Window and icons elsewhere | `~/Applications/Marrow.app`, `~/.local/bin/marrow-tray` | in the same directory, and `Marrow` in the start menu |
 | Settings | `~/.config/marrow` | `%APPDATA%\marrow` |
 | History | `~/.local/state/marrow` | `%LOCALAPPDATA%\marrow` |
 

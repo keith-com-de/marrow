@@ -4,8 +4,9 @@
 #     curl -fsSL @BASE@/install.sh | sh
 #
 # It puts one program into ~/.local/bin and then runs `marrow setup`, which asks before anything
-# is recorded. With `| sh -s -- --no-setup` it stops after the first part. With --desktop it adds
-# the window and the icons in the taskbar, with --no-desktop it does not, otherwise it asks.
+# is recorded. With `| sh -s -- --no-setup` it stops after the first part. Marrow comes in two
+# sizes. --full adds the window and the icons in the taskbar, --minimal leaves them out and removes
+# them if they are there. Without either an update keeps the size, and a first installation asks.
 # Everything is inside of functions, so a download that breaks off does nothing.
 set -eu
 
@@ -81,14 +82,32 @@ desktop() {
     added=yes
 }
 
+# Takes the window and the icons away again. Only files of ours, and the history and the settings stay.
+minimal() {
+    entry=$data/applications/marrow.desktop
+    found=
+    if [ -e "$dir/marrow-tray" ]; then
+        free "$dir/marrow-tray" || die "$dir/marrow-tray is something else and stays, nothing was removed"
+        # This also takes them out of the programs that start at login.
+        "$dir/marrow-tray" --off || die "the icons in the taskbar could not be switched off, nothing was removed"
+        rm -f "$dir/marrow-tray"
+        found=yes
+    fi
+    # A window that misses a library today cannot tell its name, but its entry in the menu can.
+    if [ -e "$dir/marrow-window" ] && { ours "$entry" || free "$dir/marrow-window"; }; then rm -f "$dir/marrow-window"; found=yes; fi
+    if ours "$entry"; then rm -f "$entry" "$data/icons/hicolor/256x256/apps/marrow.png"; found=yes; fi
+    if [ "$(uname -s)" = Darwin ] && grep -q io.github.keith-com-de.marrow "$app/Contents/Info.plist" 2> /dev/null; then rm -rf "$app"; found=yes; fi
+    [ -z "$found" ] || echo "Removed the window and the icons. This is Marrow Minimal now, the history and the settings stay"
+}
+
 main() {
     [ -z "${SUDO_USER:-}" ] || die "run this without sudo, it installs for one user"
     setup=yes want= on= added=
     for option; do
         case "$option" in
             --no-setup) setup=no ;;
-            --desktop) want=yes ;;
-            --no-desktop) want=no ;;
+            --full) want=yes ;;
+            --minimal) want=no ;;
             *) die "there is no option $option" ;;
         esac
     done
@@ -114,13 +133,17 @@ main() {
     # An update brings along what is there. On a computer without a screen nobody is asked.
     [ -n "$want" ] || [ ! -e "$dir/marrow-tray" ] || want=yes
     if [ -z "$want" ] && [ $asks = yes ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}$([ "$(uname -s)" != Darwin ] || echo screen)" ]; then
-        printf '\nAlso install a window with the history, and small icons in the taskbar that show the load? [y/N] '
+        printf '\n%s\n%s\n%s\n%s' 'Marrow comes in two sizes. You can change this later.' \
+            '  Minimal  records in the background and shows everything in the terminal' \
+            '  Full     also a window with the history, and small icons in the taskbar that show the load' \
+            'Minimal or Full? [M/f] '
         read -r answer < /dev/tty || answer=
-        case "$answer" in [yY]*) want=yes on=yes ;; esac
+        case "$answer" in [fF]*) want=yes on=yes ;; esac
     fi
     # Icons that are already there have to start again with the new version.
     [ ! -e "${XDG_CONFIG_HOME:-$HOME/.config}/marrow/taskbar" ] || on=yes
     if [ "$want" = yes ]; then desktop "$3" "$4"; fi
+    if [ "$want" = no ]; then minimal; fi
     if [ "$added" = yes ]; then
         if [ "$on" = yes ]; then
             if "$dir/marrow-tray" --on; then echo "The icons are in the taskbar. Their menu leads to the settings"; fi

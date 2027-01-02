@@ -31,7 +31,7 @@ def wait(what, seconds=60):
 
 wait("PS ")
 # Another size than the suggested one, because `marrow setup` once compared with that.
-for answer, then in [(sys.argv[1], "[y/N]"), ("n", "500MB ["), ("2", "1 or 2 ["), ("2", "Go ahead?"), ("y", "then see `marrow`"), ("'here: ' + (marrow --version)", "here: marrow ")]:
+for answer, then in [(sys.argv[1], "[M/f]"), ("m", "500MB ["), ("2", "1 or 2 ["), ("2", "Go ahead?"), ("y", "then see `marrow`"), ("'here: ' + (marrow --version)", "here: marrow ")]:
     window.write(answer + "\r\n")
     wait(then, 45)
 print(text())

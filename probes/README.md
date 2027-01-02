@@ -95,7 +95,7 @@ Measured on 2026-12-30 with the two timelines. The view with a single one, run a
 
 ## install.py
 
-`python3 install.py MARROW` serves a program and the filled installers from a web server on this machine and installs them into a temporary home directory: first time, update during a recording, damaged and missing download, script that breaks off. On Linux and macOS also the questions in a pseudo terminal. On Windows it also adds a directory to the `Path` of the user. It changes nothing else.
+`python3 install.py MARROW` serves a program and the filled installers from a web server on this machine and installs them into a temporary home directory: first time, update during a recording, damaged and missing download, script that breaks off. On Linux and macOS also the questions in a pseudo terminal. With the archive of `packaging/desktop.py` as a second argument it also goes from Minimal to Full and back while the icons and a recorder run, and looks for anything left behind. On Windows it also adds a directory to the `Path` of the user. It changes nothing else.
 
 ## desk.ps1
 
