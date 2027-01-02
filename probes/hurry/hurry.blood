@@ -1,0 +1,59 @@
+/// The recorder of Marrow with a clock that runs ahead: after every sample the wait is skipped and the
+/// clock is set forward by it. Everything else is the real thing. hurry DIR HOURS [PAUSE_MS]
+namespace marrow.hurry
+
+priv struct Ahead { extra_ns: u64 = 0, waits: u64 = 0 }
+
+priv fn number(text: str, key: str) -> str {
+    for line in text.split("\n") { if line.starts_with(key) { return line[key.len()..line.len()].trim().clone() } }
+    "?"
+}
+
+priv fn report(hours: u64) needs { std.sys.Fs, std.sys.Stdio } {
+    let s = std.text.from_utf8_lossy((std.sys.Fs.read("/proc/self/status") ?? []).view_of())
+    let io = std.text.from_utf8_lossy((std.sys.Fs.read("/proc/self/io") ?? []).view_of())
+    let cpu = std.text.from_utf8_lossy((std.sys.Fs.read("/proc/self/schedstat") ?? []).view_of())
+    let files = (std.sys.Fs.list("/proc/self/fd") ?? []).len()
+    std.sys.Stdio.eprintln("hour $hours rss ${number(s, "VmRSS:")} anon ${number(s, "RssAnon:")} peak ${number(s, "VmHWM:")} files $files written ${number(io, "write_bytes:")} cpu_ns ${cpu.split(" ")[0]}")
+}
+
+/// Sets the clock forward and tells how often that happened.
+shareable service Skip { fn skip(ns: u64) -> u64; }
+
+layer Hurry(hours: u64): std.sys.Clock, Skip needs { std.sys.Clock } {
+    let state: std.sync.Shared<std.sync.Mutex<Ahead>> = std.sync.Shared.new_mutex<Ahead>(Ahead {})
+    fn now() -> u64 { std.sys.Clock.now() + std.sync.Shared.with_mutex<Ahead, u64>(state, |mut a: Ahead| -> u64 { a.extra_ns }) }
+    fn wall() -> std.time.Timestamp {
+        let extra = std.sync.Shared.with_mutex<Ahead, u64>(state, |mut a: Ahead| -> u64 { a.extra_ns })
+        // It starts in the past and ends about now.
+        std.time.Timestamp { ns: std.sys.Clock.wall().ns + extra.to_i64() - (hours * 3_600_000_000_000).to_i64() }
+    }
+    fn zone_offset(t: std.time.Timestamp) -> i64 fails { std.sys.IoError } { std.sys.Clock.zone_offset(t)? }
+    fn sleep(d: std.time.Duration) { std.sys.Clock.sleep(d) }
+    fn skip(ns: u64) -> u64 { std.sync.Shared.with_mutex<Ahead, u64>(state, |mut a: Ahead| -> u64 { a.extra_ns += ns; a.waits += 1; a.waits }) }
+}
+
+layer NoWait(hours: u64, pause_ns: u64): std.sys.Signals needs { Skip, std.sys.Signals, std.sys.Fs, std.sys.Stdio } {
+    fn open(signals: Vec<std.sys.Signal>) -> std.sys.SignalWatcher fails { std.sys.IoError } { std.sys.Signals.open(signals)? }
+    fn poll_fd(w: view std.sys.SignalWatcher) -> Option<std.os.BorrowedFd> { std.sys.Signals.poll_fd(w) }
+    fn try_recv(w: std.sys.SignalWatcher) -> Option<std.sys.Signal> fails { std.sys.IoError } { std.sys.Signals.try_recv(w)? }
+    fn wait(w: std.sys.SignalWatcher, timeout_ns: Option<u64>) -> Option<std.sys.Signal> fails { std.sys.IoError } {
+        if std.sys.Signals.wait(w, .Some(pause_ns))? is .Some(s) { return .Some(s) }
+        let n = Skip.skip(timeout_ns ?? 0)
+        if n == 1 || n % 360 == 0 { report(n / 360) }
+        if n >= hours * 360 { .Some(.Int) } else { .None }
+    }
+    fn close(move w: std.sys.SignalWatcher) fails { std.sys.IoError } { std.sys.Signals.close(move w)? }
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Signals, std.sys.Stdio } {
+    let a = std.os.args()
+    if a.len() < 2 { std.sys.Stdio.eprintln("hurry DIR HOURS [PAUSE_MS]"); return 2 }
+    let hours = std.num.parse_u64(a[1]) ?? 1
+    let pause = (if a.len() > 2 { std.num.parse_u64(a[2]) ?? 1 } else { 1 }) * 1_000_000
+    provide { marrow.collect.LinuxSys, marrow.collect.DarwinSys, marrow.collect.WindowsSys, marrow.collect.OwnKernel, std.os.Libc } {
+        provide { Hurry(hours) } { provide { NoWait(hours, pause) } {
+            marrow.record.run(marrow.record.Options { dir: a[0].clone(), interval_s: 10, limit: 256_000_000 }) catch { std.sys.IoError { kind, path } => { std.sys.Stdio.eprintln("$path: $kind"); 1 } }
+        } }
+    }
+}

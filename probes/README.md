@@ -97,6 +97,12 @@ Measured on 2026-12-30 with the two timelines. The view with a single one, run a
 
 `python3 install.py MARROW` serves a program and the filled installers from a web server on this machine and installs them into a temporary home directory: first time, update during a recording, damaged and missing download, script that breaks off. On Linux and macOS also the questions in a pseudo terminal. With the archive of `packaging/desktop.py` as a second argument it also goes from Minimal to Full and back while the icons and a recorder run, and looks for anything left behind. On Windows it also adds a directory to the `Path` of the user. It changes nothing else.
 
+## hurry
+
+`hurry/run.sh [HOURS] [quiet]` records two days in a few minutes. It is the real recorder with the real files of this machine and a real disk. Only the clock is another one: instead of waiting ten seconds it is set forward by them. Next to it about 200 processes stay, others with changing names come and go all the time, and so do control groups. It prints memory, open files and bytes written for every few hours, and looks for gaps.
+
+It answers what depends on the number of samples: memory that grows, files that are never closed, gaps. It does not answer what depends on real time: the processor time of a day, what a file system adds to the writes, sleep and waking up. Linux with systemd only.
+
 ## desk.ps1
 
 `$env:CI = 'true'; probes\desk.ps1 MARROW.EXE` makes an ordinary account on a throwaway Windows machine, signs it in at a screen through remote desktop and installs there with and without "Run as administrator", with typed answers and the virus scanner on. Then it signs out and in again, and tries the account of somebody else, which has to fail with a reason. The machines of GitHub run everything as the built-in administrator, for whom Windows makes exceptions, so the other tests cannot see such problems. The first testers found three of them on 2026-12-30.
