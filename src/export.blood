@@ -153,9 +153,9 @@ pub fn moment(m: marrow.timeline.Moment, by: marrow.show.Sort) -> Moment {
     }
 }
 
-pub fn history(dir: str, from_ms: i64, to_ms: i64) -> Spikes needs { std.sys.Fs } fails { std.sys.IoError } {
+pub fn history(p: marrow.timeline.Past) -> Spikes {
     let out: Vec<Spike> = []
-    let points = marrow.timeline.points(dir, from_ms, to_ms)?
+    let points: view Vec<marrow.model.Point> = p.points
     let recorded: Option<Recorded> = .None
     if points.len() > 0 {
         let steps: Vec<i64> = []
@@ -163,10 +163,11 @@ pub fn history(dir: str, from_ms: i64, to_ms: i64) -> Spikes needs { std.sys.Fs 
         let (interval_ms, gaps, missing_ms) = marrow.doctor.gaps_in(steps)
         recorded = .Some(Recorded { from_ms: points[0].wall_ms, to_ms: points[points.len() - 1].wall_ms, snapshots: points.len(), interval_ms, gaps, missing_ms })
     }
-    for s in marrow.timeline.spikes(points) {
-        let c = marrow.timeline.cause(dir, s.from_ms, s.to_ms)?
+    for i in p.incidents {
+        let s = i.spike
+        let c: view marrow.timeline.Cause = i.cause
         let culprits: Vec<Culprit> = []
-        for x in marrow.timeline.culprits(c, s.kind, 3) {
+        for x in i.culprits {
             culprits.push(Culprit {
                 name: c.names.list[x.now.name.to_u64()].clone(), is_group: x.now.is_group,
                 group: if x.now.is_group { "" } else { c.names.list[x.now.group.to_u64()].clone() }, processes: x.now.count,
@@ -180,7 +181,7 @@ pub fn history(dir: str, from_ms: i64, to_ms: i64) -> Spikes needs { std.sys.Fs 
             unexplained_cpu_change_percent: change(c.unexplained - c.unexplained_before),
         })
     }
-    Spikes { from_ms, to_ms, recorded, spikes: out }
+    Spikes { from_ms: p.from_ms, to_ms: p.to_ms, recorded, spikes: out }
 }
 
 priv fn part(p: marrow.inspect.Part) -> Part {

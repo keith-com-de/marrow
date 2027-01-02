@@ -64,25 +64,24 @@ pub fn reason(s: marrow.timeline.Spike) -> str {
 }
 
 /// `marrow history`: the load spikes of a stretch of time, newest last.
-pub fn history(dir: str, from_ms: i64, now_ms: i64) -> str needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
-    let points = marrow.timeline.points(dir, from_ms, now_ms)?
+pub fn history(p: marrow.timeline.Past, now_ms: i64) -> str needs { std.sys.Clock } {
+    let points: view Vec<marrow.model.Point> = p.points
     if points.len() == 0 { return "Nothing was recorded in this time.\n" }
-    let spikes = marrow.timeline.spikes(points)
     let first = points[0].wall_ms
-    let out = "${marrow.text.moment(first, now_ms)} to ${marrow.text.moment(points[points.len() - 1].wall_ms, now_ms)}, ${if spikes.len() == 1 { "1 load spike" } else { "${spikes.len()} load spikes" }}\n"
-    for s in spikes {
+    let out = "${marrow.text.moment(first, now_ms)} to ${marrow.text.moment(points[points.len() - 1].wall_ms, now_ms)}, ${if p.incidents.len() == 1 { "1 load spike" } else { "${p.incidents.len()} load spikes" }}\n"
+    for x in p.incidents {
+        let s = x.spike
+        let c: view marrow.timeline.Cause = x.cause
         out.push("\n${marrow.text.moment(s.from_ms, now_ms)}   ${marrow.text.span(s.to_ms - s.from_ms)}   ${reason(s)}\n")
-        let c = marrow.timeline.cause(dir, s.from_ms, s.to_ms)?
-        let list = marrow.timeline.culprits(c, s.kind, 3)
-        for x in list {
-            out.push("    ${left(title(x, c.names), 26)}  ${figures(x)}\n")
+        for one in x.culprits {
+            out.push("    ${left(title(one, c.names), 26)}  ${figures(one)}\n")
         }
         let more = c.unexplained - c.unexplained_before
         if more >= 200 { out.push("    ${left("(no program seen)", 26)}  +${marrow.text.percent(more)}% cpu, likely programs that ran only briefly\n") }
-        if list.len() == 0 && more < 200 { out.push("    no program stands out\n") }
+        if x.culprits.len() == 0 && more < 200 { out.push("    no program stands out\n") }
         if !c.has_before { out.push("    nothing was recorded just before, so all of this looks new\n") }
     }
-    if spikes.len() > 0 { out.push("\nAt the top, cpu is the share of the whole machine. Below, 100% is one core, and + is more than in the ten minutes before.\n") }
+    if p.incidents.len() > 0 { out.push("\nAt the top, cpu is the share of the whole machine. Below, 100% is one core, and + is more than in the ten minutes before.\n") }
     out
 }
 

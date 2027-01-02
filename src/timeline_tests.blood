@@ -126,13 +126,13 @@ test "inspect needs at most about 24 lines" {
 test "the JSON answers carry units and leave unknown values open" {
     provide { std.sys.MemFs } {
         record_compile()?
-        let spikes = std.json.encode(marrow.export.history("/raw", 0, std.i64.MAX)?)
+        let spikes = std.json.encode(marrow.export.history(past("/raw", 0, std.i64.MAX)?))
         assert spikes.contains("\"kind\":\"cpu\"") && spikes.contains("\"name\":\"cc\"") && spikes.contains("\"cpu_change_percent\":85")
         assert spikes.contains("\"before_recorded\":true") && spikes.contains("\"snapshots\":120,\"interval_ms\":10000,\"gaps\":0")
         // Quiet and not recorded are two different things.
-        let quiet = std.json.encode(marrow.export.history("/raw", 10_000_000, 10_500_000)?)
+        let quiet = std.json.encode(marrow.export.history(past("/raw", 10_000_000, 10_500_000)?))
         assert quiet.contains("\"spikes\":[]") && quiet.contains("\"snapshots\":")
-        let nothing = std.json.encode(marrow.export.history("/raw", 20_000_000, 21_000_000)?)
+        let nothing = std.json.encode(marrow.export.history(past("/raw", 20_000_000, 21_000_000)?))
         assert nothing.contains("\"spikes\":[]") && nothing.contains("\"recorded\":null")
         let m = frame_at("/raw", 11_200_000)?
         if m is .Some(x) {
@@ -145,5 +145,20 @@ test "the JSON answers carry units and leave unknown values open" {
             let text = std.json.encode(marrow.export.moment(x, .Cpu))
             assert text.contains("\"interval_ms\":0") && text.contains("\"cpu_percent\":null") && !text.contains("\"cpu_percent\":0")
         } else { assert false }
+    }
+}
+
+test "text and JSON tell the same incidents" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        record_compile()?
+        let p = past("/raw", 0, std.i64.MAX)?
+        assert p.incidents.len() == 1 && p.incidents[0].culprits.len() > 0
+        let text = marrow.show.history(p, 90_000_000_000)
+        let json = std.json.encode(marrow.export.history(p))
+        assert text.contains("1 load spike\n")
+        for x in p.incidents[0].culprits {
+            let name = p.incidents[0].cause.names.list[x.now.name.to_u64()].clone()
+            assert text.contains(marrow.show.title(x, p.incidents[0].cause.names)) && json.contains("\"name\":\"$name\"")
+        }
     }
 }

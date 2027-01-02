@@ -161,8 +161,8 @@ priv fn history(last: str, json: bool, dir: Option<str>) -> u8 needs { std.sys.F
     let back = marrow.when.length(last) ?? return refuse("--last takes a length of time such as 90m, 24h or 7d")
     let raw = raw_or_refuse(dir) ?? return 1
     let now = wall_ms()
-    if json { return answer_json(marrow.export.history(raw, now - back, now) catch { e => return failed(e) }) }
-    answer(marrow.show.history(raw, now - back, now) catch { e => return failed(e) })
+    let past = marrow.timeline.past(raw, now - back, now) catch { e => return failed(e) }
+    if json { answer_json(marrow.export.history(past)) } else { answer(marrow.show.history(past, now)) }
 }
 
 priv fn inspect(name: str, last: str, json: bool, dir: Option<str>) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdio } {

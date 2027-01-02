@@ -225,6 +225,23 @@ pub fn cause(dir: str, from_ms: i64, to_ms: i64) -> Cause needs { std.sys.Fs } f
     Cause { changes, unexplained: is.unexplained, unexplained_before: was.unexplained, has_before: was.covered_ms > 0, names: c.names }
 }
 
+/// A load spike with what changed during it, most important first.
+pub struct Incident { pub spike: Spike, pub cause: Cause, pub culprits: Vec<Change> }
+
+/// What was recorded in a stretch of time, and the load spikes in it. Text and JSON both tell this.
+pub struct Past { pub from_ms: i64, pub to_ms: i64, pub points: Vec<marrow.model.Point>, pub incidents: Vec<Incident> }
+
+pub fn past(dir: str, from_ms: i64, to_ms: i64) -> Past needs { std.sys.Fs } fails { std.sys.IoError } {
+    let points = points(dir, from_ms, to_ms)?
+    let incidents: Vec<Incident> = []
+    for s in spikes(points) {
+        let c = cause(dir, s.from_ms, s.to_ms)?
+        let list = culprits(c, s.kind, 3)
+        incidents.push(Incident { spike: s, cause: c, culprits: list })
+    }
+    Past { from_ms, to_ms, points, incidents }
+}
+
 priv fn change_key(t: Total) -> u64 { (t.name.to_u64() << 32) | (t.group.to_u64() << 1) | (if t.is_group { 1 } else { 0 }) }
 
 /// The changes that explain a spike of this kind best, most important first. Small changes are
