@@ -386,7 +386,7 @@ priv fn paint_notes(mut g: terminal.Grid, u: Ui, y: u64, most: u64) {
 @derive(Copy)
 priv struct Columns { priv x: u64, priv pid: u64, priv name: u64, priv bar: u64, priv io: bool, priv sum: bool, priv threads: bool, priv group: bool }
 
-priv fn columns(w: u64, rows: Rows) -> Columns {
+priv fn columns(w: u64, rows: marrow.show.Rows) -> Columns {
     // Only processes have a number. The others get its room for their names.
     let pid: u64 = if rows == .Processes && w >= 56 { 9 } else { 0 }
     Columns {

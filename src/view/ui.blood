@@ -14,10 +14,6 @@ pub enum Page {
     Help,
 }
 
-/// What the table lists. Programs are all processes with the same name in the same group.
-@derive(Copy, Eq)
-pub enum Rows { Programs, Processes, Groups }
-
 /// What a key asks for beyond a repaint.
 @derive(Copy, Eq)
 pub enum Act { None, Quit }
@@ -73,7 +69,7 @@ pub struct Ui {
     /// Whether `frame` belongs to the cursor. False shows that nothing was recorded there.
     pub has_frame: bool = false,
     pub sort: marrow.show.Sort = .Cpu,
-    pub rows: Rows = .Programs,
+    pub rows: marrow.show.Rows = .Programs,
     /// The processes of the frame added up, and how many there are of each.
     pub programs: Vec<marrow.model.Usage> = [],
     pub counts: Vec<i64> = [],
@@ -185,34 +181,9 @@ pub fn Ui.clear_frame(mut u: Ui) {
     u.arrange()
 }
 
-priv fn plus(a: i64, b: i64) -> i64 { if a < 0 { b } else if b < 0 { a } else { a + b } }
-
-/// Adds the processes up to programs. A value stays unknown only if no process has it.
 priv fn Ui.add_up(mut u: Ui) {
-    let out: Vec<marrow.model.Usage> = []
-    let counts: Vec<i64> = []
-    let index: Map<u64, u64> = Map.new()
-    for p in u.frame.processes {
-        let key = (p.name.to_u64() << 32) | p.group.to_u64()
-        if index.get_view(key) is .Some(i) {
-            out[i].cpu = plus(out[i].cpu, p.cpu)
-            out[i].children = plus(out[i].children, p.children)
-            out[i].memory = plus(out[i].memory, p.memory)
-            out[i].read = plus(out[i].read, p.read)
-            out[i].write = plus(out[i].write, p.write)
-            out[i].threads = plus(out[i].threads, p.threads)
-            counts[i] += 1
-            continue
-        }
-        index.insert(key, out.len())
-        // Indexes of names differ between frames, so the names themselves tell who it is.
-        let e = p
-        e.id = std.hash.xxh64("${u.names.list[p.name.to_u64()]}\n${u.names.list[p.group.to_u64()]}", 0)
-        e.start = 0
-        out.push(e)
-        counts.push(1)
-    }
-    u.programs = out
+    let (list, counts) = marrow.show.programs(u.frame.processes, u.names)
+    u.programs = list
     u.counts = counts
 }
 
@@ -259,24 +230,8 @@ pub fn Ui.blamed(u: Ui, e: marrow.model.Usage) -> Vec<(marrow.timeline.Spike, st
 
 /// Filters and sorts the table.
 pub fn Ui.arrange(mut u: Ui) {
-    let want = std.text.lower(u.filter)
-    let keep: Vec<u64> = []
     let list: Vec<marrow.model.Usage> = u.list().to_owned()
-    // The number of a process finds the process, or its program.
-    let wanted: Option<marrow.model.Usage> = .None
-    for p in u.frame.processes { if want.len() > 0 && "${p.id}" == want { wanted = .Some(p) } }
-    for i in 0..list.len() {
-        let e = list[i]
-        if want.len() > 0 {
-            let name = std.text.lower(u.names.list[e.name.to_u64()])
-            let group = std.text.lower(u.names.list[e.group.to_u64()])
-            if !name.contains(want) && !group.contains(want) {
-                let p = wanted ?? continue
-                if !(match u.rows { .Programs => p.name == e.name && p.group == e.group, .Processes => p.id == e.id, .Groups => false }) { continue }
-            }
-        }
-        keep.push(i)
-    }
+    let keep = marrow.show.sift(list, u.frame.processes, u.rows, u.filter, u.names)
     let names: view Vec<str> = u.names.list
     let by = u.sort
     keep.sort_by { a, b => marrow.show.compare(list[a], list[b], by, names) }

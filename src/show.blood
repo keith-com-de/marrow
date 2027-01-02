@@ -131,3 +131,63 @@ priv fn table_line(u: marrow.model.Usage, names: marrow.model.Names) -> str {
     let cpu = marrow.text.percent(if u.cpu < 0 { u.cpu } else { u.work() })
     "${right("${u.id}", 8)}  ${left(marrow.text.clean(names.list[u.name.to_u64()]), 18)}${right(cpu, 7)}${right(marrow.text.size(u.memory), 7)}${right(marrow.text.size(u.read), 8)}${right(marrow.text.size(u.write), 8)}  ${marrow.text.group(names.list[u.group.to_u64()])}\n"
 }
+
+/// What a table lists. Programs are all processes with the same name in the same group.
+@derive(Copy, Eq)
+pub enum Rows { Programs, Processes, Groups }
+
+/// Adds two values of which each may be unknown.
+pub fn plus(a: i64, b: i64) -> i64 { if a < 0 { b } else if b < 0 { a } else { a + b } }
+
+/// Who a program is in every recording. Indexes of names differ between them, the names do not.
+/// For a group see [[marrow.model.name_id]].
+pub fn program_id(name: str, group: str) -> u64 { std.hash.xxh64("$name\n$group", 0) }
+
+/// Adds processes up to programs, with the number of processes of each. A value stays unknown only if no process has it.
+pub fn programs(processes: Vec<marrow.model.Usage>, names: marrow.model.Names) -> (Vec<marrow.model.Usage>, Vec<i64>) {
+    let out: Vec<marrow.model.Usage> = []
+    let counts: Vec<i64> = []
+    let index: Map<u64, u64> = Map.new()
+    for p in processes {
+        let key = (p.name.to_u64() << 32) | p.group.to_u64()
+        if index.get_view(key) is .Some(i) {
+            out[i].cpu = plus(out[i].cpu, p.cpu)
+            out[i].children = plus(out[i].children, p.children)
+            out[i].memory = plus(out[i].memory, p.memory)
+            out[i].read = plus(out[i].read, p.read)
+            out[i].write = plus(out[i].write, p.write)
+            out[i].threads = plus(out[i].threads, p.threads)
+            counts[i] += 1
+            continue
+        }
+        index.insert(key, out.len())
+        let e = p
+        e.id = program_id(names.list[p.name.to_u64()], names.list[p.group.to_u64()])
+        e.start = 0
+        out.push(e)
+        counts.push(1)
+    }
+    (out, counts)
+}
+
+/// The rows of `list` that a search finds: by name, by group, or by the number of a process, which
+/// also finds its program.
+pub fn sift(list: Vec<marrow.model.Usage>, processes: Vec<marrow.model.Usage>, rows: Rows, search: str, names: marrow.model.Names) -> Vec<u64> {
+    let want = std.text.lower(search)
+    let keep: Vec<u64> = []
+    let wanted: Option<marrow.model.Usage> = .None
+    for p in processes { if want.len() > 0 && "${p.id}" == want { wanted = .Some(p) } }
+    for i in 0..list.len() {
+        let e = list[i]
+        if want.len() > 0 {
+            let name = std.text.lower(names.list[e.name.to_u64()])
+            let group = std.text.lower(names.list[e.group.to_u64()])
+            if !name.contains(want) && !group.contains(want) {
+                let p = wanted ?? continue
+                if !(match rows { .Programs => p.name == e.name && p.group == e.group, .Processes => p.id == e.id, .Groups => false }) { continue }
+            }
+        }
+        keep.push(i)
+    }
+    keep
+}

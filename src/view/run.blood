@@ -258,9 +258,9 @@ priv fn read_program(raw: str, u: Ui, old: Program) -> Program needs { std.sys.F
         let (cpu, memory, disk, count): (i64, i64, i64, i64) = (none, none, none, 0)
         for x in if p.is_group { f.groups } else { f.processes } {
             if c.names.list[x.name.to_u64()] != p.name || (!p.is_group && c.names.list[x.group.to_u64()] != p.in_group) { continue }
-            cpu = plus(cpu, if x.cpu < 0 { x.cpu } else { x.work() })
-            memory = plus(memory, x.memory)
-            disk = plus(disk, plus(x.read, x.write))
+            cpu = marrow.show.plus(cpu, if x.cpu < 0 { x.cpu } else { x.work() })
+            memory = marrow.show.plus(memory, x.memory)
+            disk = marrow.show.plus(disk, marrow.show.plus(x.read, x.write))
             count += 1
         }
         // Not running is zero. Running without a figure is unknown.
