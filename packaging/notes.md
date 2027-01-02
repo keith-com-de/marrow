@@ -1,12 +1,19 @@
-A system monitor that remembers. This is an early version for people who like to try things: the format of the history may still change, and Marrow can be wrong about what slowed a computer down. Nothing else has to be installed.
+Your computer was slow three hours ago. Marrow shows what it was doing then, and which program was responsible. It records CPU, memory, disks, networks and programs every ten seconds, and lets you go back through them in the terminal. Nothing leaves your machine, and command-line arguments are never recorded.
 
-It was tested by programs on Windows Server 2025, macOS 15 and Ubuntu 24.04, but not yet on many real computers. Please tell us [what goes wrong](https://github.com/keith-com-de/marrow/issues), with the output of `marrow doctor`. Look through it first, it shows the path of your home directory.
+This is the first version. Nothing else has to be installed.
 
-**New since 0.1.0-alpha.4**
+**What you should know before**
 
-- On Linux the recorder needs about half as much. On one desktop, half an hour side by side with 0.1.0-alpha.3, it took 0.106 % of one processor core instead of 0.224, and wrote 26.5 MB a day instead of 52.3. [The measurements](https://github.com/keith-com-de/marrow/blob/main/docs/BENCHMARKS.md#on-a-desktop)
-- `marrow history` no longer blames the programs that used a disk if it was slow for a moment while the processor was fully busy.
-- After a power failure up to ten minutes of history can be missing, until now it was about one. If only the recorder crashes, it is still a minute at most.
+- The format of the history may change until 1.0. Recordings made now may then become unreadable.
+- Marrow can be wrong about what slowed a computer down. It named the right program in all [ten test runs](https://github.com/keith-com-de/marrow/blob/main/docs/BENCHMARKS.md#five-incidents), but we wrote those loads ourselves.
+- On a desktop with Linux it takes about 0.1 % of one processor core and 5 MB of memory. It writes about 28 MB a day there, more than the 20 we wanted. [The measurements](https://github.com/keith-com-de/marrow/blob/main/docs/BENCHMARKS.md#on-a-desktop)
+- On Windows and macOS it was only tested by programs so far, on Windows Server 2025 and macOS 15, hardly by people. There it sees less than on Linux, `marrow doctor` says what.
+- After a power failure up to ten minutes of history can be missing. If only the recorder crashes, it is a minute at most.
+- Nobody who does not know Marrow has tried yet how quickly they find something with it.
+
+Please tell us [what goes wrong](https://github.com/keith-com-de/marrow/issues), with the output of `marrow doctor`. Look through it first, it shows the path of your home directory.
+
+**If you have 0.1.0-alpha.5:** only the version number is new. To update, run the line below again. `marrow setup` then offers to restart the recorder, and the history stays.
 
 **Linux** on x86-64 with glibc 2.34 or newer, **macOS** 15 or newer on Apple silicon:
 

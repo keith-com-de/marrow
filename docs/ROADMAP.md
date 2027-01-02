@@ -11,18 +11,18 @@ The goal is one Marrow in two sizes, and a choice when installing. See D38 in [D
 | For | servers, and everybody who wants it small | desktops |
 | Contains | the recorder in the background, the terminal view and the answers as text and JSON | everything in Minimal, plus a window with the history and the settings, and a monitor in the taskbar |
 | Size | one program of about 2 MB, no graphics libraries | two more programs that draw |
-| State | works, the test version is this | built on the branch `probe/desktop` and tried on one ordinary desktop, in no release yet |
+| State | released as 0.1.0 | built on the branch `probe/desktop` and tried on one ordinary desktop, in no release yet |
 | Planned for | **0.1** | **0.2** |
 
 Both record the same way into the same files. One can go from Minimal to Full and back without losing history.
 
 ## Where we are
 
-As of 2027-01-02. **No milestone is done.** There is a test version, 0.1.0-alpha.5, for people who want to try it. The code for 0.1 is nearly complete, its proof is not.
+As of 2027-01-02. **0.1.0 is the first version.** It goes out with one goal missed, the data written on a desktop, and without the trial with three people, see D44 in [DECISIONS.md](DECISIONS.md).
 
 | Part | Works | Missing |
 |---|---|---|
-| Recorder | system, processes, control groups, pressure, disks, networks. Size limit, damaged files, `setup` with a background job on all three systems | a day or two of ordinary use on a desktop with the cheaper recorder |
+| Recorder | system, processes, control groups, pressure, disks, networks. Size limit, damaged files, `setup` with a background job on all three systems | fewer writes on Btrfs, many days of ordinary use on a desktop |
 | Answers as text | `history`, `--at`, `inspect`, `doctor` | a trial with incidents nobody planned |
 | JSON | `history`, `--at`, `inspect`, `doctor` | |
 | Terminal view | live and past on one screen, a far and a near timeline, details of a program in wide windows, day and month overview, one program over time, sorting, filter, mouse, narrow and ASCII layouts | process tree, trial with new users, a week of real data |
@@ -40,13 +40,13 @@ The six tests of [MVP.md](MVP.md#it-works-when):
 | 3 | Size limit | passed on Linux, in memory after every write and in a [real storm](../probes/README.md#endurepy) of 600 processes that change their names and about 200 programs per second. The size was looked at every few milliseconds there, not after every write |
 | 4 | `kill -9`, full disk, cut-off file | passed on Linux with [real processes](../probes/README.md#endurepy) and a small file system. A power failure was not tried |
 | 5 | Secrets | passed on Linux with [real processes](../probes/README.md#secretspy), for the recording, the log and all answers. On macOS and Windows not tested |
-| 6 | Three people look for an incident | postponed |
+| 6 | Three people look for an incident | postponed to 0.3 |
 
 **Next, in this order:**
 
 1. Done on 2027-01-02: 0.1.0-alpha.5 was looked at in ordinary use on a desktop, and [two days were recorded with a clock that runs ahead](BENCHMARKS.md#two-days-in-a-few-minutes).
-2. Collect what testers of 0.1.0-alpha.5 report. This can be done next to step 1.
-3. Decide with the results, and without test 6 for now: release 0.1 as the minimal version, or change course as described in [MVP.md](MVP.md#when-we-stop-or-change-course). A CPU goal missed by a few hundredths is published as missed, but does not hold 0.1 back.
+2. Done on 2027-01-02: 0.1.0 as the minimal version, see D44 in [DECISIONS.md](DECISIONS.md).
+3. Collect what people report about it.
 4. Merge Blood 0.0.28 and the desktop part, and try both on ordinary computers with Linux, macOS and Windows. That becomes 0.2.
 
 O5 decides whether fetch comes before 0.3.
@@ -67,7 +67,7 @@ Containers move forward as well. Their figures come from control groups, which a
 
 | Version | Contents | Done when |
 |---|---|---|
-| **0.1 Minimal** | record, terminal view, history, `--at`, inspect, doctor, size limit, `setup`, installer | all tests in [MVP.md](MVP.md) pass |
+| **0.1 Minimal** | record, terminal view, history, `--at`, inspect, doctor, size limit, `setup`, installer | all tests in [MVP.md](MVP.md) pass. Released with the exceptions in D44 |
 | **0.2 Full** | a window with the history and the settings, a monitor in the taskbar, and the choice between Minimal and Full in the installer | on an ordinary Linux, macOS and Windows computer somebody installs either one, switches the taskbar on and off and goes from one to the other without help. The taskbar monitor stays below 20 MB and 0.2 % of a core on Linux |
 | **0.3 Time machine and long memory** | what the terminal view still lacks: process tree. A week can be scrubbed without visible delay, and three new users find an incident without help. Minute and quarter-hour data, stored incidents that keep culprits, compare two ranges, CSV export, `forget` | a spike from three weeks ago still names its cause, inside the same size limit |
 | **0.4 Fetch** | `marrow fetch`, logos, minimal and JSON output, 24-hour line | starts fast enough for a shell login, see [BENCHMARKS.md](BENCHMARKS.md) |

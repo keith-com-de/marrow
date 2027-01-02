@@ -9,11 +9,11 @@
   Written in Blood.
 </p>
 
-> **Status: early alpha.** Recording, looking back in the terminal, `history` and `inspect` work on Linux, and in tests on macOS and Windows. In [ten test runs](docs/BENCHMARKS.md#five-incidents), five loads we wrote ourselves and ran twice on one Linux server, `history` named the right culprit first every time. Real slowdowns are messier: up to 0.1.0-alpha.4 it could blame the wrong program if a disk was slow for a moment while the processor was busy. See [where we are](docs/ROADMAP.md#where-we-are). There is an early alpha to try, [0.1.0-alpha.5](https://github.com/keith-com-de/marrow/releases/tag/v0.1.0-alpha.5), and recordings made now may become unreadable.
+> **Status: 0.1.0, the first version, and still early.** Recording, looking back in the terminal, `history` and `inspect` work on Linux, and in tests on macOS and Windows. In [ten test runs](docs/BENCHMARKS.md#five-incidents), five loads we wrote ourselves and ran twice on one Linux server, `history` named the right culprit first every time. Real slowdowns are messier: up to 0.1.0-alpha.4 it could blame the wrong program if a disk was slow for a moment while the processor was busy. See [where we are](docs/ROADMAP.md#where-we-are). Until 1.0 the format of the history may change, so recordings made now may become unreadable. [What 0.1.0 can and cannot do](https://github.com/keith-com-de/marrow/releases/tag/v0.1.0).
 
 ## Try it
 
-[Install the test version in one line](docs/INSTALL.md), also through a coding agent. To build Marrow yourself you need Linux on x86-64, macOS 15 on Apple silicon or Windows on x86-64, [Blood 0.0.27](https://github.com/anomalyco/blood/releases/tag/v0.0.27) and `clang`.
+[Install it in one line](docs/INSTALL.md), also through a coding agent. To build Marrow yourself you need Linux on x86-64, macOS 15 on Apple silicon or Windows on x86-64, [Blood 0.0.27](https://github.com/anomalyco/blood/releases/tag/v0.0.27) and `clang`.
 
 ```sh
 blood build
