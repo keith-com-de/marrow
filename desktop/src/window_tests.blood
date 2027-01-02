@@ -410,8 +410,9 @@ test "the overview lays out, and a click on a place goes there" {
         let _ = read_all(mut a)?
         let _ = a.rank_if_due()
         let wide = W - PAD * 2.0 - LEFT - RIGHT
-        // Far timeline, head of the overview and half a row.
-        send(mut a, .Down { x: PAD + LEFT + wide * 0.95, y: 190.0 })
+        // The middle of the first row. On macOS everything starts lower, below the buttons of the window.
+        let y: f32 = if std.os.target() is .MacOs { 218.0 } else { 200.0 }
+        send(mut a, .Down { x: PAD + LEFT + wide * 0.95, y })
         assert a.follow.who.name == "steady" && a.goal_ms == DAY
         let off = a.moment() - (NOW - DAY * 7 / 20)
         assert off.abs() < 700_000
