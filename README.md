@@ -24,7 +24,7 @@ The first line of each is the whole machine. Below it, 100% is one processor cor
 
 It records every ten seconds on your own machine, in files that never grow past the size you set, and nothing leaves it. You move back through that history with the arrow keys.
 
-> **0.1.0 is the first version, and still early.** It was tested mostly on Linux, and on macOS and Windows hardly by people. Recordings made now may become unreadable before 1.0. [How far it is](#how-far-it-is)
+> **0.1 is the first version, and still early.** It was tested mostly on Linux, and on macOS and Windows hardly by people. Recordings made now may become unreadable before 1.0. [How far it is](#how-far-it-is)
 
 ## Try it
 
@@ -79,7 +79,7 @@ marrow fetch              system summary with the bone        (planned)
 
 ## How far it is
 
-Recording, looking back in the terminal, `history` and `inspect` work on Linux, and in tests on macOS and Windows. In [ten test runs](docs/BENCHMARKS.md#five-incidents), five loads we wrote ourselves and ran twice on one Linux server, `history` named the right culprit first every time. Real slowdowns are messier, and then it can be wrong. See [where we are](docs/ROADMAP.md#where-we-are) and [what 0.1.0 can and cannot do](https://github.com/keith-com-de/marrow/releases/tag/v0.1.0).
+Recording, looking back in the terminal, `history` and `inspect` work on Linux, and in tests on macOS and Windows. In [ten test runs](docs/BENCHMARKS.md#five-incidents), five loads we wrote ourselves and ran twice on one Linux server, `history` named the right culprit first every time. Real slowdowns are messier, and then it can be wrong. See [where we are](docs/ROADMAP.md#where-we-are) and [what 0.1.1 can and cannot do](https://github.com/keith-com-de/marrow/releases/tag/v0.1.1).
 
 When the history reaches its limit, 256 MB unless you choose another, Marrow deletes the oldest part. Keeping old data in a coarser form, and with it the culprits of old spikes, is planned for 0.3.
 
